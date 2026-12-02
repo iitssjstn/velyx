@@ -1354,6 +1354,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   ("The job was not started because your account is locked due to a billing issue", screenshot eigenaar). Niet gemerged.
   Eigenaar lost de betaling op bij GitHub (Settings > Billing); daarna starten de checks opnieuw (zo nodig met
   "Re-run" op de PR) en mag het gemerged worden als alles groen is. Zonder Actions komt er ook geen release.
+  Eigenaar (2 dec): kan de betaling nu niet oplossen; PR #206 blijft open tot Actions weer werkt.
 
 ## Versie 0.19.11
 
