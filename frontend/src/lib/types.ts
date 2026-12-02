@@ -1,3 +1,4 @@
+import type { AppliedQuality, QualityInfo } from './quality';
 import type { EpisodeSegments } from './player';
 export type Role = 'admin' | 'user';
 
@@ -492,6 +493,8 @@ export interface PlaybackInfo {
   directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string };
   /** Subtitles can be searched online (an administrator set up OpenSubtitles). */
   onlineSubtitles?: boolean;
+  /** The quality chosen and what plays (an older server leaves it out). */
+  quality?: QualityInfo;
 }
 
 export interface SearchResults {
@@ -731,6 +734,8 @@ export interface ServerSettings {
   maintenanceOutside: boolean;
   /** How far ahead of the viewer the server converts before it rests (seconds of video). */
   aheadSeconds: number;
+  /** "Automatic" quality away from home: the original, or at most this size. */
+  remoteQuality: AppliedQuality;
   /** The server's clock now ("HH:MM") and its time zone, to check the window against. */
   serverTime: string;
   serverTimeZone: string;

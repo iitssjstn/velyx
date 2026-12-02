@@ -1,4 +1,5 @@
 import { DEFAULT_TRANSCODING, type TranscodingSettings } from '../playback/transcode.js';
+import type { AppliedQuality } from '../playback/quality.js';
 import { eq } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { settings } from '../db/schema.js';
@@ -163,6 +164,8 @@ export interface ServerSettings {
   transcoding: TranscodingSettings;
   /** How far ahead of the viewer pieces are made before FFmpeg rests (seconds of video). */
   aheadSeconds: number;
+  /** "Automatic" quality away from home: the original, or at most this size (converted). */
+  remoteQuality: AppliedQuality;
 }
 
 const DEFAULTS: ServerSettings = {
@@ -204,6 +207,7 @@ const DEFAULTS: ServerSettings = {
   radarr: { url: '', apiKey: '' },
   transcoding: DEFAULT_TRANSCODING,
   aheadSeconds: 120,
+  remoteQuality: 'original',
 };
 
 export class SettingsService {

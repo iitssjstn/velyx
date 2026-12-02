@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { ErrorState, PageLoader } from '../../components/States';
 import { useT } from '../../i18n';
 import { useServerSettings } from './useServerSettings';
+import { QUALITIES, qualityName, type AppliedQuality } from '../../lib/quality';
 
 /*
  * The parts of the server settings that belong on a page of their own subject (scanning on Libraries,
@@ -177,6 +178,36 @@ export function AheadSettings() {
         <input id="ahead" type="number" inputMode="numeric" className="input" required min={30} max={3600} step={1} value={form.aheadSeconds} onChange={(e) => setForm({ aheadSeconds: e.target.value })} />
       </div>
       <p className="text-xs text-faint">{t('server.aheadHint')}</p>
+      <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>
+    </form>
+  );
+}
+
+/** Playback: the most "Automatic" plays away from home (at home always the original). */
+export function RemoteQualitySettings() {
+  const { t } = useT();
+  const { query, save, form, setForm } = usePanel((s) => ({ remoteQuality: s.remoteQuality ?? 'original' }));
+  if (!query.data || !form) return <PanelState query={query} />;
+  const names = { auto: t('player.quality.auto'), original: t('player.quality.original') };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({ remoteQuality: form.remoteQuality });
+      }}
+      className="panel space-y-4 p-5 sm:p-6"
+      aria-labelledby="remote-quality-title"
+    >
+      <h2 id="remote-quality-title" className="font-display text-lg font-semibold">{t('server.remoteQuality')}</h2>
+      <div className="max-w-xs">
+        <label className="label" htmlFor="remote-quality">{t('player.quality.title')}</label>
+        <select id="remote-quality" className="input" value={form.remoteQuality} onChange={(e) => setForm({ remoteQuality: e.target.value as AppliedQuality })}>
+          {QUALITIES.filter((q): q is AppliedQuality => q !== 'auto').map((q) => (
+            <option key={q} value={q}>{qualityName(q, names)}</option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-faint">{t('server.remoteQualityHint')}</p>
       <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>
     </form>
   );

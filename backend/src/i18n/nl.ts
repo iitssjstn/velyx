@@ -145,6 +145,7 @@ export const nl: Record<string, string> = {
   'This file cannot be played on a Chromecast without converting the video, which Vidalune does not do.': 'Dit bestand kan niet op een Chromecast worden afgespeeld zonder de video om te zetten, en dat doet Vidalune niet.',
   'Invalid start position.': 'Ongeldige startpositie.',
   'Invalid channel count.': 'Ongeldig aantal kanalen.',
+  'Invalid quality.': 'Ongeldige kwaliteit.',
   'Invalid subtitle offset.': 'Ongeldige verschuiving van de ondertiteling.',
   'Image-based subtitles (PGS/VobSub) cannot be shown in the browser without converting them, which Vidalune does not do. Use a text subtitle (SRT/ASS) instead.':
     'Ondertitels als afbeelding (PGS/VobSub) kunnen in de browser alleen worden getoond na omzetten, en dat doet Vidalune niet. Gebruik een tekstondertitel (SRT/ASS).',

@@ -26,7 +26,8 @@ import { defaultOnlineLanguage, languageCycle, languageName, nextLanguage, onlin
 import { startChoice } from '../../../lib/resume';
 import { LONG_PAUSE_MS, savesOnLeave, watchedElsewhere } from '../../../lib/resumeGuard';
 import { SPEEDS, nextSpeed, speedLabel } from '../../../lib/speed';
-import { rememberAudio, rememberSubtitle, rememberedAudio, rememberedSubtitle, storeSeekStep, storeSubtitleStyle, storedDevicePrefs, storedSeekStep, storedSubtitleStyle } from '../../../lib/remember';
+import { QUALITIES, nextQuality, qualityName, qualityText, type Quality } from '../../../lib/quality';
+import { rememberAudio, rememberSubtitle, rememberedAudio, rememberedSubtitle, storeDevicePrefs, storeSeekStep, storeSubtitleStyle, storedDevicePrefs, storedSeekStep, storedSubtitleStyle } from '../../../lib/remember';
 import { nextCountdown, type DevicePrefs } from '../../../lib/settings';
 import { DEFAULT_SUBTITLE_STYLE, STYLE_LINES, syncPick, accountStyleField, TV_SUBTITLE_STYLE, castSubtitlePreview, editSubtitleStyle, clampPosition, nextStyleValue, stepDelay, SYNC_LINES, subtitleBottom, subtitleTextStyle, tvSubtitleBottom, TV_BAR_HEIGHT, type SubtitleStyle } from '../../../lib/subtitleStyle';
 import { createSubtitleStyleSync, subtitlePreferencesReady, subtitleStyleAccountScope } from '../../../lib/subtitleStyleSync';
@@ -43,7 +44,7 @@ import { idle } from '../../../lib/idleReset';
 import { TV_CONTROLS_MS, initialTvState, pressKey, remoteKey, segmentMarks, tvButtons, tvTabs, type RemoteKey, type TvContext } from '../../../lib/tvRemote';
 import { SUBTITLE_ERROR_FOR_MS, SUBTITLE_LOADING_AFTER_MS, cueTextAt, cuesFrom, type Cue } from '../../../lib/vtt';
 import { dialog } from '../../../lib/dialog';
-import { problemsFor, REPORT_KINDS, reportBody, reportLine, reportOutcome, reportPath, speedLine, type ReportKind, type ReportProblem } from '../../../lib/segmentReport';
+import { problemsFor, qualityLine, REPORT_KINDS, reportBody, reportLine, reportOutcome, reportPath, speedLine, type ReportKind, type ReportProblem } from '../../../lib/segmentReport';
 
 interface NextEpisode {
   id: number;
@@ -182,6 +183,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const [subDelay, setSubDelay] = useState(0);
   /** Playback speed (as on the website); for this playback only. */
   const [speed, setSpeed] = useState(1);
+  /** Playback quality, kept on this device (Automatic: the server decides, the original at home). */
+  const [quality, setQuality] = useState<Quality>(device.quality);
   /** Opened without saying where to start, with a point to resume from: resume or start over (null: not asked). */
   const [resumeAsk, setResumeAsk] = useState<number | null>(null);
   const [screenHeight, setScreenHeight] = useState(360);
@@ -284,7 +287,9 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   /** Counts loads: a seek that started later wins, whichever stream answer comes back first. */
   const loads = useRef(0);
   /** The caps of the current stream; after a failed first try, the safer second-try caps. */
-  const capsRef = useRef<PlaybackCaps>({ ...playbackCaps(deviceDecoders()), ...(device.surround ? { audioChannels: 'surround' as const } : {}) });
+  const capsRef = useRef<PlaybackCaps>({ ...playbackCaps(deviceDecoders()), ...(device.surround ? { audioChannels: 'surround' as const } : {}), quality: device.quality });
+  /** Another quality was chosen: the server picks the stored copy (or none) again instead of keeping the current one. */
+  const newQuality = useRef(false);
   /** The countdown to the next episode, or null when it does not start by itself (Account → Playback). */
   const autoNext = nextCountdown(device);
   const triedFallback = useRef(false);
@@ -512,7 +517,9 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           await castLoad(at, wantedAudio);
           return;
         }
-        const caps = { ...capsRef.current, ...(wantedAudio !== undefined ? { audioIndex: wantedAudio } : {}), ...(answer?.file.id === item.fileId && answer.decision.optimized ? { optimizationId: answer.decision.optimized.id } : {}) };
+        const keepCopy = !newQuality.current;
+        newQuality.current = false;
+        const caps = { ...capsRef.current, ...(wantedAudio !== undefined ? { audioIndex: wantedAudio } : {}), ...(keepCopy && answer?.file.id === item.fileId && answer.decision.optimized ? { optimizationId: answer.decision.optimized.id } : {}) };
         let a = await api.post<PlaybackAnswer>(`/api/media/${item.fileId}/playback`, caps);
         if (wantedAudio === undefined && a.analysis.mode !== 'unsupported') {
           // The audio language chosen last (on this device, else the account's), when this file has it.
@@ -1225,6 +1232,22 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     if (castingRef.current) castSession.current = null;
     void decide(position, audioIndex ?? undefined);
   };
+  /** Another quality: kept on this device, and the stream restarts here (not while casting: the TV decides). */
+  const chooseQuality = (next: Quality) => {
+    if (next === quality) return;
+    setQuality(next);
+    capsRef.current = { ...capsRef.current, quality: next };
+    void storedDevicePrefs()
+      .then((stored) => storeDevicePrefs({ ...stored, quality: next }))
+      .then(() => qc.setQueryData<DevicePrefs>(['device-prefs'], (current) => (current ? { ...current, quality: next } : current)));
+    if (castingRef.current) return;
+    newQuality.current = true;
+    switchEvent({ type: 'start', reason: 'quality' });
+    player.pause();
+    void decide(position, audioIndex ?? undefined);
+  };
+  const qualityNames = { auto: t('player.quality.auto'), original: t('player.quality.original') };
+  const qualityNow = `${t('player.quality')}: ${qualityText(quality, answer?.quality, qualityNames)}`;
   const skipNow = () => {
     if (!askSkip) return;
     if (askSkip.kind === 'credits' && askSkip.toNext && item.next) goNext();
@@ -1255,15 +1278,15 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     // The audio menu always has a choice: the file's tracks, then the audio modes.
     buttons: tvButtons({ audioTracks: audioTracks.length + AUDIO_MODES.length, hasNext: Boolean(item.next) }),
     tabs: tvTabs({ audioTracks: audioTracks.length + AUDIO_MODES.length, online: Boolean(answer?.onlineSubtitles) && !casting }),
-    // Style: the look, then the timing (earlier, later, none). Audio: tracks, audio modes, the speed,
+    // Style: the look, then the timing (earlier, later, none). Audio: tracks, audio modes, the speed, the quality,
     // and for an episode last a line to report an intro or credits that is not right.
-    items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, audio: speedLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
+    items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, audio: qualityLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
     selected: { subtitles: subtitle ? subtitleOptions.findIndex((o) => o.key === subtitle.key) + 1 : 0, audio: Math.max(0, audioTracks.findIndex((a) => a.index === audioIndex)) },
     skip: Boolean(askSkip && !showNext),
     upNext: showNext,
     resumeAsk: resumeAsk !== null,
-    // The language line (OK: the next language) and the speed keep the menu open.
-    stays: (tab, index) => (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && index === speedLine(audioTracks.length)),
+    // The language line (OK: the next language), the speed and the quality keep the menu open.
+    stays: (tab, index) => (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && (index === speedLine(audioTracks.length) || index === qualityLine(audioTracks.length))),
   };
   const onRemote = useRef<(key: RemoteKey) => boolean>(() => false);
   onRemote.current = (key) => {
@@ -1295,6 +1318,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       else if (line?.kind === 'result') online.choose(line.result);
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === speedLine(audioTracks.length)) {
       setSpeed((v) => nextSpeed(v));
+    } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === qualityLine(audioTracks.length)) {
+      chooseQuality(nextQuality(quality));
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === reportLine(audioTracks.length, episode)) {
       reportProblem();
     } else if (a?.type === 'pick' && a.tab === 'audio') {
@@ -1412,7 +1437,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                     ? online.q.isError ? errorMessage(online.q.error, t) : online.fetch.isError ? errorMessage(online.fetch.error, t) : online.q.data ? t('onlineSubs.none') : t('onlineSubs.searching')
                     : `${online.fetch.isPending && online.fetch.variables?.fileId === line.result.fileId ? '… ' : ''}${line.result.release || languageName(line.result.language, language)}${line.result.hashMatch ? ` · ${t('onlineSubs.matches')}` : ''}`,
               ),
-              audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${m === audioMode ? '✓ ' : ''}${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, ...(episode ? [t('report.title')] : [])],
+              audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${m === audioMode ? '✓ ' : ''}${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
             }}
             selected={tvContext.selected}
             marks={segmentMarks(item.segments, item.fileId, duration)}
@@ -1580,6 +1605,17 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
               />
               <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{t('player.speed')}</Text>
               <Segmented label={t('player.speed')} value={String(speed)} onChange={(v) => setSpeed(Number(v))} options={SPEEDS.map((n) => [String(n), speedLabel(n, language)] as [string, string])} />
+              <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{qualityNow}</Text>
+              <Segmented
+                label={t('player.quality')}
+                value={quality}
+                onChange={(v) => {
+                  setMenu(false);
+                  chooseQuality(v);
+                }}
+                options={QUALITIES.map((q) => [q, qualityName(q, qualityNames)] as [Quality, string])}
+              />
+              {answer?.quality?.limited && answer.quality.choice === quality ? <Text style={styles.muted}>{t('player.quality.limited')}</Text> : null}
               </>}
               <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{t('subtitleStyle.title')}</Text>
               {styleSaveFailed && <Text style={styles.muted}>{t('subtitleStyle.accountSaveFailed')}</Text>}

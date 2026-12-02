@@ -6,6 +6,7 @@ import { COPYABLE_VIDEO, videoSupport } from './compatibility.js';
 import { requestLanguage, tr } from '../i18n/index.js';
 import { defaultAudioIndex, wantsAudioProcessing, type ClientCapabilities, type MediaFileRow, type PlaybackDecision, type PlaybackEngine, type PlaybackOptions } from './engine.js';
 import { LOCAL_ONLY } from './local-input.js';
+import { heightQuery, parseHeight, scaledEncode, type QualityLevel } from './quality.js';
 
 const log = createLogger('remux');
 
@@ -155,10 +156,16 @@ export interface RemuxQuery {
   voice?: string;
   level?: string;
   vt?: string;
+  /** A smaller picture for converted video (480, 720 or 1080), chosen in the player. */
+  h?: string;
 }
 
 /** Reads the audio plan back from a stream address; an error message when it is not valid. */
-export function parseRemuxQuery(file: MediaFileRow, q: RemuxQuery): { plan: RemuxPlan } | { error: string } {
+export function parseRemuxQuery(file: MediaFileRow, q: RemuxQuery): { plan: RemuxPlan; level: QualityLevel | null } | { error: string } {
+  const height = parseHeight(q.h);
+  if ('error' in height) return height;
+  // Only converted video can be made smaller.
+  if (height.level && q.vt !== '1') return { error: 'Invalid quality.' };
   const tracks = file.audioTracks ?? [];
   let audioIndex: number | null;
   if (q.audio === 'none' || tracks.length === 0) audioIndex = null;
@@ -181,12 +188,13 @@ export function parseRemuxQuery(file: MediaFileRow, q: RemuxQuery): { plan: Remu
       boostVoices: q.voice === '1',
       levelVolume: q.level === '1',
     },
+    level: height.level,
   };
 }
 
 /** The same plan written back as a query, in one fixed order (one HLS session per plan). */
-export function remuxQueryKey(plan: RemuxPlan, vt: boolean): string {
-  return `${planQuery(plan)}${vt ? '&vt=1' : ''}`;
+export function remuxQueryKey(plan: RemuxPlan, vt: boolean, level: QualityLevel | null = null): string {
+  return `${planQuery(plan)}${vt ? '&vt=1' : ''}${vt && level ? heightQuery(level) : ''}`;
 }
 
 /** Reads the first packet's presentation time (seconds) from FFmpeg framemd5 output. */
@@ -300,6 +308,8 @@ export class RemuxEngine implements PlaybackEngine {
   async serve(request: FastifyRequest, reply: FastifyReply, file: MediaFileRow, absolutePath: string): Promise<FastifyReply> {
     const q = request.query as RemuxQuery & { start?: string };
     const lang = requestLanguage(request);
+    const parsed = parseRemuxQuery(file, q);
+    if ('error' in parsed) return reply.code(400).send({ error: tr(lang, parsed.error) });
     let encode: VideoEncode | null = null;
     const key = `${request.user?.id ?? 0}:${file.id}`;
     if (q.vt === '1') {
@@ -309,10 +319,8 @@ export class RemuxEngine implements PlaybackEngine {
       for (const [child, k] of this.transcodes) if (k === key) child.kill('SIGKILL');
       const running = [...this.transcodes.values()].filter((k) => k !== key).length + this.convertingElsewhere();
       if (t.maxStreams !== null && running >= t.maxStreams) return reply.code(503).send({ error: tr(lang, 'The server is already converting {n} videos, its limit. Try again in a moment.', { n: t.maxStreams }) });
-      encode = t.encode;
+      encode = parsed.level ? scaledEncode(t.encode, parsed.level) : t.encode;
     }
-    const parsed = parseRemuxQuery(file, q);
-    if ('error' in parsed) return reply.code(400).send({ error: tr(lang, parsed.error) });
     const plan = parsed.plan;
     const start = q.start !== undefined ? Number(q.start) : 0;
     if (!Number.isFinite(start) || start < 0 || (file.durationSec && start > file.durationSec)) return reply.code(400).send({ error: tr(requestLanguage(request), 'Invalid start position.') });

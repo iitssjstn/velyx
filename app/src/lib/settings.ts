@@ -1,3 +1,4 @@
+import { isQuality, type Quality } from './quality';
 import { SEEK_STEPS, type SkipMode } from './skip';
 import { AUDIO_MODES, type AudioMode } from './audioMode';
 import { languageName } from './onlineSubtitles';
@@ -58,6 +59,8 @@ export function skipModes(p: Pick<AccountPrefs, 'skipIntro' | 'skipCredits' | 's
 
 /** The playback settings kept on this device. */
 export interface DevicePrefs {
+  /** Playback quality on this device (Automatic: the server decides, the original at home). */
+  quality: Quality;
   /** Start the next episode by itself, after the countdown. */
   autoplayNext: boolean;
   countdown: (typeof COUNTDOWNS)[number];
@@ -65,7 +68,7 @@ export interface DevicePrefs {
   surround: boolean;
 }
 
-export const DEFAULT_DEVICE_PREFS: DevicePrefs = { autoplayNext: true, countdown: 10, surround: false };
+export const DEFAULT_DEVICE_PREFS: DevicePrefs = { autoplayNext: true, countdown: 10, surround: false, quality: 'auto' };
 
 /** What was stored, checked: anything unknown or missing falls back to the default. */
 export function readDevicePrefs(raw: unknown): DevicePrefs {
@@ -74,6 +77,7 @@ export function readDevicePrefs(raw: unknown): DevicePrefs {
     autoplayNext: typeof o.autoplayNext === 'boolean' ? o.autoplayNext : DEFAULT_DEVICE_PREFS.autoplayNext,
     countdown: (COUNTDOWNS as readonly unknown[]).includes(o.countdown) ? (o.countdown as DevicePrefs['countdown']) : DEFAULT_DEVICE_PREFS.countdown,
     surround: o.surround === true,
+    quality: isQuality(o.quality) ? o.quality : DEFAULT_DEVICE_PREFS.quality,
   };
 }
 

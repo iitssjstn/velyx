@@ -39,6 +39,8 @@ export const server: Messages['server'] = {
   maintenanceOutside: 'Ook buiten het venster werken als de server stil is',
   ahead: 'Vooruit omzetten',
   aheadText: 'Terwijl iemand een bestand kijkt dat omgezet of omgepakt wordt, maakt de server het zo ver vooruit en rust dan tot de kijker dichterbij komt.',
+  remoteQuality: 'Maximale kwaliteit buitenshuis',
+  remoteQualityHint: '"Automatisch" in de speler speelt thuis altijd het origineel. Buitenshuis speelt hij hooguit deze kwaliteit: omgezet op de server, of de bewaarde kopie van dat formaat (Beheer > Optimalisatie). Kleiner kan alleen met video omzetten hierboven aan, of zo’n kopie; anders speelt het origineel. Kijkers kunnen zelf nog een andere kwaliteit kiezen.',
   aheadSeconds: 'Seconden vooruit',
   aheadHint: 'Standaard 120, van 30 tot 3600. Hoger: vooruitspoelen gaat vaker meteen en een trage seconde op de server valt niet op, maar er wordt meer werk voor niets gedaan als iemand stopt. Lager: meer kijkers tegelijk. Een snelle server heeft juist minder nodig.',
   maintenanceOutsideHint: 'Nadat er 15 minuten niemand heeft gekeken en er geen scan loopt. Zet dit uit om de server en de schijven van je NAS overdag rustig te houden, bijvoorbeeld vanwege stroomkosten of geluid.',

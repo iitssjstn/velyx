@@ -1120,6 +1120,13 @@ const en = {
   'switch.audio': 'Changing audio track…',
   'switch.seek': 'Loading from here…',
   'switch.load': 'Loading…',
+  'switch.quality': 'Changing quality…',
+  'player.quality': 'Quality',
+  'player.quality.auto': 'Automatic',
+  'player.quality.original': 'Original',
+  'player.quality.limited': 'This server cannot make this size (video conversion is off): the original plays.',
+  'settings2.remoteQuality.title': 'Maximum quality away from home',
+  'settings2.remoteQuality.hint': '"Automatic" in the player always plays the original at home. Away from home it plays at most this quality: converted on the server, or the stored copy of that size. Smaller needs video conversion turned on, or such a copy; otherwise the original plays. Viewers can still choose another quality themselves.',
   'common.ok': 'OK',
 } as const;
 
@@ -2246,6 +2253,13 @@ const nl: Record<MessageKey, string> = {
   'switch.audio': 'Audiospoor wisselen…',
   'switch.seek': 'Laden vanaf hier…',
   'switch.load': 'Laden…',
+  'switch.quality': 'Kwaliteit wisselen…',
+  'player.quality': 'Kwaliteit',
+  'player.quality.auto': 'Automatisch',
+  'player.quality.original': 'Origineel',
+  'player.quality.limited': 'Deze server kan dit formaat niet maken (video omzetten staat uit): het origineel speelt.',
+  'settings2.remoteQuality.title': 'Maximale kwaliteit buitenshuis',
+  'settings2.remoteQuality.hint': '"Automatisch" in de speler speelt thuis altijd het origineel. Buitenshuis speelt hij hooguit deze kwaliteit: omgezet op de server, of de bewaarde kopie van dat formaat. Kleiner kan alleen met video omzetten aan, of zo’n kopie; anders speelt het origineel. Kijkers kunnen zelf nog een andere kwaliteit kiezen.',
   'common.ok': 'OK',
 };
 

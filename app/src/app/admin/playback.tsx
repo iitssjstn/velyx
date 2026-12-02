@@ -7,8 +7,10 @@ import { Button, ErrorState, Field, Loading, styles } from '../../components/ui'
 import { changedFields, ENCODERS, encoderNote, hasChanges, streamLimit, transcodingStatus, wholeNumberIn, type Encoder, type TranscodingState } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
+import { QUALITIES, qualityName, type AppliedQuality } from '../../lib/quality';
 
-/** Admin → Playback: converting video a device cannot play, and how far ahead the server converts. */
+/** Admin → Playback: converting video a device cannot play, the most "Automatic" plays away from home, and how far
+ * ahead the server converts. */
 export default function Playback() {
   const { api, t, serverUrl } = useSession();
   const key = [serverUrl, 'admin', 'transcoding'];
@@ -26,6 +28,7 @@ export default function Playback() {
       }}
     >
       <TranscodingPanel d={q.data} queryKey={key} />
+      <RemoteQualityPanel />
       <AheadPanel />
     </AdminScreen>
   );
@@ -83,6 +86,29 @@ function TranscodingPanel({ d, queryKey }: { d: TranscodingState; queryKey: unkn
         <Button label={t('settings2.save')} busy={save.isPending} onPress={submit} />
         <SmallButton label={t('settings2.transcoding.detect')} busy={detect.isPending} onPress={() => detect.mutate()} />
       </View>
+    </Card>
+  );
+}
+
+/** The most "Automatic" plays away from home (at home always the original). */
+function RemoteQualityPanel() {
+  const { t } = useSession();
+  const { query: q, save } = useServerSettings();
+  const saved = q.data?.remoteQuality ?? 'original';
+  const [choice, setChoice] = useState<AppliedQuality>(saved);
+  useEffect(() => setChoice(saved), [saved]);
+  if (!q.data) return null;
+  const names = { auto: t('player.quality.auto'), original: t('player.quality.original') };
+  const submit = () => {
+    const changes = changedFields({ remoteQuality: saved }, { remoteQuality: choice });
+    if (!hasChanges(changes)) return dialog.alert('Vidalune', t('settings2.noChanges'));
+    save.mutate(changes);
+  };
+  return (
+    <Card title={t('settings2.remoteQuality.title')}>
+      <OptionList value={choice} options={QUALITIES.filter((v): v is AppliedQuality => v !== 'auto').map((v) => ({ value: v, label: qualityName(v, names) }))} onChange={setChoice} />
+      <Hint>{t('settings2.remoteQuality.hint')}</Hint>
+      <Button label={t('settings2.save')} busy={save.isPending} onPress={submit} />
     </Card>
   );
 }

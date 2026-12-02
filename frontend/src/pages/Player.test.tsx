@@ -430,6 +430,72 @@ describe('subtitles after seeking', () => {
   });
 });
 
+describe('the quality chosen', () => {
+  afterEach(() => setPrefs({ quality: 'auto' }));
+
+  it('restarts at the same place with the note, and is remembered on this browser', async () => {
+    setPrefs({ quality: 'auto' });
+    const asked: Record<string, unknown>[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      let body: unknown = {};
+      if (url === '/api/movies/3') body = MOVIE;
+      if (url === '/api/media/3/playback') {
+        const sent = JSON.parse(String(init?.body ?? '{}')) as { quality?: string };
+        asked.push(sent);
+        // As the server does: 720p is converted (a live stream that restarts to seek).
+        body =
+          sent.quality === '720p'
+            ? { ...PLAYBACK, decision: { ...PLAYBACK.decision, engine: 'transcode', seek: 'restart', streamUrl: '/api/media/3/remux?audio=1&vt=1&h=720', mode: 'transcode' }, quality: { choice: '720p', applied: '720p', limited: false } }
+            : { ...PLAYBACK, quality: { choice: 'auto', applied: 'original', limited: false } };
+      }
+      if (url.startsWith('/api/media/3/keyframe')) body = { start: 48, seek: 50 };
+      if (url === '/api/account/preferences') body = { audioLanguage: '', subtitleLanguage: '', subtitleFallback: '', subtitleMode: 'remember' };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    renderPlayer();
+    const video = await vi.waitFor(() => {
+      const v = document.querySelector('video');
+      if (!v) throw new Error('no video yet');
+      return v;
+    });
+    const state = fakeVideo(video);
+    state.readyState = 4;
+    fireEvent.loadedMetadata(video);
+    fireEvent.canPlay(video);
+    expect(asked[0]!.quality).toBe('auto');
+    state.currentTime = 50;
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+    pause.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }));
+    // Automatic says what it came down to.
+    const group = await screen.findByRole('radiogroup', { name: 'Quality · Automatic (Original)' });
+    fireEvent.click(Array.from(group.querySelectorAll('[role="radio"]')).find((b) => b.textContent === '720p')!);
+    expect(pause).toHaveBeenCalled();
+    expect(await screen.findByText('Changing quality…')).toBeTruthy();
+    await vi.waitFor(() => expect(asked.at(-1)!.quality).toBe('720p'));
+    expect(getPrefs().quality).toBe('720p');
+    // The new stream starts where the viewer was.
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).startsWith('/api/media/3/keyframe?t=50'))).toBe(true));
+    const next = await vi.waitFor(() => {
+      const v = document.querySelector('video');
+      if (!v || v === video || !v.getAttribute('src')?.includes('h=720')) throw new Error('no new video yet');
+      return v;
+    });
+    expect(next.getAttribute('src')).toContain('start=50');
+    fakeVideo(next).readyState = 4;
+    fireEvent.loadStart(next);
+    fireEvent.canPlay(next);
+    await vi.waitFor(() => expect(screen.queryByText('Changing quality…')).toBeNull());
+    // The next title on this browser asks for the same quality.
+    cleanup();
+    asked.length = 0;
+    renderPlayer();
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(asked[0]!.quality).toBe('720p');
+  });
+});
+
 describe('the loading spinner of the player', () => {
   it('stops and says so while other voices load, until the new stream plays', async () => {
     setPrefs({ boostVoices: false, levelVolume: false });
