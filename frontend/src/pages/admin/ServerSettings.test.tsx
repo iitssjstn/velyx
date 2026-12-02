@@ -31,6 +31,8 @@ const settings = {
   shareDetection: true,
   subtitlePrefetch: true,
   subtitlePrefetchStatus: { enabled: true, pending: 12, running: false, waitingFor: 'quiet' },
+  thumbnails: true,
+  thumbnailsStatus: { enabled: true, pending: 3, running: false, waitingFor: 'window' },
   maintenanceStart: '02:00',
   maintenanceEnd: '06:00',
   maintenanceOutside: true,

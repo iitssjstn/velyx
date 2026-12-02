@@ -56,6 +56,7 @@ export const nl: Record<string, string> = {
   'Person not found.': 'Persoon niet gevonden.',
   'Subtitle not found.': 'Ondertitel niet gevonden.',
   'Subtitle track not found.': 'Ondertitelspoor niet gevonden.',
+  'Preview picture not found.': 'Voorbeeldbeeld niet gevonden.',
   'User not found.': 'Gebruiker niet gevonden.',
   'No avatar.': 'Geen profielfoto.',
 

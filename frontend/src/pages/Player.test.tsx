@@ -703,3 +703,36 @@ describe('a player left paused', () => {
     expect(saves).toEqual([100]);
   });
 });
+
+describe('preview pictures on the seek bar', () => {
+  it('show the picture at the time pointed at, above the bar', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      let body: unknown = {};
+      if (url === '/api/movies/3') body = MOVIE;
+      if (url === '/api/media/3/playback') body = PLAYBACK;
+      if (url === '/api/account/preferences') body = { audioLanguage: '', subtitleLanguage: '', subtitleFallback: '', subtitleMode: 'remember' };
+      if (url === '/api/media/3/thumbnails') body = { ready: true, interval: 10, width: 240, height: 136, columns: 10, rows: 10, count: 25, sheets: 1, urls: ['/api/media/3/thumbnails/0.jpg?v=1-1'] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    renderPlayer();
+    const video = await vi.waitFor(() => {
+      const v = document.querySelector('video');
+      if (!v) throw new Error('no video');
+      return v;
+    });
+    fakeVideo(video);
+    fireEvent.loadedMetadata(video);
+    const bar = screen.getByRole('slider', { name: 'Seek' }).parentElement!;
+    bar.getBoundingClientRect = () => ({ left: 0, width: 1000, top: 0, height: 20, right: 1000, bottom: 20, x: 0, y: 0, toJSON: () => ({}) });
+    // 600 px of 1000 on a film of 240 s: 144 s, picture 14 (row 1, column 4).
+    fireEvent.pointerMove(bar, { clientX: 600 });
+    const picture = (await screen.findByTestId('seek-preview-picture')) as HTMLElement;
+    expect(picture.style.backgroundImage).toContain('/api/media/3/thumbnails/0.jpg?v=1-1');
+    // Shown 192 wide: a scale of 0.8.
+    expect(picture.style.backgroundPosition).toBe('-768px -108.8px');
+    expect(screen.getByTestId('seek-preview').textContent).toContain('2:24');
+    fireEvent.pointerLeave(bar);
+    expect(screen.queryByTestId('seek-preview')).toBeNull();
+  });
+});

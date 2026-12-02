@@ -15,6 +15,7 @@ import { useCastStatus } from '../../../components/CastStatus';
 import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineSubtitles';
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
+import { SeekPreview, useThumbnails } from '../../../components/SeekPreview';
 import { CastReceiver, RemoteKeys, type CastCommand } from '../../../../modules/vidalune-tv';
 import { TV, castRemoteOrientation, playbackOrientation, playerScreenState } from '../../../components/screen';
 import { Button, styles } from '../../../components/ui';
@@ -164,6 +165,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
+  /** Preview pictures of the seek bar (shown while dragging it, or stepping with the remote). */
+  const thumbnails = useThumbnails(item.fileId);
   const [controls, setControls] = useState(true);
   const [menu, setMenu] = useState(false);
   const [audioIndex, setAudioIndex] = useState<number | null>(null);
@@ -1389,6 +1392,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
             subtitle={item.subtitle}
             position={seekingTo ?? position}
             duration={duration}
+            thumbnails={thumbnails}
+            seeking={seekFlash !== null || seekingTo !== null}
             playing={playing}
             loading={showsPlainSpinner(loading, switching ?? reconnecting)}
             ended={ended}
@@ -1444,6 +1449,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
               <IconButton name="rotate-cw" label={t('player.forwardSeconds', { n: seekStep })} onPress={() => seekBy('forward')} size={30} />
             </View>
             <View style={{ gap: 4 }}>
+              {scrub !== null && duration > 0 && <SeekPreview info={thumbnails} time={scrub} fraction={scrub / duration} width={176} bottom={40} />}
               <SeekBar position={seekingTo ?? position} duration={duration} onScrub={setScrub} onSeek={seekTo} label={t('player.seek')} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: '#fff' }}>{formatClock(shown)}</Text>

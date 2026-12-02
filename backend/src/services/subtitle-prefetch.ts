@@ -118,6 +118,11 @@ export class SubtitlePrefetcher {
     this.wake?.();
   }
 
+  /** Reading a file now. */
+  get busy(): boolean {
+    return this.running;
+  }
+
   status(): PrefetchStatus {
     return { enabled: this.hooks.enabled(), pending: this.pending().length, running: this.running, waitingFor: this.running ? null : this.waitingFor };
   }

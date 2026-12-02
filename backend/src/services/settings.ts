@@ -129,6 +129,8 @@ export interface ServerSettings {
   maintenanceOutside: boolean;
   /** Extract embedded text subtitles ahead of time while the server is quiet. */
   subtitlePrefetch: boolean;
+  /** Make the preview pictures of the seek bar ahead of time while the server is quiet. */
+  thumbnails: boolean;
   segmentDetection: boolean;
   /** Also recognise end credits in the picture (keyframes of the last minutes, low resolution). */
   segmentVideo: boolean;
@@ -184,6 +186,7 @@ const DEFAULTS: ServerSettings = {
   deferScansWhilePlaying: true,
   segmentDetection: true,
   subtitlePrefetch: true,
+  thumbnails: true,
   maintenanceStart: '02:00',
   maintenanceEnd: '06:00',
   maintenanceOutside: true,

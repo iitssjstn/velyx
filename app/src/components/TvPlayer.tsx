@@ -4,6 +4,8 @@ import { formatClock } from '../lib/format';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import { menuRows, visibleLines, type TvButton, type TvState, type TvTab } from '../lib/tvRemote';
+import type { ThumbnailInfo } from '../lib/thumbnails';
+import { SeekPreview } from './SeekPreview';
 
 const ICONS: Record<TvButton, React.ComponentProps<typeof Feather>['name']> = {
   back: 'rotate-ccw',
@@ -42,6 +44,9 @@ export interface TvPlayerProps {
   overlayBottom: number;
   /** The question at the start: resume from `at`, or start over (null: not asked). */
   resume: { at: number } | null;
+  /** Preview pictures of the seek bar, shown above it while stepping with ←/→ (`seeking`). */
+  thumbnails?: ThumbnailInfo;
+  seeking?: boolean;
 }
 
 /** Width of the menu on the right; subtitles keep to the left of it while it is open. */
@@ -150,6 +155,13 @@ export function TvPlayer(p: TvPlayerProps) {
             </View>
           </View>
         </>
+      )}
+
+      {p.seeking && p.duration > 0 && !p.resume && state.open !== 'menu' && (
+        // Above the timeline (or where it would be): the picture at the time the steps aim at.
+        <View style={{ position: 'absolute', left: 40, right: 40, bottom: 0 }}>
+          <SeekPreview info={p.thumbnails} time={p.position} fraction={fraction} width={288} bottom={p.visible ? 24 + 5 + 12 + 52 + 16 : 48} fontSize={18} />
+        </View>
       )}
 
       {p.skipLabel && !p.upNext && state.open === 'none' && (

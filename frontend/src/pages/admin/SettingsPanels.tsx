@@ -185,7 +185,7 @@ export function AheadSettings() {
 /** Maintenance: when background work may run, what it prepares ahead of time, and intro & credits detection. */
 export function MaintenancePage() {
   const { t } = useT();
-  const { query, save, form, setForm } = usePanel((s) => ({ maintenanceStart: s.maintenanceStart, maintenanceEnd: s.maintenanceEnd, maintenanceOutside: s.maintenanceOutside, subtitlePrefetch: s.subtitlePrefetch }));
+  const { query, save, form, setForm } = usePanel((s) => ({ maintenanceStart: s.maintenanceStart, maintenanceEnd: s.maintenanceEnd, maintenanceOutside: s.maintenanceOutside, subtitlePrefetch: s.subtitlePrefetch, thumbnails: s.thumbnails }));
   if (!query.data || !form) return <PanelState query={query} />;
   const s = query.data;
   return (
@@ -219,6 +219,16 @@ export function MaintenancePage() {
             </span>
           )}
           {s.subtitlePrefetch && s.subtitlePrefetchStatus.pending > 0 && s.subtitlePrefetchStatus.waitingFor === 'window' && (
+            <span className="block text-xs text-muted">{t('server.subtitlePrefetchWaitsForWindow')}</span>
+          )}
+        </Check>
+        <Check checked={form.thumbnails} onChange={(v) => setForm({ ...form, thumbnails: v })} label={t('server.thumbnails')} hint={t('server.thumbnailsHint')}>
+          {s.thumbnails && (
+            <span className="block text-xs text-muted">
+              {s.thumbnailsStatus.pending > 0 ? t('server.subtitlePrefetchPending', { count: s.thumbnailsStatus.pending }) : t('server.thumbnailsDone')}
+            </span>
+          )}
+          {s.thumbnails && s.thumbnailsStatus.pending > 0 && s.thumbnailsStatus.waitingFor === 'window' && (
             <span className="block text-xs text-muted">{t('server.subtitlePrefetchWaitsForWindow')}</span>
           )}
         </Check>

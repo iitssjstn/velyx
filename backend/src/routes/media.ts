@@ -14,6 +14,7 @@ import { delayBody, onlineSubtitleOption, vttQuery } from './online-subtitles.js
 import { resolveMediaPath } from '../services/paths.js';
 import { readSubtitleAsVtt, shiftVtt } from '../services/subtitles.js';
 import { parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type VideoEncode } from '../playback/remux.js';
+import { thumbnailVersion } from '../services/thumbnails.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
 import { isValidImageRequest } from '../services/images.js';
 import { languageName } from '../services/parser.js';
@@ -249,6 +250,8 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.post<{ Params: { id: string } }>('/api/media/:id/playback', { preHandler: requireUser }, async (request) => {
     const source = loadFile(request.params.id, request.user!, undefined, true);
     const { audioIndex, audioChannels, boostVoices, levelVolume, optimizationId: requestedOptimizationId, ...reportedCaps } = capsBody.parse(request.body ?? {});
+    // Someone plays this file: its seek-bar pictures are made first once the server is quiet.
+    if (!ctx.thumbnails.store.ready(source.file.id, source.file)) ctx.thumbnails.prioritize(source.file.id);
     let loaded = requestedOptimizationId === undefined ? source : loadFile(request.params.id, request.user!, requestedOptimizationId);
     let file = loaded.abs ? await ensureVideoDetails(loaded.file, loaded.abs) : loaded.file;
     if (audioIndex !== undefined && !(file.audioTracks ?? []).some((t) => t.index === audioIndex)) throw new HttpError(400, 'Unknown audio track.');
@@ -639,6 +642,27 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       throw new HttpError(404, 'Media file is no longer available. Try rescanning the library.');
     }
     return { available: true };
+  });
+
+  // Preview pictures for the seek bar (made ahead of time in the background, Admin → Maintenance).
+  // The sheets are small pictures, not video: they may come through the relay like artwork.
+  app.get<{ Params: { id: string } }>('/api/media/:id/thumbnails', { preHandler: requireUser }, async (request) => {
+    const { file } = loadFile(request.params.id, request.user!, undefined, true);
+    const index = ctx.thumbnails.store.index(file.id, file);
+    if (!index) return { ready: false };
+    const version = thumbnailVersion(file);
+    return { ready: true, ...index, urls: Array.from({ length: index.sheets }, (_, n) => `/api/media/${file.id}/thumbnails/${n}.jpg?v=${version}`) };
+  });
+
+  app.get<{ Params: { id: string; n: string } }>('/api/media/:id/thumbnails/:n.jpg', { preHandler: [requireUser, remoteGate] }, async (request, reply) => {
+    const { v } = z.object({ v: z.string().regex(/^\d+-\d+$/).optional(), cast: z.string().optional() }).strict().parse(request.query ?? {});
+    const n = z.coerce.number().int().min(0).max(10_000).safeParse(request.params.n);
+    const { file } = loadFile(request.params.id, request.user!, undefined, true);
+    const version = thumbnailVersion(file);
+    // An address from before the file changed: its pictures are gone.
+    const sheet = n.success && (v === undefined || v === version) ? ctx.thumbnails.store.sheet(file.id, version, n.data) : null;
+    if (!sheet) throw notFound('Preview picture');
+    return reply.type('image/jpeg').header('Cache-Control', v ? 'private, max-age=31536000, immutable' : 'private, no-cache').send(fs.createReadStream(sheet));
   });
 
   app.get<{ Params: { id: string } }>('/api/media/:id/subtitles', { preHandler: requireUser }, async (request) => {
