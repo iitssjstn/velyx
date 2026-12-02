@@ -39,13 +39,18 @@ export function reportOutcome(err: unknown): 'sent' | 'tooMany' | 'failed' {
 
 /**
  * On the TV the Audio tab (always there) has the file's tracks, the audio modes, then the playback
- * speed (speedLine), and last the report. The index of the speed line.
+ * speed (speedLine), the quality (qualityLine), and last the report. The index of the speed line.
  */
 export function speedLine(audioTracks: number): number {
   return audioTracks + AUDIO_MODES.length;
 }
 
+/** The index of the quality line, right after the speed (OK: the next quality). */
+export function qualityLine(audioTracks: number): number {
+  return speedLine(audioTracks) + 1;
+}
+
 /** The index of the report line, the last of the Audio tab, or -1 when there is none (a movie). */
 export function reportLine(audioTracks: number, episode: boolean): number {
-  return episode ? speedLine(audioTracks) + 1 : -1;
+  return episode ? qualityLine(audioTracks) + 1 : -1;
 }

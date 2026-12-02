@@ -179,6 +179,11 @@ describe('a second try', () => {
     const caps = playbackCaps({ videoCodecs: ['h264', 'hevc'], tenBitCodecs: ['hevc'], audioCodecs: ['aac', 'eac3', 'dts'], hdr: false }, 2);
     expect(fallbackCaps(caps)).toEqual({ ...caps, containers: ['mp4'], audioCodecs: ['aac'], audioTrackSwitching: false });
   });
+  it('keeps the quality chosen on this device', async () => {
+    const { fallbackCaps } = await import('./playback');
+    const caps = { ...playbackCaps({ videoCodecs: ['h264'], tenBitCodecs: [], audioCodecs: ['aac'], hdr: false }, 2), quality: '720p' as const };
+    expect(fallbackCaps(caps).quality).toBe('720p');
+  });
 });
 
 describe('endOfStream', () => {

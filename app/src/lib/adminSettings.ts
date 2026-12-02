@@ -18,6 +18,8 @@ export interface ServerSettings {
   maintenanceEnd: string;
   maintenanceOutside: boolean;
   aheadSeconds: number;
+  /** "Automatic" quality away from home: the original, or at most this size (older servers leave it out). */
+  remoteQuality?: 'original' | '1080p' | '720p' | '480p';
   serverTime: string;
   serverTimeZone: string;
 }

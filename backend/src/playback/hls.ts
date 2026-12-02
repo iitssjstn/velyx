@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createLogger } from '../logger.js';
 import { audioFilters, type RemuxPlan, type VideoEncode } from './remux.js';
+import type { QualityLevel } from './quality.js';
 import { LOCAL_ONLY } from './local-input.js';
 import { HLS_KEYFRAME_FREE } from './transcode.js';
 
@@ -190,6 +191,8 @@ export interface HlsSource {
   input: string;
   videoCodec: string | null;
   plan: RemuxPlan;
+  /** The smaller picture asked for (converted video only); the query of the list carries it. */
+  level?: QualityLevel | null;
   layout: Layout;
   encode: VideoEncode | null;
 }

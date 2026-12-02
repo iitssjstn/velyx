@@ -60,10 +60,17 @@ export const player = {
   },
   miniPlayer: 'Mini player',
   slow: 'This is taking longer than usual. The connection or the server may be slow.',
+  quality: {
+    title: 'Quality',
+    auto: 'Automatic',
+    original: 'Original',
+    limited: 'This server cannot make this size (video conversion is off): the original plays.',
+  },
   switching: {
     voices: 'Changing voices…',
     audio: 'Changing audio track…',
     seek: 'Loading from here…',
+    quality: 'Changing quality…',
     load: 'Loading…',
   },
   problem: 'Playback problem',

@@ -394,6 +394,14 @@ Off by default. With **Admin → Playback → Video conversion** an administrato
 - The player's badge shows *Transcode*, and so does the stream in Admin → Dashboard. A Chromecast gets the converted stream too.
 - **Seconds ahead** (Admin → Playback, 120 by default, 30 to 3600): how far ahead of the viewer pieces are made. Then the conversion rests until the viewer is halfway there, so a stopped or paused viewer costs no work. Higher: seeking forward plays at once more often and hiccups show less; lower: less work for nothing and more viewers at the same time. On Windows, where FFmpeg cannot be paused, it is stopped and started again from the next piece.
 
+### Quality in the player
+
+The player's settings on the website, and the menu of the player in the app (on a TV: a line in the Audio tab, OK goes to the next one), offer **Automatic**, **Original**, **1080p**, **720p** and **480p**. The choice is kept per device (browser, phone or TV); switching restarts the stream at the same moment with *Changing quality…*.
+
+- **Automatic** plays the original on the server's home network. Away from home it plays at most **Maximum quality away from home** (Admin → Playback: Original by default, 1080p, 720p or 480p). The player shows what it came down to, for example *Automatic (720p)*.
+- A size below the file's own plays the compatible copy of that size when there is one (see below); otherwise the server converts the video, scaled down with a capped bitrate (about 8 Mbit/s at 1080p, 4 at 720p and 1.5 at 480p; audio as usual). That needs video conversion turned on; without it the original plays and the player says so.
+- A size at or above the file's own plays the original. Casting is not affected: the Chromecast gets the stream it always gets.
+
 ### Compatible copies (optional)
 
 On a server that would otherwise have to convert video live (an old processor, a 4K HEVC file), **Admin → Optimization** makes a lasting H.264/AAC copy of a movie or episode at 720p or 1080p. It plays automatically on devices that need it; the original is never changed.

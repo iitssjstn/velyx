@@ -9,7 +9,7 @@ vi.mock('../../lib/auth', () => ({
   useAuth: () => ({ user: { id: 1, username: 'justin', role: 'admin' }, refetchServer: () => undefined }),
 }));
 
-import { AheadSettings, DetectionSettings, MaintenancePage, MetadataSettings, ScanSettings } from './SettingsPanels';
+import { AheadSettings, DetectionSettings, RemoteQualitySettings, MaintenancePage, MetadataSettings, ScanSettings } from './SettingsPanels';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,6 +36,7 @@ const settings = {
   maintenanceEnd: '06:00',
   maintenanceOutside: true,
   aheadSeconds: 120,
+  remoteQuality: 'original',
   serverTime: '14:03',
   serverTimeZone: 'Europe/Amsterdam',
 };
@@ -103,6 +104,18 @@ describe('each panel saves only its own settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toEqual({ aheadSeconds: 600 });
+  });
+
+  it('quality away from home (on Playback): Original or a smaller size, never Automatic', async () => {
+    const saved = setup(<RemoteQualitySettings />);
+    const field = (await screen.findByLabelText('Quality')) as HTMLSelectElement;
+    expect(field.value).toBe('original');
+    expect(Array.from(field.options).map((o) => o.value)).toEqual(['original', '1080p', '720p', '480p']);
+    expect(screen.getByText('Maximum quality away from home')).toBeTruthy();
+    await userEvent.selectOptions(field, '720p');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toEqual({ remoteQuality: '720p' });
   });
 
   it('scanning (on Libraries)', async () => {

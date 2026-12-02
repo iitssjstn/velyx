@@ -1,3 +1,4 @@
+import type { Quality, QualityInfo } from './quality';
 import type { Api } from './api';
 import { sameLanguage } from './subtitles';
 import { firstInOrder } from './reconnect';
@@ -22,6 +23,8 @@ export interface PlaybackCaps {
   audioIndex?: number;
   /** Surround (5.1) when the server converts the audio; stereo when left out. */
   audioChannels?: 'stereo' | 'surround';
+  /** The quality chosen on this device; Automatic when left out. */
+  quality?: Quality;
 }
 
 /** Containers the app's player (Media3/ExoPlayer) reads, whatever the device. */
@@ -118,6 +121,8 @@ export interface PlaybackAnswer {
   directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string };
   /** The server can search subtitles online (OpenSubtitles, with its own key or through vidalune.com). */
   onlineSubtitles?: boolean;
+  /** The quality chosen and what plays (an older server leaves it out). */
+  quality?: QualityInfo;
 }
 
 /** None of the server's direct addresses answered (the server is off, its connection or address is gone). */

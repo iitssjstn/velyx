@@ -38,6 +38,8 @@ export const server = {
   maintenanceOutside: 'Also work outside the window when the server is quiet',
   ahead: 'Converting ahead',
   aheadText: 'While someone watches a file that is converted or repackaged, the server makes it this far ahead of the viewer and then rests until the viewer comes closer.',
+  remoteQuality: 'Maximum quality away from home',
+  remoteQualityHint: '"Automatic" in the player always plays the original at home. Away from home it plays at most this quality: converted on the server, or the stored copy of that size (Admin → Optimization). Smaller needs video conversion turned on above, or such a copy; otherwise the original plays. Viewers can still choose another quality themselves.',
   aheadSeconds: 'Seconds ahead',
   aheadHint: 'Default 120, from 30 to 3600. Higher: skipping ahead is instant more often and a slow moment on the server goes unnoticed, but more work is done for nothing when someone stops. Lower: more viewers at once. A fast server needs less, not more.',
   maintenanceOutsideHint: 'After nobody has watched for 15 minutes and no scan runs. Turn it off to keep the server and the disks of your NAS quiet during the day, for example for power costs or noise.',

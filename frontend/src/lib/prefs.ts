@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
+import { isQuality, type Quality } from './quality';
 
 /** Per-browser playback preferences. Stored in localStorage (never credentials). */
 export type SubtitleSize = 'small' | 'medium' | 'large' | 'xlarge';
@@ -33,6 +34,8 @@ export interface PlaybackPrefs {
   muted: boolean;
   /** Seconds the back/forward buttons and ← → jump. */
   seekStep: SeekStep;
+  /** Playback quality on this browser (Automatic: the server decides). */
+  quality: Quality;
 }
 
 /** How audio is processed (stored with the account, on every device): voices boosted, or night (also loud scenes softer). */
@@ -70,6 +73,7 @@ export const DEFAULT_PREFS: PlaybackPrefs = {
   volume: 1,
   muted: false,
   seekStep: 10,
+  quality: 'auto',
 };
 
 const KEY = 'velyx.playback';
@@ -148,7 +152,7 @@ function load(): PlaybackPrefs {
     const raw = localStorage.getItem(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     const saved = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Partial<PlaybackPrefs> : {};
-    return { ...DEFAULT_PREFS, ...saved, ...readSubtitlePrefs(saved) };
+    return { ...DEFAULT_PREFS, ...saved, ...readSubtitlePrefs(saved), quality: isQuality(saved.quality) ? saved.quality : DEFAULT_PREFS.quality };
   } catch {
     return { ...DEFAULT_PREFS };
   }
