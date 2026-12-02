@@ -69,6 +69,14 @@ export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
 };
 
 /** This server's registration with the Vidalune account service (only while linking is on). */
+/** The server's name on the home network (pointing at its home address), as the account service last reported. */
+export interface CloudHome {
+  hostname: string;
+  address: string | null;
+  port: number;
+  dnsReady: boolean;
+}
+
 export interface CloudLink {
   serverId: string;
   /** Proves to the account service that requests come from this server. */
@@ -84,9 +92,11 @@ export interface CloudLink {
   /** The relay may connect: the owner, or someone who uses this server, has remote access. */
   relayUsable?: boolean;
   /** Direct HTTPS hostname and its DNS provisioning status from the account service. */
-  directAccess?: { configured: boolean; hostname: string; publicIp: string | null; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; checkedAt: number | null; url: string | null; localEndpoints?: { type: 'lan'; address: string; port: number; protocol: 'https' }[] } | null;
+  directAccess?: { configured: boolean; hostname: string; publicIp: string | null; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; checkedAt: number | null; url: string | null; localEndpoints?: { type: 'lan'; address: string; port: number; protocol: 'https' }[]; home?: CloudHome | null } | null;
   /** The local HTTPS listener has a valid certificate loaded. */
   directTlsReady?: boolean;
+  /** That certificate also covers the home name (the server's name on the home network). */
+  homeTlsReady?: boolean;
   /** Users here (their ids) whose own Vidalune account has remote access (a viewer subscription). */
   remoteUsers?: string[];
   /** When the account service last said so (remote access keeps working a while when it cannot be reached). */
@@ -154,6 +164,10 @@ export interface ServerSettings {
   homeNetworks: string[];
   /** Public TCP port the administrator forwards to the direct TLS listener. */
   directPublicPort: number;
+  /** The server's address on the home network, set by hand ('': found automatically). */
+  homeAddress: string;
+  /** Internal: the private address someone last opened the web interface with at home. */
+  homeAddressSeen: string;
   /** Seerr (optional): its address and API key; empty = not used. The key never leaves the server. */
   seerr: { url: string; apiKey: string };
   /** Sonarr/Radarr (optional): their API keys never leave the server. */
@@ -199,6 +213,8 @@ const DEFAULTS: ServerSettings = {
   cloud: null,
   homeNetworks: [],
   directPublicPort: DEFAULT_DIRECT_TLS_PORT,
+  homeAddress: '',
+  homeAddressSeen: '',
   seerr: { url: '', apiKey: '' },
   sonarr: { url: '', apiKey: '' },
   radarr: { url: '', apiKey: '' },

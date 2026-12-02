@@ -14,6 +14,8 @@ const RENEW_BEFORE_MS = 30 * 24 * 60 * 60_000;
 const INITIAL_RETRY_MS = 30_000;
 const MAX_RETRY_MS = 6 * 60 * 60_000;
 const PENDING_POLL_MS = 10_000;
+/** After a refused request for the home name: ask again this much later (the direct name keeps working). */
+const HOME_RETRY_MS = 6 * 60 * 60_000;
 export const DIRECT_HEALTH_PATH = '/api/server/direct/health';
 const FORWARDED_HEADERS = [
   'forwarded',
@@ -44,6 +46,10 @@ export function servesDirect(pathname: string): boolean {
 export class DirectHttpsService {
   private listener: https.Server | null = null;
   private hostname: string | null = null;
+  /** The names the certificate in use is for: the direct name, and the home name once it has it. */
+  private names: string[] = [];
+  /** When to ask again for a certificate with the home name after a refusal. */
+  private homeRetryAt = 0;
   private timer: NodeJS.Timeout | null = null;
   private pollTimer: NodeJS.Timeout | null = null;
   private working: Promise<void> | null = null;
@@ -107,27 +113,48 @@ export class DirectHttpsService {
       this.listener?.close();
       this.listener = null;
       this.hostname = null;
+      this.names = [];
       this.options.cloud.setDirectTlsReady(false);
       return;
     }
 
     const keyFile = path.join(this.options.dataDir, 'direct-access', 'tls.key');
     const certFile = path.join(this.options.dataDir, 'direct-access', 'tls.crt');
+    // The home name (pointing at the home address) goes in the same certificate, once vidalune.com has one.
+    const home = access.home?.hostname ?? null;
     const existing = await this.readPair(keyFile, certFile);
     if (existing && this.certificateMatches(existing.certificate, access.hostname) && this.expiresLater(existing.certificate, RENEW_BEFORE_MS)) {
       await this.listen(access.hostname, existing.key, existing.certificate);
+      if (!home || this.covers(existing.certificate, home)) return;
+      // A certificate without the home name keeps working meanwhile; a refused request waits a while
+      // (vidalune.com allows only a few new certificates a day).
+      const now = this.options.now?.() ?? Date.now();
+      if (now < this.homeRetryAt) return;
+      try {
+        await this.issue(access.hostname, home, existing.key, certFile);
+        this.homeRetryAt = 0;
+      } catch (err) {
+        if (err instanceof CertificatePending) throw err;
+        this.homeRetryAt = now + HOME_RETRY_MS;
+        log.warn(`Could not add the home name to the certificate yet: ${(err as Error).message}`);
+      }
       return;
     }
 
     const privateKey = existing?.key ?? await this.loadOrCreateKey(keyFile);
+    await this.issue(access.hostname, home, privateKey, certFile);
+  }
+
+  /** Asks vidalune.com for a certificate (for the direct name, and the home name when there is one) and starts using it. */
+  private async issue(hostname: string, home: string | null, privateKey: Buffer, certFile: string): Promise<void> {
     const keyId = createHash('sha256').update(createPublicKey(privateKey).export({ type: 'spki', format: 'der' })).digest('hex');
-    const [, csr] = await acme.crypto.createCsr({ commonName: access.hostname, altNames: [access.hostname] }, privateKey);
+    const [, csr] = await acme.crypto.createCsr({ commonName: hostname, altNames: home ? [hostname, home] : [hostname] }, privateKey);
     const issued = await this.options.cloud.directCertificate(csr.toString(), keyId);
     if ('pending' in issued) throw new CertificatePending();
-    if (issued.hostname !== access.hostname || !this.certificateMatches(issued.certificate, access.hostname) || !this.matchesKey(issued.certificate, privateKey)) throw new Error('Issued certificate does not match this server hostname and key.');
+    if (issued.hostname !== hostname || !this.certificateMatches(issued.certificate, hostname) || !this.matchesKey(issued.certificate, privateKey)) throw new Error('Issued certificate does not match this server hostname and key.');
 
     await this.atomicWrite(certFile, issued.certificate);
-    await this.listen(access.hostname, privateKey, issued.certificate);
+    await this.listen(hostname, privateKey, issued.certificate);
   }
 
   /** The key is kept before the request, so a retry asks for the certificate of the same key. */
@@ -155,6 +182,25 @@ export class DirectHttpsService {
       return { key: await fs.promises.readFile(keyFile), certificate: await fs.promises.readFile(certFile, 'utf8') };
     } catch {
       return null;
+    }
+  }
+
+  /** Whether a certificate also names `hostname` (as an alternative name). */
+  private covers(certificate: string, hostname: string): boolean {
+    try {
+      return acme.crypto.readCertificateInfo(certificate).domains.altNames.some((name) => name.toLowerCase() === hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  /** The names a certificate is for (lower case). */
+  private namesOf(certificate: string): string[] {
+    try {
+      const info = acme.crypto.readCertificateInfo(certificate);
+      return [...new Set([info.domains.commonName, ...info.domains.altNames].filter(Boolean).map((name) => name.toLowerCase()))];
+    } catch {
+      return [];
     }
   }
 
@@ -187,6 +233,10 @@ export class DirectHttpsService {
   }
 
   private async listen(hostname: string, key: Buffer, certificate: string): Promise<void> {
+    // Answers to the direct name and, once the certificate has it, the home name.
+    const home = this.options.cloud.status().directAccess?.home?.hostname ?? null;
+    this.names = this.namesOf(certificate);
+    this.options.cloud.setHomeTlsReady(!!home && this.names.includes(home.toLowerCase()));
     if (this.listener && this.hostname === hostname) {
       this.listener.setSecureContext({ key, cert: certificate });
       this.options.cloud.setDirectTlsReady(true);
@@ -197,7 +247,7 @@ export class DirectHttpsService {
     this.hostname = null;
     const server = https.createServer({ key, cert: certificate }, (request, reply) => {
       const host = String(request.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
-      if (host !== hostname.toLowerCase()) {
+      if (host !== hostname.toLowerCase() && !this.names.includes(host)) {
         reply.writeHead(421).end();
         return;
       }

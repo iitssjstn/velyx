@@ -103,6 +103,7 @@ const AUDIT_ACTIONS: Record<string, Record<Language, string>> = {
   'cloud.relay_on': { en: 'Turned the Vidalune relay on', nl: 'Vidalune-relay aangezet' },
   'cloud.relay_off': { en: 'Turned the Vidalune relay off', nl: 'Vidalune-relay uitgezet' },
   'cloud.home_networks': { en: 'Changed the home networks', nl: 'Thuisnetwerken gewijzigd' },
+  'cloud.home_address': { en: 'Changed the home address', nl: 'Thuisadres gewijzigd' },
   'seerr.settings': { en: 'Changed the Seerr connection', nl: 'Seerr-koppeling gewijzigd' },
   'seerr.requested': { en: 'Requested through Seerr', nl: 'Aangevraagd via Seerr' },
   'seerr.cancelled': { en: 'Cancelled a Seerr request', nl: 'Seerr-aanvraag geannuleerd' },

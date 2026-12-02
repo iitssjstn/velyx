@@ -149,7 +149,9 @@ describe('the relay', () => {
     await until(() => cloud.relay.connected(s.id));
     await cloud.inject({ method: 'POST', url: '/api/server/heartbeat', headers: { authorization: s.auth }, remoteAddress: '192.168.1.20', payload: { name: 'Thuis', version: '0.19.29', url: 'https://media.custom.test:32400', localEndpoints: [{ type: 'lan', address: '192.168.1.50', port: 32400, protocol: 'https' }] } });
     const serverList = (await cloud.inject({ url: '/api/servers', headers: { cookie: s.cookie } })).json();
-    expect(serverList[0].endpoints).toContainEqual(expect.objectContaining({ type: 'lan', address: '192.168.1.50', url: 'https://192.168.1.50:32400' }));
+    // A bare private address is never offered (a browser cannot check its certificate); the home name is,
+    // and it falls under the media domain the policy below already allows.
+    expect(serverList[0].endpoints).not.toContainEqual(expect.objectContaining({ url: 'https://192.168.1.50:32400' }));
     const opened = await get('app.relay.test', `/_vl/open?server=${s.id}`, { cookie: s.cookie });
     const serverCookie = String(opened.headers['set-cookie']).match(new RegExp(`${SERVER_COOKIE}=([^;]+)`))![1];
     const page = await get('app.relay.test', '/library/1', { cookie: `${s.cookie}; ${SERVER_COOKIE}=${serverCookie}`, accept: 'text/html', 'sec-fetch-mode': 'navigate' });

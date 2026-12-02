@@ -63,6 +63,44 @@ describe('selectDirectPlayback', () => {
     expect(fetchImpl).toHaveBeenCalledWith(expect.objectContaining({ origin: 'https://server-1.media.vidalune.com:32400' }), expect.any(Object));
   });
 
+  it('plays from the home name at home, also from app.vidalune.com, while the public address answers too', async () => {
+    const home = 'https://srv-home.media.vidalune.com:32400';
+    const fetchImpl = vi.fn(async (url: URL) => {
+      if (url.origin === home) await new Promise((r) => setTimeout(r, 30));
+      return new Response(null, { status: 200 });
+    });
+    const candidates = { ...answer, directPlayback: { token: 'signed-token', atHome: true, endpoints: [
+      { type: 'lan' as const, url: home },
+      { type: 'public' as const, url: 'https://server-1.media.vidalune.com:32400' },
+    ] } };
+    const result = await selectDirectPlayback(candidates, 'https://app.vidalune.com', fetchImpl as unknown as typeof fetch);
+    expect(result.decision.streamUrl).toBe(`${home}/api/media/7/stream?optimized=8&cast=signed-token`);
+    // The internet is down: the home name still plays.
+    const offline = vi.fn(async (url: URL) => (url.origin === home ? new Response(null, { status: 200 }) : Promise.reject(new TypeError('offline'))));
+    expect((await selectDirectPlayback(candidates, 'https://app.vidalune.com', offline as unknown as typeof fetch)).decision.streamUrl).toContain(home);
+  });
+
+  it('away from home does not try the home name, and does not wait for an address that hangs', async () => {
+    const home = 'https://srv-home.media.vidalune.com:32400';
+    const away = { ...answer, directPlayback: { token: 'signed-token', atHome: false, endpoints: [
+      { type: 'lan' as const, url: home },
+      { type: 'public' as const, url: 'https://server-1.media.vidalune.com:32400' },
+    ] } };
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    await selectDirectPlayback(away, 'https://app.vidalune.com', fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith(expect.objectContaining({ origin: 'https://server-1.media.vidalune.com:32400' }), expect.any(Object));
+    // At home with a home name that hangs: the public address plays after a short wait, not 2.5 s.
+    const hanging = vi.fn(async (url: URL, init?: RequestInit) => {
+      if (url.origin === home) return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout'))));
+      return new Response(null, { status: 200 });
+    });
+    const started = Date.now();
+    const result = await selectDirectPlayback({ ...away, directPlayback: { ...away.directPlayback, atHome: true } }, 'https://app.vidalune.com', hanging as unknown as typeof fetch);
+    expect(result.decision.streamUrl).toContain('https://server-1.media.vidalune.com:32400/');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   it('keeps same-origin playback when the direct server cannot be reached', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
     const result = await selectDirectPlayback(answer, 'https://app.example.com', fetchImpl);

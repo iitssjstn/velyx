@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminScreen, Card, confirmThen, SmallButton } from '../../components/Admin';
 import { Hint, StatusLine, useFailed } from '../../components/AdminSettings';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
-import { directStep, parseNetworks, publicPort, relayLine, type CloudStatus, type DirectPortStatus } from '../../lib/adminSettings';
+import { directStep, homeAddressInput, homeLine, parseNetworks, publicPort, relayLine, type CloudStatus, type DirectPortStatus } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
@@ -149,7 +149,44 @@ export default function CloudPage() {
       </Card>
 
       <DirectPanel access={s.directAccess} />
+      <HomePanel status={s} />
     </AdminScreen>
+  );
+}
+
+/** At home: the address the server is found at on the home network; set by hand only when finding it does not work. */
+function HomePanel({ status }: { status: CloudStatus }) {
+  const { api, t, serverUrl } = useSession();
+  const qc = useQueryClient();
+  const failed = useFailed();
+  const [address, setAddress] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (value: string) => api.put<CloudStatus>('/api/admin/cloud/home-address', { address: value }),
+    onSuccess: (s) => {
+      qc.setQueryData([serverUrl, 'admin', 'cloud'], s);
+      setAddress(null);
+      dialog.alert('Vidalune', t('settings2.cloud.homeAddressSaved'));
+    },
+    onError: failed,
+  });
+  const found = status.homeAddress;
+  const manual = found?.source === 'manual';
+  const line = homeLine(status);
+  const submit = () => {
+    const value = homeAddressInput(address ?? '');
+    if (value === null) return dialog.alert(t('common.error'), t('settings2.cloud.homeAddressInvalid'));
+    save.mutate(value);
+  };
+  return (
+    <Card title={t('settings2.cloud.homeAddressTitle')}>
+      <Text style={styles.muted}>{t('settings2.cloud.homeAddressIntro')}</Text>
+      {found && <Text style={styles.body}>{found.address} ({t(`settings2.cloud.homeSource.${found.source}`)})</Text>}
+      {line && <StatusLine text={t(`settings2.cloud.home.${line}`)} tone={line === 'ready' ? 'ok' : line === 'notFound' ? 'warn' : 'muted'} />}
+      <Field label={t('settings2.cloud.homeAddressManual')} value={address ?? (manual ? found!.address : '')} placeholder={found && !manual ? found.address : '192.168.1.10'} keyboardType="numbers-and-punctuation" autoCapitalize="none" maxLength={15} onChangeText={setAddress} />
+      <Hint>{t('settings2.cloud.homeAddressHint')}</Hint>
+      {address !== null && <SmallButton label={t('settings2.save')} filled busy={save.isPending} onPress={submit} />}
+      {manual && address === null && <SmallButton label={t('settings2.cloud.homeAddressAutomatic')} busy={save.isPending} onPress={() => save.mutate('')} />}
+    </Card>
   );
 }
 

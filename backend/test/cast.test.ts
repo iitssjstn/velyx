@@ -77,17 +77,35 @@ describe('casting to a Chromecast', () => {
         relay: true,
         relayUrl: 'https://relay.example.com',
         relayAllowed: true,
-        directAccess: { configured: true, hostname: 'server.media.vidalune.com', publicIp: null, port: 32400, dnsReady: true, tlsReady: true, portOpen: true, checkedAt: Date.now(), url: 'https://server.media.vidalune.com:32400', localEndpoints: [{ type: 'lan', address: '192.168.1.50', port: 32400, protocol: 'https' }] },
+        directAccess: { configured: true, hostname: 'server.media.vidalune.com', publicIp: null, port: 32400, dnsReady: true, tlsReady: true, portOpen: true, checkedAt: Date.now(), url: 'https://server.media.vidalune.com:32400', localEndpoints: [{ type: 'lan', address: '192.168.1.50', port: 32400, protocol: 'https' }], home: { hostname: 'server-home.media.vidalune.com', address: '192.168.1.50', port: 32400, dnsReady: true } },
+        directTlsReady: true,
+        homeTlsReady: true,
       },
     });
     await env.app.inject({ method: 'PUT', url: '/api/admin/settings', headers: { cookie: admin }, payload: { serverUrl: 'https://legacy.example.com' } });
     const response = await env.app.inject({ method: 'POST', url: `/api/media/${dune.id}/playback`, headers: { cookie: admin }, payload: {} });
     const direct = response.json().directPlayback;
-    expect(direct.endpoints.map((endpoint: { url: string }) => endpoint.url)).toEqual(['https://192.168.1.50:32400', 'https://server.media.vidalune.com:32400', 'https://legacy.example.com']);
+    // At home the home name goes first; a bare address (no certificate can cover it) never.
+    expect(direct.endpoints).toEqual([
+      { type: 'lan', url: 'https://server-home.media.vidalune.com:32400' },
+      { type: 'public', url: 'https://server.media.vidalune.com:32400' },
+      { type: 'public', url: 'https://legacy.example.com' },
+    ]);
+    expect(direct.atHome).toBe(true);
+    // Away from home (another public address) the list is the same, but says so.
+    const away = await env.app.inject({ method: 'POST', url: `/api/media/${dune.id}/playback`, headers: { cookie: admin }, payload: {}, remoteAddress: '198.51.100.9' });
+    expect(away.json().directPlayback.atHome).toBe(false);
+    // Without the home name in the certificate there is no home endpoint.
+    env.ctx.cloud.setHomeTlsReady(false);
+    const noHome = await env.app.inject({ method: 'POST', url: `/api/media/${dune.id}/playback`, headers: { cookie: admin }, payload: {} });
+    expect(noHome.json().directPlayback.endpoints.map((endpoint: { type: string }) => endpoint.type)).toEqual(['public', 'public']);
+    env.ctx.cloud.setHomeTlsReady(true);
     expect(direct.token).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
     const csp = String(response.headers['content-security-policy']);
     expect(csp).toContain('https://relay.example.com');
     expect(csp).toContain('https://server.media.vidalune.com:32400');
+    expect(csp).toContain('https://server-home.media.vidalune.com:32400');
+    expect(csp).not.toContain('192.168.1.50');
     expect(csp.split(';').find((directive) => directive.trim().startsWith('media-src'))).not.toContain('https://relay.example.com');
     expect(await verifyPlaybackJwt(env.ctx.config.sessionSecret, direct.token)).toMatchObject({ userId: 1, fileId: dune.id, artwork: false });
     expect((await env.app.inject({ url: `/api/media/${dune.id}/stream?cast=${direct.token}` })).statusCode).toBe(200);

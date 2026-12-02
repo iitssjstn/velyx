@@ -160,6 +160,8 @@ export interface BuildOptions {
   segmentRetryMs?: number;
   /** The clock of the account service link (tests move it on). */
   cloudNow?: () => number;
+  /** This machine's network cards and whether it runs in a Docker bridge network (tests set them). */
+  cloudNetwork?: { interfaces: () => ReturnType<typeof import('node:os').networkInterfaces>; dockerBridge: () => boolean };
 }
 
 export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}): AppContext {
@@ -197,7 +199,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     },
     onScanFailed: (libraryId, message) => notifications.notify('scanFailed', { library: libraryName(libraryId), reason: message }),
   });
-  const cloud = new CloudService({ baseUrl: config.cloudUrl, settings, version: APP_VERSION, fetchImpl: opts.fetchImpl, localPort: config.port, directTlsPort: config.directTlsPort, directPublicPort: () => settings.get().directPublicPort, now: opts.cloudNow });
+  const cloud = new CloudService({ baseUrl: config.cloudUrl, settings, version: APP_VERSION, fetchImpl: opts.fetchImpl, localPort: config.port, directTlsPort: config.directTlsPort, directPublicPort: () => settings.get().directPublicPort, now: opts.cloudNow, interfaces: opts.cloudNetwork?.interfaces, dockerBridge: opts.cloudNetwork?.dockerBridge });
   // Metadata through vidalune.com just became available (linked, or a key set there): what has none yet gets it.
   cloud.onTmdbAvailable = () => {
     if (settings.tmdbKey()) return;
@@ -334,6 +336,10 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     crossOriginResourcePolicy: { policy: 'same-origin' },
     hsts: false,
   });
+  // Opened at home by its address ("192.168.1.10:8096"): that is the server's home address.
+  app.addHook('onRequest', async (request) => {
+    ctx.cloud.noticeHost(request.headers.host, request.ip);
+  });
   app.addHook('onSend', async (_request, reply, payload) => {
     const relay = ctx.cloud.status().relay;
     const directAccess = ctx.cloud.status().directAccess;
@@ -350,7 +356,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     const mediaOrigins = [...new Set(toOrigins([
       ctx.settings.serverUrl(),
       directAccess?.url,
-      ...((directAccess?.localEndpoints ?? []).map((endpoint) => `https://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}`)),
+      // At home: the server's own name on the home network (bare addresses cannot have a certificate).
+      directAccess?.home?.url,
     ]).filter((origin) => origin !== relayOrigin))];
     const controlOrigins = [...new Set([...mediaOrigins, ...(relayOrigin ? [relayOrigin] : [])])];
     if (!controlOrigins.length && !mediaOrigins.length) return payload;
