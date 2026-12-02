@@ -6,10 +6,12 @@ import { Feather } from '@expo/vector-icons';
 import { PlaybackSettings } from '../../components/Settings';
 import { Button, Field, FocusPressable, styles } from '../../components/ui';
 import type { Language } from '../../lib/i18n';
+import { TV } from '../../components/screen';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
 import type { User } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
+import { showsAdminTab } from '../../lib/admin';
 
 export default function Account() {
   const { t, api, user, serverName, serverVersion, appVersion, deviceName, signOut, forgetServer, updateUser, serverUrl } = useSession();
@@ -39,6 +41,13 @@ export default function Account() {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
       {user && <Profile user={user} onSaved={updateUser} />}
 
+      {/* Administrators (phone and tablet): the server's admin, here instead of its own tab. */}
+      {showsAdminTab(user, TV) && (
+        <Section title={t('tabs.admin')}>
+          <Row icon="sliders" label={t('account.admin')} href="/admin" />
+        </Section>
+      )}
+
       <Section title={t('account.language')}>
         <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
           {(['en', 'nl'] as const).map((lang) => (
@@ -61,9 +70,10 @@ export default function Account() {
       </Section>
 
       <Section title={t('account.lists')}>
-        <Row icon="bookmark" label={t('lists.watchlist')} href="/list/watchlist" />
-        <Row icon="heart" label={t('lists.favorites')} href="/list/favorites" />
-        <Row icon="layers" label={t('account.collections')} href="/collections" />
+        {/* On a phone the watchlist and favorites have their own tab (My list) and Collections a button on Home. */}
+        {TV && <Row icon="bookmark" label={t('lists.watchlist')} href="/list/watchlist" />}
+        {TV && <Row icon="heart" label={t('lists.favorites')} href="/list/favorites" />}
+        {TV && <Row icon="layers" label={t('account.collections')} href="/collections" />}
         {seerr.data?.enabled && <Row icon="inbox" label={t('account.requests')} href="/requests" />}
         <Row icon="clock" label={t('account.history')} href="/account/history" />
       </Section>

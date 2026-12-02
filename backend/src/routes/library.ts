@@ -387,7 +387,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       .where(eq(movieGenres.movieId, id))
       .all();
     const people_ = db
-      .select({ id: people.id, name: people.name, profilePath: people.profilePath, kind: credits.kind, role: credits.role })
+      .select({ id: people.id, tmdbId: people.tmdbId, name: people.name, profilePath: people.profilePath, kind: credits.kind, role: credits.role })
       .from(credits)
       .innerJoin(people, eq(people.id, credits.personId))
       .where(eq(credits.movieId, id))
@@ -494,7 +494,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       .where(eq(showGenres.showId, id))
       .all();
     const people_ = db
-      .select({ id: people.id, name: people.name, profilePath: people.profilePath, kind: credits.kind, role: credits.role })
+      .select({ id: people.id, tmdbId: people.tmdbId, name: people.name, profilePath: people.profilePath, kind: credits.kind, role: credits.role })
       .from(credits)
       .innerJoin(people, eq(people.id, credits.personId))
       .where(eq(credits.showId, id))

@@ -53,6 +53,7 @@ export const nl: Record<string, string> = {
   'Season not found.': 'Seizoen niet gevonden.',
   'Session not found.': 'Sessie niet gevonden.',
   'Show not found.': 'Serie niet gevonden.',
+  'Person not found.': 'Persoon niet gevonden.',
   'Subtitle not found.': 'Ondertitel niet gevonden.',
   'Subtitle track not found.': 'Ondertitelspoor niet gevonden.',
   'User not found.': 'Gebruiker niet gevonden.',

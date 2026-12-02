@@ -1,0 +1,21 @@
+import type { Messages } from '../index';
+export const person: Messages['person'] = {
+  born: 'Geboren',
+  died: 'Overleden',
+  age: '{age} jaar',
+  ageAtDeath: '{age} jaar geworden',
+  from: 'Geboren in',
+  departments: { Acting: 'Acteren', Directing: 'Regie', Writing: 'Schrijven', Production: 'Productie', Sound: 'Muziek', Camera: 'Camera', Editing: 'Montage', Creator: 'Bedenken' },
+  knownFor: 'Bekend van',
+  biography: 'Biografie',
+  noBiography: 'Er is geen biografie bekend van deze persoon.',
+  showMore: 'Meer lezen',
+  showLess: 'Minder tonen',
+  inLibrary: 'In je bibliotheek',
+  other: 'Speelde ook in',
+  otherHint: 'Niet in je bibliotheek. Open een titel om hem aan te vragen.',
+  otherNoRequests: 'Niet in je bibliotheek.',
+  socials: 'Op sociale media',
+  incomplete: 'TMDB is nu niet bereikbaar, dus je ziet alleen wat deze server weet.',
+  open: 'Over {name}',
+};

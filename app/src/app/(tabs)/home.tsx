@@ -2,7 +2,8 @@ import { useState, useSyncExternalStore } from 'react';
 import { RefreshControl, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ContinueShelf, Shelf, useWide } from '../../components/media';
+import { Shelf, useWide } from '../../components/media';
+import { ContinueTallShelf, HomeChips, PhoneHeroCard } from '../../components/PhoneHome';
 import { DiscoverShelves } from '../../components/Discover';
 import { ShelvesSkeleton } from '../../components/Skeleton';
 import { ErrorState, styles } from '../../components/ui';
@@ -55,15 +56,18 @@ export default function Home() {
       <ScrollView onScroll={onScroll} scrollEventThrottle={250} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.accent} colors={[colors.accent]} />} contentContainerStyle={{ paddingBottom: 24 }}>
         {/* On a TV the logo is in the bar at the top (TvTopBar). */}
         {!TV && (
-          <View style={{ padding: 16, paddingBottom: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ padding: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Logo />
             <CastIcon size={26} color={colors.ink} />
           </View>
         )}
+        {/* Series, Movies, Genres and Collections: on a phone these replaced their tabs. */}
+        {!TV && <HomeChips />}
+        {!TV && !empty && <PhoneHeroCard data={d} />}
         {empty && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>{t('home.empty')}</Text>}
-        <ContinueShelf title={t('home.continue')} items={d.continueWatching} />
-        <Shelf title={t('home.watchlist')} cards={d.watchlist ?? []} more={{ label: t('home.seeAll'), href: '/list/watchlist' }} />
+        <ContinueTallShelf title={t('home.continue')} items={d.continueWatching} />
         <Shelf title={t('home.recentlyAdded')} cards={d.recentlyAdded} />
+        <Shelf title={t('home.watchlist')} cards={d.watchlist ?? []} more={{ label: t('home.seeAll'), href: '/list/watchlist' }} />
         <Shelf title={t('home.movies')} cards={d.movies} />
         <Shelf title={t('home.shows')} cards={d.shows} />
         <Shelf title={t('home.favorites')} cards={d.favorites ?? []} more={{ label: t('home.seeAll'), href: '/list/favorites' }} />

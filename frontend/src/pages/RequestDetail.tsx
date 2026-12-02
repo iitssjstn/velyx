@@ -142,7 +142,7 @@ function RequestScreen({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv'; tmdbI
       </div>
 
       <div className="px-4 sm:px-8">
-        <CastRow cast={d.cast.map((c) => ({ id: c.id, name: c.name, role: c.character, profilePath: c.profilePath }))} />
+        <CastRow cast={d.cast.map((c) => ({ id: c.id, tmdbId: c.id, name: c.name, role: c.character, profilePath: c.profilePath }))} />
         {(similar.data?.results?.length ?? 0) > 0 && (
           <div className="mt-12">
             <Shelf title={t('requests.page.similar')}>

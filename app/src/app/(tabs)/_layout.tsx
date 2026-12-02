@@ -1,11 +1,12 @@
-import { Redirect } from 'expo-router';
+import { Pressable } from 'react-native';
+import { Redirect, router } from 'expo-router';
 import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { CastMiniBar } from '../../components/CastMiniBar';
 import { TV } from '../../components/screen';
 import { TV_TOP_BAR, TvTopBar } from '../../components/TvTopBar';
-import { showsAdminTab } from '../../lib/admin';
+import { tabShown } from '../../lib/phoneHome';
 import { useSession } from '../../lib/session';
 import { signedOutRoute } from '../../lib/start';
 import { colors } from '../../lib/theme';
@@ -16,8 +17,20 @@ const icon = (name: IconName) =>
     return <Feather name={name} color={color as string} size={size} />;
   };
 
+/** Screens without a tab on a phone (Movies, TV shows, Genres; Admin): a back arrow to where they open from. */
+const backTo = (href: '/home' | '/account', label: string) =>
+  TV
+    ? {}
+    : {
+      headerLeft: () => (
+        <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={12} onPress={() => router.navigate(href)} style={{ paddingHorizontal: 16 }}>
+          <Feather name="arrow-left" size={22} color={colors.ink} />
+        </Pressable>
+      ),
+    };
+
 export default function TabsLayout() {
-  const { signedIn, sessionEnded, t, user } = useSession();
+  const { signedIn, sessionEnded, t } = useSession();
   // The one place that leaves the tabs when nobody is signed in (also after Sign out).
   if (!signedIn) return <Redirect href={signedOutRoute(sessionEnded)} />;
   return (
@@ -40,12 +53,15 @@ export default function TabsLayout() {
       <Tabs.Screen name="home" options={{ title: t('tabs.home'), headerShown: false, tabBarIcon: icon('home'), ...(TV ? { sceneStyle: { backgroundColor: colors.bg } } : {}) }} />
       {/* On a TV the bar at the top already names the screen, so no header under it; search keeps away from the screen's edge. */}
       <Tabs.Screen name="search" options={{ title: t('tabs.search'), headerShown: false, tabBarIcon: icon('search'), ...(TV ? { sceneStyle: { backgroundColor: colors.bg, paddingHorizontal: 32, paddingTop: TV_TOP_BAR } } : {}) }} />
-      <Tabs.Screen name="movies" options={{ title: t('tabs.movies'), headerShown: !TV, tabBarIcon: icon('film') }} />
-      <Tabs.Screen name="shows" options={{ title: t('tabs.shows'), headerShown: !TV, tabBarIcon: icon('tv') }} />
-      <Tabs.Screen name="genres" options={{ title: t('tabs.genres'), headerShown: !TV, tabBarIcon: icon('grid') }} />
+      {/* On a phone Movies, TV shows and Genres open from the buttons at the top of Home (no tab, still a screen). */}
+      <Tabs.Screen name="movies" options={{ title: t('tabs.movies'), headerShown: !TV, tabBarIcon: icon('film'), href: tabShown('movies', TV) ? undefined : null, ...backTo('/home', t('tabs.home')) }} />
+      <Tabs.Screen name="shows" options={{ title: t('tabs.shows'), headerShown: !TV, tabBarIcon: icon('tv'), href: tabShown('shows', TV) ? undefined : null, ...backTo('/home', t('tabs.home')) }} />
+      <Tabs.Screen name="genres" options={{ title: t('tabs.genres'), headerShown: !TV, tabBarIcon: icon('grid'), href: tabShown('genres', TV) ? undefined : null, ...backTo('/home', t('tabs.home')) }} />
+      {/* Watchlist and favorites in one place, on a phone (on a TV they are under Account). */}
+      <Tabs.Screen name="mylist" options={{ title: t('tabs.mylist'), headerShown: true, tabBarIcon: icon('bookmark'), href: tabShown('mylist', TV) ? undefined : null }} />
       <Tabs.Screen name="account" options={{ title: t('tabs.account'), headerShown: !TV, tabBarIcon: icon('user') }} />
-      {/* Administrators on a phone or tablet: the server at hand away from home (hidden for everyone else). */}
-      <Tabs.Screen name="admin" options={{ title: t('tabs.admin'), headerShown: true, tabBarIcon: icon('sliders'), href: showsAdminTab(user, TV) ? undefined : null }} />
+      {/* Administrators on a phone or tablet open Admin from Account (no tab of its own). */}
+      <Tabs.Screen name="admin" options={{ title: t('tabs.admin'), headerShown: true, tabBarIcon: icon('sliders'), href: null, ...backTo('/account', t('tabs.account')) }} />
     </Tabs>
   );
 }

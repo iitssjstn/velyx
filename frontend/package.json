@@ -1,6 +1,6 @@
 {
   "name": "@vidalune/frontend",
-  "version": "0.20.15",
+  "version": "0.20.17",
   "private": true,
   "type": "module",
   "scripts": {

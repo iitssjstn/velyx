@@ -117,6 +117,7 @@ export interface HistoryItem {
 }
 
 /** The Admin tab: only for administrators, and not on a TV (no typing or confirming there). */
+/** Whether Admin is offered (phone or tablet, administrators): a row under Account. */
 export function showsAdminTab(user: { role: string } | null, tv: boolean): boolean {
   return !tv && user?.role === 'admin';
 }
