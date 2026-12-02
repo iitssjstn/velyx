@@ -1358,6 +1358,12 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Gemerged 2 dec door de eigenaar (checks op de laatste code-commit groen). De releaseketen stond daarna in de wachtrij
   van GitHub Actions; release `v0.20.17` niet gevolgd.
 
+## Volgende versie (0.20.18, nog niet bouwen tot de eigenaar het zegt)
+
+- Eigenaar (2 dec): volgende update met **kwaliteit kiezen** in de speler (website, telefoon, tv), **thuis via het eigen
+  netwerk**, **aftiteling overslaan bij films** en **voorbeeldbeelden bij het spoelen** ("staat naar mijn mening al een
+  poosje op de planning"). Daarna thema's. Release `v0.20.17` eerst compleet.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
