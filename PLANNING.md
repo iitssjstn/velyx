@@ -1363,6 +1363,10 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Eigenaar (2 dec): volgende update met **kwaliteit kiezen** in de speler (website, telefoon, tv), **thuis via het eigen
   netwerk**, **aftiteling overslaan bij films** en **voorbeeldbeelden bij het spoelen** ("staat naar mijn mening al een
   poosje op de planning"). Daarna thema's. Release `v0.20.17` eerst compleet.
+- Thuisadres automatisch (eigenaar 2 dec: "mensen willen niet daar veel moeite in stoppen"): `.deb`/Windows/Docker met
+  host-netwerk uit de eigen netwerkkaarten (Docker- en virtuele adressen overslaan); gewone Docker: het privé-adres
+  onthouden waarmee iemand de website thuis opent (Host-kop, bv. `192.168.1.10:8096`); de app controleert of het
+  werkt en valt anders terug op het publieke adres. Veld in Beheer alleen als uitwijk.
 
 ## Versie 0.19.11
 
