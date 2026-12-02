@@ -98,7 +98,7 @@ interface LoadedItem {
 async function loadItem(kind: string, id: number): Promise<LoadedItem> {
   if (kind === 'movie') {
     const m = await api.get<MovieDetail>(`/api/movies/${id}`);
-    return { kind: 'movie', id, title: m.title, subtitle: m.year ? String(m.year) : null, backHref: `/movies/${id}`, backdrop: m.backdropPath, poster: m.posterPath, showBackdrop: null, files: m.files, progress: m.progress, next: null, segments: null };
+    return { kind: 'movie', id, title: m.title, subtitle: m.year ? String(m.year) : null, backHref: `/movies/${id}`, backdrop: m.backdropPath, poster: m.posterPath, showBackdrop: null, files: m.files, progress: m.progress, next: null, segments: m.segments ?? null };
   }
   const e = await api.get<EpisodeDetail>(`/api/episodes/${id}`);
   return {

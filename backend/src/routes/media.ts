@@ -8,7 +8,7 @@ import { requireUser } from '../app.js';
 import { libraries, mediaFiles, onlineSubtitles, subtitleDelays, subtitles, users, type AudioTrackInfo } from '../db/schema.js';
 import { Catalog } from '../services/catalog.js';
 import { localized } from '../services/localize.js';
-import { playbackSegments } from '../services/segments/store.js';
+import { moviePlaybackSegments, playbackSegments } from '../services/segments/store.js';
 import { assertEpisode, assertMovie } from '../services/access.js';
 import { delayBody, onlineSubtitleOption, vttQuery } from './online-subtitles.js';
 import { resolveMediaPath } from '../services/paths.js';
@@ -388,7 +388,11 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const title = castTitle(request);
     const file = db.select({ audioTracks: mediaFiles.audioTracks }).from(mediaFiles).where(eq(mediaFiles.id, request.castFile)).get();
     const audio = (file?.audioTracks ?? []).map((track) => ({ index: track.index, label: audioLabel(track), language: track.language }));
-    if (title.kind === 'movie') return { item: { kind: 'movie', id: title.movie.id }, audio, segments: null, next: null };
+    if (title.kind === 'movie') {
+      // A movie's credits (skip them, the end of the film): detected for this file only.
+      const credits = moviePlaybackSegments(db, title.movie.id);
+      return { item: { kind: 'movie', id: title.movie.id }, audio, segments: credits && (credits.fileId === null || credits.fileId === request.castFile) ? credits : null, next: null };
+    }
     const segments = playbackSegments(db, title.episode.e.id);
     const next = nextEpisode(request, title.episode.e.id);
     // The TV asks this for every title it starts: the episode after it gets ready meanwhile.

@@ -245,6 +245,8 @@ export interface MovieDetail {
   collections: CollectionRef[];
   /** Earlier files (upgrades), newest first. */
   replacements: Replacement[];
+  /** The detected credits ("Skip credits"); a movie has no recap or intro. */
+  segments?: EpisodeSegments | null;
 }
 
 export interface SeasonSummary {

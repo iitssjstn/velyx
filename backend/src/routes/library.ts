@@ -24,7 +24,7 @@ import {
 import { ReplacementTracker } from '../services/replacements.js';
 import { Catalog } from '../services/catalog.js';
 import { localized } from '../services/localize.js';
-import { playbackSegments } from '../services/segments/store.js';
+import { moviePlaybackSegments, playbackSegments } from '../services/segments/store.js';
 import { notFound, parseId } from '../http-error.js';
 import { languageName } from '../services/parser.js';
 import { SEARCH_KIND, ftsQuery, parseEpisodeCode } from '../services/search.js';
@@ -426,6 +426,8 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       collections: collectionsOf(request, { movieId: id }),
       /** Earlier files this movie had (upgrades), newest first. */
       replacements: replacements.history({ movieId: id }),
+      // The detected credits, for "Skip credits" in the player.
+      segments: moviePlaybackSegments(db, id),
     };
   });
 

@@ -103,9 +103,9 @@ export default function Player() {
         if (!e.files[0]) throw new Error(t('player.cannotPlay'));
         return { kind: 'episode', id: e.id, fileId: e.files[0].id, title: e.showTitle, subtitle: [episodeCode(e.seasonNumber, e.episodeNumber), e.title].filter(Boolean).join(' · '), artwork: e.stillPath ?? e.showBackdropPath ?? null, poster: e.showPosterPath ?? null, progress: e.progress, next: e.next, segments: e.segments ?? null };
       }
-      const m = await api.get<{ id: number; title: string; year: number | null; backdropPath?: string | null; posterPath?: string | null; files: { id: number }[]; progress: Item['progress'] }>(`/api/movies/${id}`);
+      const m = await api.get<{ id: number; title: string; year: number | null; backdropPath?: string | null; posterPath?: string | null; files: { id: number }[]; progress: Item['progress']; segments?: EpisodeSegments | null }>(`/api/movies/${id}`);
       if (!m.files[0]) throw new Error(t('player.cannotPlay'));
-      return { kind: 'movie', id: m.id, fileId: m.files[0].id, title: m.title, subtitle: m.year ? String(m.year) : null, artwork: m.backdropPath ?? m.posterPath ?? null, poster: m.posterPath ?? null, progress: m.progress, next: null, segments: null };
+      return { kind: 'movie', id: m.id, fileId: m.files[0].id, title: m.title, subtitle: m.year ? String(m.year) : null, artwork: m.backdropPath ?? m.posterPath ?? null, poster: m.posterPath ?? null, progress: m.progress, next: null, segments: m.segments ?? null };
     },
   });
   const prefs = useQuery({ queryKey: [serverUrl, 'account-prefs'], queryFn: () => api.get<Prefs>('/api/account/preferences') });
