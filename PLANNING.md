@@ -1303,6 +1303,29 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Gemerged 28 nov door de eigenaar. Release niet gevolgd (afspraak 12 nov). Na de release bijwerken: accountservice
   (`vidalune-cloud`), server en app. De server scant daarna alle films één keer op hun aftiteling.
 
+## Versie 0.20.16 (pagina per persoon uit de cast)
+
+- Eigenaar (2 dec): "Bouw het maar" (zie "Gemeld tijdens het testen"). Website, telefoon en tv.
+- Server: `GET /api/people/:tmdbId` (ingelogd, Zod), `PeopleLookup` (`services/people.ts`): TMDB `/person/{id}` met
+  `external_ids,combined_credits` in de metadatataal (Engelse biografie als er geen is in die taal), een dag bewaard
+  (hooguit 500 personen). Geeft naam, foto, biografie, geboren/overleden, leeftijd (`ageOf`), geboorteplaats, "bekend
+  van", social media als links (`socialsOf`: alleen nette namen, nooit een ander adres), `library` (titels op de server
+  waar de kijker bij kan, via TMDB-id en via de eigen cast) en `other` (de rest, elke titel één keer met de rollen
+  samen, zonder talkshows en nieuws, hooguit 60, nieuwste eerst). TMDB niet bereikbaar: wat de server weet
+  (`complete: false`). De cast bij film en serie geeft nu ook `tmdbId`. Accountservice: `/person/{id}` toegestaan
+  (alleen die vraag, Zod strikt).
+- Website: pagina `/person/:id` (`pages/Person.tsx`): foto, feiten, social media als knoppen (nieuw tabblad), biografie
+  met "Meer lezen", rasters "In je bibliotheek" en "Speelde ook in" (met Seerr naar de aanvraagpagina, anders geen
+  link). Cast op film-, serie- en aanvraagpagina linkt erheen.
+- App: scherm `person/[id]` op telefoon en tv; op de tv geen social media en de biografie in een blok dat de focus
+  krijgt. Castkaarten op telefoon en tv openen het (ook op de aanvraagpagina van de tv).
+- Tests: backend `people.test.ts` (leeftijd, links, titels; endpoint met bibliotheek eerst, toegang per bibliotheek,
+  één keer per dag naar TMDB, TMDB plat, onbekend, niet ingelogd, `tmdbId` in de cast), cloud (`/person` toegestaan,
+  andere vragen niet), website `Person.test.tsx`, app `person.test.ts`. Op de tv te bekijken.
+- Versie 0.20.16 in alle `package.json`'s, `app/app.json` (versionCode 20016) en beide lockfiles. App, server, website
+  en accountservice veranderen. Na de release: accountservice bijwerken (anders geen persoonsgegevens via vidalune.com),
+  server en app.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -1474,6 +1497,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   bewaard; pagina met foto, naam, geboortedatum/leeftijd (of overleden), geboorteplaats, biografie, rij "In je
   bibliotheek" en de rest (opent de aanvraagpagina met Seerr). Besluit eigenaar (2 dec): social media alleen op website en
   telefoon, niet op de tv. Voorgesteld als 0.20.16.
+  Eigenaar (2 dec): "Bouw het maar"; gebouwd in 0.20.16 (zie daar).
 
 - **Tv-speler: lange ondertitelnaam duwt de knoppen uit beeld** (eigenaar 27 nov, foto van Shang-Chi op de tv: "CC ·
   English · GalaxyRG256 - Shang.Chi.and.the.Legend…1080p.BluRay.DDP5…" en rechts geen knoppen meer; nog niet bouwen tot

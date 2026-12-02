@@ -44,6 +44,7 @@ const search = z.object({ query: z.string().trim().min(1).max(200), year: year.o
 const details = z.object({ append_to_response: z.string().regex(/^(credits|external_ids|translations)(,(credits|external_ids|translations)){0,2}$/).optional(), language: language.optional() }).strict();
 const onlyLanguage = z.object({ language: language.optional() }).strict();
 const nothing = z.object({}).strict();
+const person = z.object({ append_to_response: z.literal('external_ids,combined_credits').optional(), language: language.optional() }).strict();
 const videos = z.object({ language: language.optional(), include_video_language: z.string().regex(/^[a-z]{2}(,[a-z]{2}|,null){0,4}$/).optional() }).strict();
 
 /** The questions Vidalune asks TMDB (the paths of the server's TMDB client), each with the parameters it may carry. */
@@ -53,6 +54,7 @@ const ALLOWED: Array<{ path: RegExp; params: z.ZodType<Record<string, unknown>> 
   { path: /^\/tv\/\d{1,10}\/season\/\d{1,4}$/, params: onlyLanguage },
   { path: /^\/(movie|tv)\/\d{1,10}\/translations$/, params: nothing },
   { path: /^\/(movie|tv)\/\d{1,10}\/videos$/, params: videos },
+  { path: /^\/person\/\d{1,10}$/, params: person },
 ];
 
 export const tmdbQuestion = z.object({

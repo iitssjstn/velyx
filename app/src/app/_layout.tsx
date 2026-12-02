@@ -60,6 +60,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="movie/[id]" options={{ title: '' }} />
             <Stack.Screen name="show/[id]" options={{ title: '' }} />
+            <Stack.Screen name="person/[id]" options={{ title: '' }} />
             <Stack.Screen name="list/[name]" options={{ title: '' }} />
             <Stack.Screen name="request/[type]/[id]" options={{ title: '' }} />
             <Stack.Screen name="account/password" options={{ title: '' }} />

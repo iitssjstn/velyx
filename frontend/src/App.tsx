@@ -30,6 +30,7 @@ const pages = {
   settings: () => import('./pages/Settings'),
   genres: () => import('./pages/Genres'),
   discoverRow: () => import('./pages/DiscoverRow'),
+  person: () => import('./pages/Person'),
 };
 const SetupPage = lazy(() => pages.setup().then((m) => ({ default: m.SetupPage })));
 const LoginPage = lazy(() => pages.login().then((m) => ({ default: m.LoginPage })));
@@ -39,6 +40,7 @@ const SettingsPage = lazy(() => pages.settings().then((m) => ({ default: m.Setti
 const OldSettingsRedirect = lazy(() => pages.settings().then((m) => ({ default: m.OldSettingsRedirect })));
 const GenresPage = lazy(() => pages.genres().then((m) => ({ default: m.GenresPage })));
 const DiscoverRowPage = lazy(() => pages.discoverRow().then((m) => ({ default: m.DiscoverRowPage })));
+const PersonPage = lazy(() => pages.person().then((m) => ({ default: m.PersonPage })));
 /** What a signed-in user can open from the first screen. */
 const AHEAD = [pages.requests, pages.request, pages.settings, pages.genres, pages.discoverRow];
 
@@ -120,6 +122,7 @@ export function App() {
           <Route path="/discover/:row" element={<DiscoverRowPage />} />
           <Route path="/movies/:id" element={<MoviePage />} />
           <Route path="/shows/:id" element={<ShowPage />} />
+          <Route path="/person/:id" element={<PersonPage />} />
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/collections/:id" element={<CollectionPage />} />
           <Route path="/watchlist" element={<WatchlistPage />} />

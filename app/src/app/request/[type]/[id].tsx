@@ -107,7 +107,7 @@ export default function RequestScreen() {
                   />
                 </View>
               )}
-              <TvAbout detail={{ title: d.title, genres: d.genres.map((name) => ({ name })) }} overview={d.overview} tagline={d.tagline} cast={cast.map((c) => ({ id: c.id, name: c.name, role: c.character ?? null, profilePath: c.profilePath }))} />
+              <TvAbout detail={{ title: d.title, genres: d.genres.map((name) => ({ name })) }} overview={d.overview} tagline={d.tagline} cast={cast.map((c) => ({ id: c.id, tmdbId: c.id, name: c.name, role: c.character ?? null, profilePath: c.profilePath }))} />
             </View>
           }
         >

@@ -286,6 +286,11 @@ export class TmdbClient {
     return this.request(`/${kind}/${id}/translations`, {});
   }
 
+  /** A person, with their social accounts and every movie and show they played in or made. */
+  person(id: number, language?: string): Promise<TmdbPerson> {
+    return this.request(`/person/${id}`, { append_to_response: 'external_ids,combined_credits', language: language ?? this.opts.getLanguage() });
+  }
+
   /** The best trailer of a movie or show on YouTube, in the metadata language or else English. */
   async trailer(kind: 'movie' | 'tv', id: number): Promise<TmdbTrailer | null> {
     const lang = this.opts.getLanguage();
@@ -298,6 +303,34 @@ export class TmdbClient {
   language(): string {
     return this.opts.getLanguage();
   }
+}
+
+export interface TmdbPersonCredit {
+  id: number;
+  media_type: 'movie' | 'tv';
+  title?: string;
+  name?: string;
+  release_date?: string;
+  first_air_date?: string;
+  poster_path?: string | null;
+  character?: string | null;
+  job?: string | null;
+  genre_ids?: number[];
+  episode_count?: number;
+  popularity?: number;
+}
+
+export interface TmdbPerson {
+  id: number;
+  name: string;
+  biography?: string;
+  birthday?: string | null;
+  deathday?: string | null;
+  place_of_birth?: string | null;
+  profile_path?: string | null;
+  known_for_department?: string | null;
+  external_ids?: { imdb_id?: string | null; instagram_id?: string | null; twitter_id?: string | null; tiktok_id?: string | null; facebook_id?: string | null; youtube_id?: string | null };
+  combined_credits?: { cast?: TmdbPersonCredit[]; crew?: TmdbPersonCredit[] };
 }
 
 export interface TmdbVideo {

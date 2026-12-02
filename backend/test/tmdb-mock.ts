@@ -45,6 +45,31 @@ export function createMockTmdb(validKey = 'test-key'): MockTmdb {
       const onlyTranslations = /^\/(movie|tv)\/(\d+)\/translations$/.exec(p);
       if (onlyTranslations) return json(translations(`${onlyTranslations[1]}/${onlyTranslations[2]}`));
       const withTranslations = (url.searchParams.get('append_to_response') ?? '').includes('translations');
+      if (/^\/person\/10297$/.test(p)) {
+        const nl = url.searchParams.get('language')?.startsWith('nl');
+        return json({
+          id: 10297,
+          name: 'Matthew McConaughey',
+          biography: nl ? '' : 'American actor.',
+          birthday: '1969-11-04',
+          deathday: null,
+          place_of_birth: 'Uvalde, Texas, USA',
+          profile_path: '/mm.jpg',
+          known_for_department: 'Acting',
+          external_ids: { imdb_id: 'nm0000190', instagram_id: 'officiallymcconaughey', twitter_id: 'McConaughey', tiktok_id: null, facebook_id: 'javascript:alert(1)', youtube_id: null },
+          combined_credits: {
+            cast: [
+              { id: 157336, media_type: 'movie', title: 'Interstellar', release_date: '2014-11-05', poster_path: '/i.jpg', character: 'Cooper', popularity: 50 },
+              { id: 1396, media_type: 'tv', name: 'Breaking Bad', first_air_date: '2008-01-20', poster_path: '/bb.jpg', character: 'Himself', popularity: 40 },
+              { id: 46648, media_type: 'tv', name: 'True Detective', first_air_date: '2014-01-12', poster_path: '/td.jpg', character: 'Rust Cohle', popularity: 60 },
+              { id: 22, media_type: 'tv', name: 'Late Show', first_air_date: '2015-09-08', poster_path: null, character: 'Self', genre_ids: [10767] },
+              { id: 16869, media_type: 'movie', title: 'Dallas Buyers Club', release_date: '2013-11-01', poster_path: '/dbc.jpg', character: 'Ron', popularity: 30 },
+            ],
+            crew: [{ id: 16869, media_type: 'movie', title: 'Dallas Buyers Club', release_date: '2013-11-01', poster_path: '/dbc.jpg', job: 'Producer' }],
+          },
+        });
+      }
+      if (/^\/person\/\d+$/.test(p)) return json({ status_message: 'not found' }, 404);
       const movie = /^\/movie\/(\d+)$/.exec(p);
       if (movie) {
         const id = Number(movie[1]);

@@ -139,6 +139,8 @@ export interface Genre {
 
 export interface Person {
   id: number;
+  /** TMDB id: opens the person page. */
+  tmdbId?: number | null;
   name: string;
   profilePath: string | null;
   role: string | null;

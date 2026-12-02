@@ -155,10 +155,15 @@ describe('metadata through vidalune.com', () => {
       { path: '/search/movie', params: {} },
       { path: '/movie/0603', params: {} },
       { path: '/../movie/603', params: {} },
+      { path: '/person/31', params: { append_to_response: 'images' } },
+      { path: '/person/31/images', params: {} },
     ]) expect((await ask(bad)).statusCode, JSON.stringify(bad)).toBe(400);
     expect(tmdb.asked).toEqual([]);
     const ok = await ask({ path: '/search/movie', params: { query: 'The Matrix', year: 1999, language: 'nl-NL' } });
     expect(ok.json()).toEqual({ status: 200, data: { results: [matrix] } });
+    // A person from a cast (person page), with their accounts and what they were in.
+    await ask({ path: '/person/31', params: { append_to_response: 'external_ids,combined_credits', language: 'nl-NL' } });
+    expect(tmdb.asked.some((a) => a.startsWith('/person/31?'))).toBe(true);
   });
 
   it('keeps the same cache key for the same question, whatever order its parameters come in', () => {

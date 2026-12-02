@@ -3,6 +3,7 @@ import { FlatList, ScrollView, Text, View, useWindowDimensions } from 'react-nat
 import { router } from 'expo-router';
 import { Artwork } from './media';
 import { Focusable, SIDE, Shade } from './TvHome';
+import { personHref } from '../lib/person';
 import { Lift } from './ui';
 import { aboutFacts, episodeFacts, initials, startEpisode } from '../lib/tvDetail';
 import { useSession } from '../lib/session';
@@ -169,7 +170,7 @@ export function TvAbout({ detail, overview, tagline, cast }: { detail: Parameter
             contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 16, paddingBottom: 30, gap: 20 }}
             showsHorizontalScrollIndicator={false}
             renderItem={({ item: p }) => (
-              <Focusable accessibilityRole="text" accessibilityLabel={p.role ? `${p.name}, ${p.role}` : p.name} style={{ width: FACE }}>
+              <Focusable accessibilityRole={personHref(p.tmdbId) ? 'button' : 'text'} accessibilityLabel={p.role ? `${p.name}, ${p.role}` : p.name} onPress={personHref(p.tmdbId) ? () => router.push(personHref(p.tmdbId) as never) : undefined} style={{ width: FACE }}>
                 {(focused) => (
                   // A standing card: the photo with name and role under it, rising with its glow when chosen.
                   <Lift focused={focused} scale={1.06}>

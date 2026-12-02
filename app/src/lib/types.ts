@@ -88,6 +88,8 @@ export interface Paged<T> {
 
 export interface Person {
   id?: number;
+  /** TMDB id: opens the person page. */
+  tmdbId?: number | null;
   name: string;
   role: string | null;
   profilePath?: string | null;
