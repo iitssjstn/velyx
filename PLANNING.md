@@ -1492,6 +1492,15 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Nieuwe Home in de app (telefoon)** (eigenaar 2 dec, screenshot van een grote streamingdienst: "Kan je de app versie
+  zoals dit maken maar hou het in de vidalune style benoem niks over Netflix"; nog niet bouwen tot hij het zegt).
+  Voorbeeld gemaakt: bovenin logo, cast en zoeken, daaronder knoppen Series, Films, Genres (uitklappen) en Collecties;
+  grote kaart met paarse gloed (titel, soort/genres/jaar, Afspelen en + Kijklijst); Verder kijken als hoge kaarten met
+  voortgang en ⓘ; rijen met labels (Nieuw toegevoegd, Nieuwe aflevering); scheidingslijn Catalogus ontdekken met
+  Trending. Eigenaar: Films en Series stonden dubbel (bovenin en in de tabbalk); tabbalk nu Home, Zoeken, Mijn lijst
+  (kijklijst en favorieten), Account. "Populair op deze server" (nieuw serverwerk) mag maar hoeft niet: voorstel eerst
+  weglaten. Grote kaart: voorstel zoals website en tv (wat je aan het kijken bent, anders de nieuwste titel).
+
 - **Pagina per persoon uit de cast** (eigenaar 2 dec: "bij elke persoon van de cast als je er op klikt [...] op de website,
   app en tv dat er gegevens komt van de persoon, leeftijd, waar vandaan en social media, en of films/series waar ze
   ingespeeld hebben"; nog niet bouwen tot hij het zegt). Voorstel: TMDB `/person/{id}` met `external_ids` en
