@@ -11,7 +11,9 @@ const home = (over: Partial<HomeData> = {}): HomeData => ({ continueWatching: []
 
 describe('Home on a phone', () => {
   it('has four tabs on a phone; a TV keeps its bar as it was', () => {
-    expect(['home', 'search', 'mylist', 'account', 'admin'].filter((n) => tabShown(n, false))).toEqual(['home', 'search', 'mylist', 'account', 'admin']);
+    expect(['home', 'search', 'mylist', 'account', 'admin'].filter((n) => tabShown(n, false))).toEqual(['home', 'search', 'mylist', 'account']);
+    // Admin is a row under Account for administrators, not a tab.
+    expect(tabShown('admin', true)).toBe(false);
     for (const n of ['movies', 'shows', 'genres']) expect(tabShown(n, false)).toBe(false);
     for (const n of ['movies', 'shows', 'genres', 'home', 'search']) expect(tabShown(n, true)).toBe(true);
     expect(tabShown('mylist', true)).toBe(false);

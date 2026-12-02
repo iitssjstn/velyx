@@ -11,6 +11,7 @@ import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
 import type { User } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
+import { showsAdminTab } from '../../lib/admin';
 
 export default function Account() {
   const { t, api, user, serverName, serverVersion, appVersion, deviceName, signOut, forgetServer, updateUser, serverUrl } = useSession();
@@ -39,6 +40,13 @@ export default function Account() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
       {user && <Profile user={user} onSaved={updateUser} />}
+
+      {/* Administrators (phone and tablet): the server's admin, here instead of its own tab. */}
+      {showsAdminTab(user, TV) && (
+        <Section title={t('tabs.admin')}>
+          <Row icon="sliders" label={t('account.admin')} href="/admin" />
+        </Section>
+      )}
 
       <Section title={t('account.language')}>
         <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">

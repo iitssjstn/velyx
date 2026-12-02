@@ -12,8 +12,10 @@ import type { Card, ContinueItem, HomeData } from './types';
 /** Tabs a phone shows: Movies, TV shows and Genres open from the buttons at the top of Home instead. */
 const PHONE_ONLY_ELSEWHERE = new Set(['movies', 'shows', 'genres']);
 
-/** Whether a tab shows in the bar: on a TV the bar at the top keeps them all, except My list (Account has it). */
+/** Whether a tab shows in the bar: on a TV the bar at the top keeps them all, except My list (Account has it). Admin never (Account). */
 export function tabShown(name: string, tv: boolean): boolean {
+  // Admin opens from Account (administrators only), on a phone and a TV alike.
+  if (name === 'admin') return false;
   if (tv) return name !== 'mylist';
   return !PHONE_ONLY_ELSEWHERE.has(name);
 }

@@ -1338,7 +1338,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   of de serie van een aflevering); Verder kijken als staande kaarten met afspeelknop, voortgang, "nog X min" (`timeLeft`)
   en ⓘ naar de pagina (`ContinueTallShelf`). Daarna Recent toegevoegd, Kijklijst, Films, Series, Favorieten en de
   catalogus. Geen zoekknop bovenin (de tab Zoeken is er al) en geen "Populair op deze server".
-- Tabbalk op de telefoon: Home, Zoeken, Mijn lijst, Account (beheerders ook Beheer). Films, Series en Genres zijn geen tab
+- Tabbalk op de telefoon: Home, Zoeken, Mijn lijst, Account. Beheer is geen tab meer: beheerders openen het onder
+  Account ("Server beheren", eigenaar 2 dec: "onder account komt de admin beheer"), met een pijl terug naar Account. Films, Series en Genres zijn geen tab
   meer (`tabShown`) maar openen via de knoppen op Home, met een pijl terug naar Home. Nieuw tabblad Mijn lijst
   (`app/(tabs)/mylist.tsx`): Kijklijst en Favorieten met knoppen bovenaan. Op Account staan Kijklijst, Favorieten en
   Collecties op de telefoon niet meer (dubbel); op de tv wel.
@@ -1346,8 +1347,9 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Genres als uitklapmenu (opent de genrepagina).
 - Tests: `phoneHome.test.ts`; app 426 tests, typecheck, lint (0 fouten, 4 bekende waarschuwingen) en de Android-bundel
   slagen. Op de telefoon te bekijken.
-- Versie 0.20.17 in alle `package.json`'s, `app/app.json` (versionCode 20017) en beide lockfiles. Alleen lokaal
-  gecommit: pas pushen als PR #206 gemerged is en release `v0.20.16` compleet is.
+- Versie 0.20.17 in alle `package.json`'s, `app/app.json` (versionCode 20017) en beide lockfiles. Eigenaar (2 dec): "Je
+  kan het toevoegen aan de PR 206 dan kunnen we meerdere updates tegelijkertijd pushen": PR #206 bevat nu 0.20.16 en
+  0.20.17 en wordt als 0.20.17 uitgebracht (een tag `v0.20.16` komt er niet).
 
 ## Versie 0.19.11
 
