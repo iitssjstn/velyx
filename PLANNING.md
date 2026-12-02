@@ -2267,6 +2267,12 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Ideeën (nog niet besloten)
 
+- **Thema's en eigen thema's** (vraag eigenaar 2 dec; open source eerst niet: verdienmodel rond vidalune.com). Advies:
+  thema's alleen als gegevens (kleuren, logo, hoeken, gloed; JSON met Zod), nooit eigen CSS of code. Eerste versie:
+  een paar vaste thema's plus een eigen thema met één accentkleur waaruit de rest wordt afgeleid, met contrastcontrole;
+  de beheerder kiest per server, eventueel kijkers uit wat hij toestaat. Website (CSS-variabelen), telefoon en tv
+  (`palette.ts` tijdens het draaien lezen, grootste werk) en de cast-speler. Licht thema later (veel meer werk).
+  Nog niet bouwen tot de eigenaar het zegt.
 - **Beheer in de app** (vraag eigenaar 26 okt: "Hoe moeilijk is het om een beheerder tab te maken in de app voor iemand
   die alleen beheerder is"). Nagelopen: de app kent de rol al (`role` in `lib/types.ts`), en de beheer-API's van de
   server (`/api/admin/*`, alleen beheerder) werken met hetzelfde Bearer-token, ook buitenshuis via vidalune.com. Er is
