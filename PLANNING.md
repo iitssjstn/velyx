@@ -1350,6 +1350,10 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.17 in alle `package.json`'s, `app/app.json` (versionCode 20017) en beide lockfiles. Eigenaar (2 dec): "Je
   kan het toevoegen aan de PR 206 dan kunnen we meerdere updates tegelijkertijd pushen": PR #206 bevat nu 0.20.16 en
   0.20.17 en wordt als 0.20.17 uitgebracht (een tag `v0.20.16` komt er niet).
+- 2 dec: "merge het maar als alles groen is", maar er draaide geen enkele check: GitHub Actions start niets sinds 28 nov
+  ("The job was not started because your account is locked due to a billing issue", screenshot eigenaar). Niet gemerged.
+  Eigenaar lost de betaling op bij GitHub (Settings > Billing); daarna starten de checks opnieuw (zo nodig met
+  "Re-run" op de PR) en mag het gemerged worden als alles groen is. Zonder Actions komt er ook geen release.
 
 ## Versie 0.19.11
 
