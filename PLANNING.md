@@ -1355,6 +1355,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Eigenaar lost de betaling op bij GitHub (Settings > Billing); daarna starten de checks opnieuw (zo nodig met
   "Re-run" op de PR) en mag het gemerged worden als alles groen is. Zonder Actions komt er ook geen release.
   Eigenaar (2 dec): kan de betaling nu niet oplossen; PR #206 blijft open tot Actions weer werkt.
+  Gemerged 2 dec door de eigenaar (checks op de laatste code-commit groen). De releaseketen stond daarna in de wachtrij
+  van GitHub Actions; release `v0.20.17` niet gevolgd.
 
 ## Versie 0.19.11
 
