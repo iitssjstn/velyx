@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { thumbnailsLine,
   canSaveService,
   changedFields,
   directStep,
@@ -126,5 +126,14 @@ describe('prefetchLine', () => {
     expect(prefetchLine(s(0))?.key).toBe('done');
     expect(prefetchLine(s(1))?.key).toBe('one');
     expect(prefetchLine(s(5, 'window'))).toEqual({ key: 'other', count: 5, waitsForWindow: true });
+  });
+});
+
+describe('thumbnailsLine', () => {
+  it('picks the line, and none for a server without preview pictures', () => {
+    expect(thumbnailsLine({})).toBeNull();
+    expect(thumbnailsLine({ thumbnails: false, thumbnailsStatus: { enabled: false, pending: 3, running: false, waitingFor: 'off' } })).toBeNull();
+    expect(thumbnailsLine({ thumbnails: true, thumbnailsStatus: { enabled: true, pending: 0, running: false, waitingFor: null } })?.key).toBe('done');
+    expect(thumbnailsLine({ thumbnails: true, thumbnailsStatus: { enabled: true, pending: 4, running: false, waitingFor: 'window' } })).toEqual({ key: 'other', count: 4, waitsForWindow: true });
   });
 });

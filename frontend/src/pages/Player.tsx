@@ -39,6 +39,7 @@ import { addSeek, creditsPlaying, initialSubtitle, isTyping, onPlaybackEndpoint,
 import type { EpisodeDetail, MediaFileInfo, MovieDetail, PlaybackInfo, SubtitleOption } from '../lib/types';
 import { defaultOnlineLanguage } from '../lib/online-subtitles';
 import { OnlineSubtitles } from '../components/OnlineSubtitles';
+import { SeekPreview } from '../components/SeekPreview';
 import { toast } from '../components/Toast';
 import { Spinner } from '../components/States';
 import { SubtitleOverlay } from '../components/SubtitleOverlay';
@@ -1727,12 +1728,16 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
         {/* Seek bar */}
         <div
           className="group relative h-5 sm:h-7"
-          onMouseMove={(e) => {
+          // Pointer events: the mouse hovering or dragging, and a finger dragging on a touch screen.
+          onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             const x = Math.min(Math.max(0, e.clientX - r.left), r.width);
             setSeekHover({ x, w: r.width, t: totalDuration ? (x / r.width) * totalDuration : 0 });
           }}
-          onMouseLeave={() => setSeekHover(null)}
+          onPointerLeave={() => setSeekHover(null)}
+          onPointerUp={(e) => {
+            if (e.pointerType !== 'mouse') setSeekHover(null);
+          }}
         >
           <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20 transition-all group-hover:h-1.5 sm:h-1.5 sm:group-hover:h-2.5">
             {live && offset > 0 && totalDuration > 0 && (
@@ -1741,11 +1746,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
             {!(live && offset > 0) && <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${totalDuration ? (buffered / totalDuration) * 100 : 0}%` }} />}
             <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${totalDuration ? Math.min(100, (time / totalDuration) * 100) : 0}%` }} />
           </div>
-          {seekHover && totalDuration > 0 && (
-            <span className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-xs tabular-nums sm:-top-9 sm:px-2 sm:text-sm" style={{ left: Math.min(Math.max(seekHover.x, 24), seekHover.w - 24) }}>
-              {formatClock(seekHover.t)}
-            </span>
-          )}
+          {seekHover && totalDuration > 0 && <SeekPreview fileId={fileId} x={seekHover.x} width={seekHover.w} time={seekHover.t} />}
           <input
             type="range"
             className="seek absolute inset-0 h-full w-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"

@@ -14,6 +14,9 @@ export interface ServerSettings {
   shareDetection: boolean;
   subtitlePrefetch: boolean;
   subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | null };
+  /** Preview pictures for the seek bar, made ahead of time (an older server has none). */
+  thumbnails?: boolean;
+  thumbnailsStatus?: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   maintenanceStart: string;
   maintenanceEnd: string;
   maintenanceOutside: boolean;
@@ -166,4 +169,11 @@ export function prefetchLine(s: Pick<ServerSettings, 'subtitlePrefetch' | 'subti
   if (!s.subtitlePrefetch) return null;
   const n = s.subtitlePrefetchStatus.pending;
   return { key: n === 0 ? 'done' : n === 1 ? 'one' : 'other', count: n, waitsForWindow: n > 0 && s.subtitlePrefetchStatus.waitingFor === 'window' };
+}
+
+/** Which "files still to do" line to show under Make preview pictures (null: none, or a server without them). */
+export function thumbnailsLine(s: Pick<ServerSettings, 'thumbnails' | 'thumbnailsStatus'>): { key: 'done' | 'one' | 'other'; count: number; waitsForWindow: boolean } | null {
+  if (!s.thumbnails || !s.thumbnailsStatus) return null;
+  const n = s.thumbnailsStatus.pending;
+  return { key: n === 0 ? 'done' : n === 1 ? 'one' : 'other', count: n, waitsForWindow: n > 0 && s.thumbnailsStatus.waitingFor === 'window' };
 }

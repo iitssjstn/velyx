@@ -3,11 +3,11 @@ import { Text, View } from 'react-native';
 import { AdminScreen, Card } from '../../components/Admin';
 import { Hint, StatusLine, SwitchRow, useServerSettings } from '../../components/AdminSettings';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
-import { changedFields, hasChanges, isTimeOfDay, normalizeTime, prefetchLine, type ServerSettings } from '../../lib/adminSettings';
+import { changedFields, hasChanges, isTimeOfDay, normalizeTime, prefetchLine, thumbnailsLine, type ServerSettings } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
 
-const windowFields = (s: ServerSettings) => ({ maintenanceStart: s.maintenanceStart, maintenanceEnd: s.maintenanceEnd, maintenanceOutside: s.maintenanceOutside, subtitlePrefetch: s.subtitlePrefetch });
+const windowFields = (s: ServerSettings) => ({ maintenanceStart: s.maintenanceStart, maintenanceEnd: s.maintenanceEnd, maintenanceOutside: s.maintenanceOutside, subtitlePrefetch: s.subtitlePrefetch, ...(s.thumbnails !== undefined ? { thumbnails: s.thumbnails } : {}) });
 const detectionFields = (s: ServerSettings) => ({ segmentDetection: s.segmentDetection, segmentVideo: s.segmentVideo, shareDetection: s.shareDetection });
 
 /** Admin → Maintenance: when background work may run, preparing files ahead of time, and intro detection. */
@@ -30,6 +30,7 @@ function WindowPanel({ s }: { s: ServerSettings }) {
   const [form, setForm] = useState(windowFields(s));
   useEffect(() => setForm(windowFields(s)), [s]);
   const line = prefetchLine(s);
+  const pictures = thumbnailsLine(s);
   const submit = () => {
     const next = { ...form, maintenanceStart: normalizeTime(form.maintenanceStart), maintenanceEnd: normalizeTime(form.maintenanceEnd) };
     if (!isTimeOfDay(next.maintenanceStart) || !isTimeOfDay(next.maintenanceEnd)) return dialog.alert(t('common.error'), t('settings2.maintenance.timeInvalid'));
@@ -61,6 +62,18 @@ function WindowPanel({ s }: { s: ServerSettings }) {
           />
         )}
       </SwitchRow>
+      {form.thumbnails !== undefined && (
+        <SwitchRow label={t('settings2.maintenance.thumbnails')} hint={t('settings2.maintenance.thumbnailsHint')} value={form.thumbnails} onChange={(v) => setForm({ ...form, thumbnails: v })}>
+          {pictures && (
+            <StatusLine
+              text={
+                (pictures.key === 'done' ? t('settings2.maintenance.thumbnailsDone') : t(pictures.key === 'one' ? 'settings2.maintenance.prefetchOne' : 'settings2.maintenance.prefetchOther', { count: pictures.count })) +
+                (pictures.waitsForWindow ? ` ${t('settings2.maintenance.prefetchWindow')}` : '')
+              }
+            />
+          )}
+        </SwitchRow>
+      )}
       <Button label={t('settings2.save')} busy={save.isPending} onPress={submit} />
     </Card>
   );

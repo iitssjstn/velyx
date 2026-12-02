@@ -30,6 +30,7 @@ import { limitProber, type LimitedProber } from './services/probe-queue.js';
 import { HeavyWork } from './services/heavy-work.js';
 import { EmbeddedSubtitleExtractor } from './services/subtitles.js';
 import { SubtitlePrefetcher } from './services/subtitle-prefetch.js';
+import { ThumbnailMaker, ThumbnailStore } from './services/thumbnails.js';
 import { inMaintenanceWindow } from './services/maintenance-window.js';
 import { LibraryAccess } from './services/access.js';
 import { AuditLog } from './services/audit.js';
@@ -98,6 +99,8 @@ export interface AppContext {
   /** Whole-file reads a viewer asked for: a few at once per viewer. */
   heavy: HeavyWork;
   subtitlePrefetch: SubtitlePrefetcher;
+  /** Preview pictures for the seek bar, made ahead of time like the subtitles. */
+  thumbnails: ThumbnailMaker;
   access: LibraryAccess;
   audit: AuditLog;
   backups: BackupScheduler;
@@ -191,6 +194,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
       segments.enqueuePending();
       cleanupScheduler.run();
       subtitlePrefetch.poke();
+      thumbnails.poke();
     },
     onScanDone: (libraryId, summary) => {
       if (summary.added > 0) notifications.notify('newMedia', { library: libraryName(libraryId), count: summary.added });
@@ -239,6 +243,14 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
     outsideWindow: () => settings.get().maintenanceOutside,
   }, hls);
+  // Preview pictures for the seek bar: the same rules, and never while the subtitles are being read.
+  const thumbnails: ThumbnailMaker = new ThumbnailMaker(db, new ThumbnailStore(config.ffmpegPath, path.join(config.dataDir, 'thumbnails')), {
+    enabled: () => settings.get().thumbnails,
+    busy: () => (scans.active ? 'scan' : streams.active().length > 0 ? 'playback' : null),
+    otherWork: () => subtitlePrefetch.busy,
+    inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
+    outsideWindow: () => settings.get().maintenanceOutside,
+  });
   const storage = new StorageService(db, config);
   // Critically low disk space pauses scans (which write artwork and rows); they resume on their own.
   const disk = new DiskMonitor(storage, (level, info) => {
@@ -267,7 +279,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const openSubtitles = new OpenSubtitlesClient({ vidalune: cloud });
   const seerr = new SeerrService({ settings, fetchImpl: opts.fetchImpl });
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates: new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl), probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates: new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl), probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {
