@@ -1467,6 +1467,14 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Pagina per persoon uit de cast** (eigenaar 2 dec: "bij elke persoon van de cast als je er op klikt [...] op de website,
+  app en tv dat er gegevens komt van de persoon, leeftijd, waar vandaan en social media, en of films/series waar ze
+  ingespeeld hebben"; nog niet bouwen tot hij het zegt). Voorstel: TMDB `/person/{id}` met `external_ids` en
+  `combined_credits` (eigen sleutel of via vidalune.com; daar nieuwe toegestane vraag in `cloud/src/tmdb.ts`), een dag
+  bewaard; pagina met foto, naam, geboortedatum/leeftijd (of overleden), geboorteplaats, biografie, rij "In je
+  bibliotheek" en de rest (opent de aanvraagpagina met Seerr). Besluit eigenaar (2 dec): social media alleen op website en
+  telefoon, niet op de tv. Voorgesteld als 0.20.16.
+
 - **Tv-speler: lange ondertitelnaam duwt de knoppen uit beeld** (eigenaar 27 nov, foto van Shang-Chi op de tv: "CC ·
   English · GalaxyRG256 - Shang.Chi.and.the.Legend…1080p.BluRay.DDP5…" en rechts geen knoppen meer; nog niet bouwen tot
   hij het zegt). Oorzaak (`TvPlayer.tsx`, label naast de tijd): de tekst heeft wel `numberOfLines={1}` maar geen
