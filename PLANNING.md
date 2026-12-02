@@ -1325,6 +1325,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.16 in alle `package.json`'s, `app/app.json` (versionCode 20016) en beide lockfiles. App, server, website
   en accountservice veranderen. Na de release: accountservice bijwerken (anders geen persoonsgegevens via vidalune.com),
   server en app.
+- PR #206 aangemaakt 2 dec op verzoek van de eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget
+  zelf.
 
 ## Versie 0.19.11
 
