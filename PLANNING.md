@@ -1328,6 +1328,27 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - PR #206 aangemaakt 2 dec op verzoek van de eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget
   zelf.
 
+## Versie 0.20.17 (nieuwe Home op de telefoon)
+
+- Eigenaar (2 dec): "Bouw het maar" (zie "Gemeld tijdens het testen"). Alleen de app op telefoon en tablet; tv, server
+  en website ongewijzigd.
+- Home (`app/(tabs)/home.tsx`, `components/PhoneHome.tsx`, logica `lib/phoneHome.ts`): knoppen Series, Films, Genres en
+  Collecties onder het logo (`HomeChips`); grote kaart (`PhoneHeroCard`, `phoneHero`): wat je aan het kijken bent, anders
+  de nieuwste titel (`heroPick`, zoals website en tv), staande poster met paarse gloed, Afspelen en Kijklijst (de film,
+  of de serie van een aflevering); Verder kijken als staande kaarten met afspeelknop, voortgang, "nog X min" (`timeLeft`)
+  en ⓘ naar de pagina (`ContinueTallShelf`). Daarna Recent toegevoegd, Kijklijst, Films, Series, Favorieten en de
+  catalogus. Geen zoekknop bovenin (de tab Zoeken is er al) en geen "Populair op deze server".
+- Tabbalk op de telefoon: Home, Zoeken, Mijn lijst, Account (beheerders ook Beheer). Films, Series en Genres zijn geen tab
+  meer (`tabShown`) maar openen via de knoppen op Home, met een pijl terug naar Home. Nieuw tabblad Mijn lijst
+  (`app/(tabs)/mylist.tsx`): Kijklijst en Favorieten met knoppen bovenaan. Op Account staan Kijklijst, Favorieten en
+  Collecties op de telefoon niet meer (dubbel); op de tv wel.
+- Niet gebouwd: labels "Nieuw toegevoegd"/"Nieuwe aflevering" op posters (de server geeft daar geen gegevens voor),
+  Genres als uitklapmenu (opent de genrepagina).
+- Tests: `phoneHome.test.ts`; app 426 tests, typecheck, lint (0 fouten, 4 bekende waarschuwingen) en de Android-bundel
+  slagen. Op de telefoon te bekijken.
+- Versie 0.20.17 in alle `package.json`'s, `app/app.json` (versionCode 20017) en beide lockfiles. Alleen lokaal
+  gecommit: pas pushen als PR #206 gemerged is en release `v0.20.16` compleet is.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -1500,6 +1521,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   Trending. Eigenaar: Films en Series stonden dubbel (bovenin en in de tabbalk); tabbalk nu Home, Zoeken, Mijn lijst
   (kijklijst en favorieten), Account. "Populair op deze server" (nieuw serverwerk) mag maar hoeft niet: voorstel eerst
   weglaten. Grote kaart: voorstel zoals website en tv (wat je aan het kijken bent, anders de nieuwste titel).
+  Eigenaar (2 dec): "Bouw het maar"; gebouwd in 0.20.17 (zie daar).
 
 - **Pagina per persoon uit de cast** (eigenaar 2 dec: "bij elke persoon van de cast als je er op klikt [...] op de website,
   app en tv dat er gegevens komt van de persoon, leeftijd, waar vandaan en social media, en of films/series waar ze

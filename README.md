@@ -440,6 +440,8 @@ Good to know:
 
 Besides installing the website as an app, Vidalune has its own Android app (for phones, tablets and Android TV / Google TV, such as a Chromecast with Google TV). It connects to your server, signs in, and shows Home (Continue Watching, your watchlist, recently added, movies, shows and favorites), search, all movies and all TV shows, and the pages of movies and shows with their seasons and episodes — and it plays them with its own player.
 
+**Home on a phone or tablet:** at the top buttons to TV shows, Movies, Genres and Collections, then a big card with where you left off (or the newest title when you are not watching anything) with *Play* and *Watchlist*, Continue Watching as standing cards with what is left and an ⓘ for the title's page, and the rows below. The bar at the bottom has four tabs: Home, Search, My list (your watchlist and favorites) and Account (administrators also Admin). On a TV the bar at the top is unchanged.
+
 **Phones and tablets:** on a tablet (or a phone in landscape) movie and show pages put the poster beside the details instead of stretching the phone layout, posters and episode pictures are larger and grids show more columns. While a screen loads, grey placeholders show where the posters and details will appear. Pull down on Home, the lists and on movie and show pages to load them again.
 
 **Search and your lists in the app:**

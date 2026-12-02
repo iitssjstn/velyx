@@ -85,6 +85,7 @@ const en = {
   'genres.catalogOff': 'Seerr is not connected. Your library genres still work.',
 
   'tabs.search': 'Search',
+  'tabs.mylist': 'My list',
   'search.placeholder': 'Movies, shows, episodes…',
   'search.hint': 'Search by title, part of a title or episode title. Type a code such as "s02e04" to go straight to an episode.',
   'search.none': 'Nothing found for "{query}".',
@@ -124,6 +125,9 @@ const en = {
   'home.upNext': 'Up next',
   'home.details': 'Details',
   'home.pickUp': 'Pick up where you left off',
+  'home.newHere': 'New on your server',
+  'home.minutesLeft': '{n} min left',
+  'home.info': 'About this title',
 
   'discover.trending': 'Trending now',
   'discover.popularMovies': 'Popular movies',
@@ -1206,6 +1210,7 @@ const nl: Record<MessageKey, string> = {
   'genres.catalogOff': 'Seerr is niet gekoppeld. Je bibliotheekgenres blijven werken.',
 
   'tabs.search': 'Zoeken',
+  'tabs.mylist': 'Mijn lijst',
   'search.placeholder': 'Films, series, afleveringen…',
   'search.hint': 'Zoek op titel, een deel van een titel of een afleveringstitel. Typ een code zoals "s02e04" om direct naar een aflevering te gaan.',
   'search.none': 'Niets gevonden voor "{query}".',
@@ -1245,6 +1250,9 @@ const nl: Record<MessageKey, string> = {
   'home.upNext': 'Hierna',
   'home.details': 'Details',
   'home.pickUp': 'Ga verder waar je gebleven was',
+  'home.newHere': 'Nieuw op je server',
+  'home.minutesLeft': 'nog {n} min',
+  'home.info': 'Over deze titel',
 
   'discover.trending': 'Nu populair',
   'discover.popularMovies': 'Populaire films',
