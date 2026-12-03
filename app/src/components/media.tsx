@@ -7,10 +7,8 @@ import { gridLayout, isWide } from '../lib/layout';
 import { ARTWORK_RETRY_MS, rememberPreview } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
-import type { Card, ContinueItem } from '../lib/types';
-import { continueLine } from '../lib/continue';
+import type { Card } from '../lib/types';
 import { FocusPressable, FocusRing, Lift, shelfPadding, Heading, ProgressLine, styles } from './ui';
-import { resumeHref } from '../lib/resume';
 
 /** Artwork from the server's image cache (the request carries the app's token). */
 export function Artwork({ path, size, style, label }: { path: string | null | undefined; size: ImageSize; style: object; label?: string }) {
@@ -89,50 +87,6 @@ export function Shelf({ title, cards, more }: { title: string; cards: Card[]; mo
         renderItem={({ item }) => <PosterCard card={item} />}
         contentContainerStyle={shelfPadding}
         showsHorizontalScrollIndicator={false}
-      />
-    </View>
-  );
-}
-
-/** Continue Watching plays straight away, from where the viewer stopped. */
-function openContinue(item: ContinueItem) {
-  router.push(resumeHref(item.type, item.id));
-}
-
-export function ContinueShelf({ title, items }: { title: string; items: ContinueItem[] }) {
-  const { t } = useSession();
-  const cardWidth = useWide() ? 300 : 240;
-  if (!items.length) return null;
-  return (
-    <View style={{ marginBottom: 24 }}>
-      <Heading>{title}</Heading>
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={(c) => `${c.type}-${c.id}`}
-        contentContainerStyle={shelfPadding}
-        showsHorizontalScrollIndicator={false}
-        renderItem={({ item }) => (
-          <FocusPressable accessibilityRole="button" accessibilityLabel={item.title} onPress={() => openContinue(item)} style={{ width: cardWidth }}>
-            {(focused) => (
-              <>
-                <Lift focused={focused}>
-                  <Artwork path={item.imagePath ?? item.posterPath} size="w780" label={item.title} style={{ width: cardWidth, height: cardWidth * 0.5625, borderRadius: radius.md }} />
-                  <FocusRing focused={focused} />
-                </Lift>
-                <View style={{ marginTop: 4 }}>
-                  <ProgressLine fraction={item.percent / 100} />
-                </View>
-                <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 14, marginTop: 6, fontWeight: '600' }}>{item.title}</Text>
-                {item.subtitle ? (
-                  <Text numberOfLines={1} style={styles.muted}>
-                    {continueLine(item, t)}
-                  </Text>
-                ) : null}
-              </>
-            )}
-          </FocusPressable>
-        )}
       />
     </View>
   );

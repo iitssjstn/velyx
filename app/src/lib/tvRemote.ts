@@ -71,7 +71,7 @@ export interface TvState {
   /** The line with the focus in the menu. */
   item: number;
   /** On the "Next episode" card: 0 = play now, 1 = watch the credits. */
-  nextFocus: 0 | 1;
+  nextFocus: number;
   /** On the question at the start: 0 = resume, 1 = start over. */
   resumeFocus: 0 | 1;
 }
@@ -84,11 +84,15 @@ export type TvAction =
   | { type: 'seek'; by: number }
   | { type: 'next' }
   | { type: 'dismissNext' }
+  | { type: 'episodes' }
   | { type: 'skip' }
   | { type: 'show' }
   | { type: 'exit' }
   | { type: 'pick'; tab: TvTab; index: number }
   | { type: 'resume'; fromStart: boolean };
+
+/** On the card at the end: play the next episode, watch the credits, or the show's episodes. */
+export type UpNextButton = 'next' | 'stay' | 'episodes';
 
 export interface TvContext {
   buttons: TvButton[];
@@ -101,6 +105,8 @@ export interface TvContext {
   skip: boolean;
   /** The "Next episode" card is up. */
   upNext: boolean;
+  /** Its buttons from left to right (default: Next episode and Watch credits). */
+  upNextButtons?: UpNextButton[];
   /** The question at the start is up: resume, or start over. */
   resumeAsk?: boolean;
   /** Lines that keep the menu open after OK (the style always does), so the next press follows at once. */
@@ -182,15 +188,15 @@ export function pressKey(state: TvState, key: RemoteKey, ctx: TvContext): { stat
 
   // Nothing open: the card or the skip button has the focus, otherwise the keys play and jump.
   if (ctx.upNext) {
-    if (key === 'left' || key === 'right') s.nextFocus = key === 'left' ? 0 : 1;
-    else if (key === 'ok') return done(s.nextFocus === 0 ? { type: 'next' } : { type: 'dismissNext' });
-    else if (key === 'back') return done({ type: 'dismissNext' });
-    else if (key === 'up' || key === 'down') {
-      s.open = 'bar';
-      s.top = false;
-      s.focus = Math.max(0, buttons.indexOf('play'));
-      return done({ type: 'show' });
+    const buttons = ctx.upNextButtons ?? ['next', 'stay'];
+    s.nextFocus = clamp(s.nextFocus, 0, buttons.length - 1);
+    if (key === 'left' || key === 'right') s.nextFocus = clamp(s.nextFocus + (key === 'left' ? -1 : 1), 0, buttons.length - 1);
+    else if (key === 'ok') {
+      const pick = buttons[s.nextFocus];
+      return done(pick === 'next' ? { type: 'next' } : pick === 'episodes' ? { type: 'episodes' } : { type: 'dismissNext' });
     }
+    else if (key === 'back') return done({ type: 'dismissNext' });
+    // ↑/↓ do nothing: the picture is small in the corner, the bar would not fit (as on the website).
     return done();
   }
   if (key === 'ok') return done(ctx.skip ? { type: 'skip' } : { type: 'toggle' });
