@@ -3,6 +3,8 @@
  * corner and keeps playing there, while a card for the next episode sits at the bottom right.
  */
 
+import type { UpNextButton } from './tvRemote';
+
 export interface NextEpisodeInfo {
   seasonNumber: number;
   episodeNumber: number;
@@ -43,4 +45,12 @@ export function nextMinutes(next: NextEpisodeInfo): number | null {
 export function countdownFill(countdown: number | null, total: number): number {
   if (countdown === null) return 0;
   return Math.min(1, Math.max(0, (total - countdown) / Math.max(1, total)));
+}
+
+/**
+ * The card's buttons from left to right (as on the website): *Next episode*, *Watch credits* while
+ * the episode has not ended, and *Episodes* when the show is known.
+ */
+export function upNextButtons(ended: boolean, episodes: boolean): UpNextButton[] {
+  return ['next', ...(ended ? [] : ['stay' as const]), ...(episodes ? ['episodes' as const] : [])];
 }

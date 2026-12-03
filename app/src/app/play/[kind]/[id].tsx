@@ -16,7 +16,7 @@ import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineS
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
 import { UpNextBackdrop, UpNextPanel } from '../../../components/UpNextPanel';
-import { shrunkFrame } from '../../../lib/upNext';
+import { shrunkFrame, upNextButtons } from '../../../lib/upNext';
 import { SeekPreview, useThumbnails } from '../../../components/SeekPreview';
 import { CastReceiver, RemoteKeys, type CastCommand } from '../../../../modules/vidalune-tv';
 import { TV, castRemoteOrientation, playbackOrientation, playerScreenState } from '../../../components/screen';
@@ -74,6 +74,8 @@ interface Item {
   segments: EpisodeSegments | null;
   /** The show's backdrop: behind the small picture at the end when the next episode has no still. */
   showBackdrop?: string | null;
+  /** The episode's show: *Episodes* on the card at the end opens it. */
+  showId?: number;
 }
 
 interface Prefs extends SubtitlePrefs {
@@ -86,9 +88,23 @@ interface Prefs extends SubtitlePrefs {
   skipRecap?: SkipMode;
 }
 
+/** What the player needs of a film or episode (also fetched ahead for the next episode). */
+async function loadPlayItem(api: ReturnType<typeof useSession>['api'], t: Translate, kind: string, id: string): Promise<Item> {
+  if (kind === 'episode') {
+    const e = await api.get<{ id: number; showTitle: string; seasonNumber: number; episodeNumber: number; title: string | null; stillPath?: string | null; showBackdropPath?: string | null; showPosterPath?: string | null; files: { id: number }[]; progress: Item['progress']; next: NextEpisode | null; segments?: EpisodeSegments | null; showId: number }>(`/api/episodes/${id}`);
+    if (!e.files[0]) throw new Error(t('player.cannotPlay'));
+    return { kind: 'episode', id: e.id, fileId: e.files[0].id, title: e.showTitle, subtitle: [episodeCode(e.seasonNumber, e.episodeNumber), e.title].filter(Boolean).join(' · '), artwork: e.stillPath ?? e.showBackdropPath ?? null, poster: e.showPosterPath ?? null, progress: e.progress, next: e.next, segments: e.segments ?? null, showBackdrop: e.showBackdropPath ?? null, showId: e.showId };
+  }
+  const m = await api.get<{ id: number; title: string; year: number | null; backdropPath?: string | null; posterPath?: string | null; files: { id: number }[]; progress: Item['progress']; segments?: EpisodeSegments | null }>(`/api/movies/${id}`);
+  if (!m.files[0]) throw new Error(t('player.cannotPlay'));
+  return { kind: 'movie', id: m.id, fileId: m.files[0].id, title: m.title, subtitle: m.year ? String(m.year) : null, artwork: m.backdropPath ?? m.posterPath ?? null, poster: m.posterPath ?? null, progress: m.progress, next: null, segments: m.segments ?? null };
+}
+
 const SAVE_EVERY_MS = 10_000;
 const HIDE_CONTROLS_MS = 4000;
 const NEXT_COUNTDOWN = 10;
+/** How long the next episode's details, fetched during the countdown, are used without asking again. */
+const PREFETCHED_FOR_MS = 60_000;
 const DOUBLE_TAP_MS = 300;
 
 export default function Player() {
@@ -101,22 +117,14 @@ export default function Player() {
 
   const item = useQuery({
     queryKey: [serverUrl, 'play-item', kind, id],
-    // Always fresh: a cached copy would resume from where the previous playback started.
+    // Fresh each time (gone when the player closes, so a reopen resumes from the latest point); only
+    // the next episode, fetched ahead during the countdown, is used as it is for a minute.
     gcTime: 0,
-    staleTime: 0,
+    staleTime: PREFETCHED_FOR_MS,
     // Loaded once per playback, not again when coming back to the app.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    queryFn: async (): Promise<Item> => {
-      if (kind === 'episode') {
-        const e = await api.get<{ id: number; showTitle: string; seasonNumber: number; episodeNumber: number; title: string | null; stillPath?: string | null; showBackdropPath?: string | null; showPosterPath?: string | null; files: { id: number }[]; progress: Item['progress']; next: NextEpisode | null; segments?: EpisodeSegments | null }>(`/api/episodes/${id}`);
-        if (!e.files[0]) throw new Error(t('player.cannotPlay'));
-        return { kind: 'episode', id: e.id, fileId: e.files[0].id, title: e.showTitle, subtitle: [episodeCode(e.seasonNumber, e.episodeNumber), e.title].filter(Boolean).join(' · '), artwork: e.stillPath ?? e.showBackdropPath ?? null, poster: e.showPosterPath ?? null, progress: e.progress, next: e.next, segments: e.segments ?? null, showBackdrop: e.showBackdropPath ?? null };
-      }
-      const m = await api.get<{ id: number; title: string; year: number | null; backdropPath?: string | null; posterPath?: string | null; files: { id: number }[]; progress: Item['progress']; segments?: EpisodeSegments | null }>(`/api/movies/${id}`);
-      if (!m.files[0]) throw new Error(t('player.cannotPlay'));
-      return { kind: 'movie', id: m.id, fileId: m.files[0].id, title: m.title, subtitle: m.year ? String(m.year) : null, artwork: m.backdropPath ?? m.posterPath ?? null, poster: m.posterPath ?? null, progress: m.progress, next: null, segments: m.segments ?? null };
-    },
+    queryFn: () => loadPlayItem(api, t, kind, id),
   });
   const prefs = useQuery({ queryKey: [serverUrl, 'account-prefs'], queryFn: () => api.get<Prefs>('/api/account/preferences') });
   const device = useQuery({ queryKey: ['device-prefs'], queryFn: storedDevicePrefs, staleTime: 0 });
@@ -1209,7 +1217,9 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   }, [seekFlash]);
 
   const audioTracks = answer?.file.audioTracks ?? [];
-  const showNext = Boolean(item.next && countdown !== null && !nextDismissed);
+  // At the credits (or the last seconds) and at the end, also without a countdown (autoplay off), as
+  // on the website; *Watch credits* puts it away until the end.
+  const showNext = Boolean(item.next && !casting && (countdown !== null || ended || (nearEnd && !nextDismissed)));
   // The end of an episode with a next one (as on the website): the picture moves into the top left
   // corner and keeps playing there, the next episode's card sits at the bottom right.
   const postPlay = showNext && !remote;
@@ -1220,6 +1230,14 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   };
   const win = useWindowDimensions();
   const small = shrunkFrame(win.width, win.height, TV);
+  // Ready before it is needed: the next episode starts without waiting for its details.
+  const nextId = postPlay ? item.next?.id : undefined;
+  useEffect(() => {
+    if (nextId === undefined) return;
+    void qc.prefetchQuery({ queryKey: [serverUrl, 'play-item', 'episode', String(nextId)], queryFn: () => loadPlayItem(api, t, 'episode', String(nextId)), staleTime: PREFETCHED_FOR_MS, gcTime: PREFETCHED_FOR_MS });
+  }, [nextId, qc, serverUrl, api, t]);
+  /** *Episodes*: the show's page (which opens on the season to watch next). */
+  const showEpisodes = item.showId ? () => router.dismissTo(`/show/${item.showId}`) : undefined;
   const wasPostPlay = useRef(postPlay);
   if (wasPostPlay.current !== postPlay) {
     // The next layout (the picture shrinking or growing back) moves smoothly instead of jumping.
@@ -1311,6 +1329,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     selected: { subtitles: subtitle ? subtitleOptions.findIndex((o) => o.key === subtitle.key) + 1 : 0, audio: Math.max(0, audioTracks.findIndex((a) => a.index === audioIndex)) },
     skip: Boolean(askSkip && !showNext),
     upNext: showNext,
+    upNextButtons: upNextButtons(ended, Boolean(item.showId)),
     resumeAsk: resumeAsk !== null,
     // The language line (OK: the next language), the speed and the quality keep the menu open.
     stays: (tab, index) => (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && (index === speedLine(audioTracks.length) || index === qualityLine(audioTracks.length))),
@@ -1328,6 +1347,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     else if (a?.type === 'seek') seekTo(position + a.by);
     else if (a?.type === 'skip') skipNow();
     else if (a?.type === 'next') goNext();
+    else if (a?.type === 'episodes') showEpisodes?.();
     else if (a?.type === 'exit') router.back();
     else if (a?.type === 'resume') answerResume(a.fromStart);
     else if (a?.type === 'dismissNext') {
@@ -1572,6 +1592,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           insets={{ right: insets.right, bottom: insets.bottom }}
           onPlay={goNext}
           onStay={stayForCredits}
+          onEpisodes={showEpisodes}
         />
       )}
       <Modal visible={menu && !TV} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setMenu(false)} supportedOrientations={['landscape', 'portrait']}>

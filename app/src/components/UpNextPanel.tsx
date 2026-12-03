@@ -5,7 +5,7 @@ import { Artwork } from './media';
 import { useSession } from '../lib/session';
 import { episodeCode, formatRuntime, imagePath } from '../lib/format';
 import { colors, radius } from '../lib/theme';
-import { countdownFill, nextMinutes, type NextEpisodeInfo } from '../lib/upNext';
+import { countdownFill, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
 
 /**
  * Behind the small picture at the end of an episode: the next episode's picture (or the show's),
@@ -27,25 +27,29 @@ export function UpNextBackdrop({ path }: { path: string | null | undefined }) {
  * long, and the buttons. On a TV the remote moves between the buttons (`focus`); on a phone they are
  * tapped. *Next episode* fills up while the countdown runs.
  */
-export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus, compact, insets, onPlay, onStay }: {
+export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus, compact, insets, onPlay, onStay, onEpisodes }: {
   next: NextEpisodeInfo;
   /** Seconds until it starts on its own; null when it does not. */
   countdown: number | null;
   countdownTotal: number;
   ended: boolean;
   tv: boolean;
-  /** TV: 0 = Next episode, 1 = Watch credits. */
-  focus?: 0 | 1;
+  /** TV: the button with the focus, counted in `upNextButtons`. */
+  focus?: number;
   /** A low screen (a phone on its side): no picture on the card. */
   compact: boolean;
   insets: { right: number; bottom: number };
   onPlay: () => void;
   onStay: () => void;
+  /** Leave the player for the show's episodes. */
+  onEpisodes?: () => void;
 }) {
   const { t } = useSession();
   const title = next.title ?? episodeCode(next.seasonNumber, next.episodeNumber);
   const length = formatRuntime(nextMinutes(next));
   const fill = countdownFill(countdown, countdownTotal);
+  const buttons = upNextButtons(ended, Boolean(onEpisodes));
+  const focused = tv && focus !== undefined ? buttons[Math.min(focus, buttons.length - 1)] : null;
   const size = tv ? { width: 460, right: 56, bottom: 40, small: 15, title: 24, body: 16, button: 58 } : { width: 340, right: 20, bottom: 16, small: 12, title: 17, body: 13, button: 46 };
   return (
     <View accessibilityViewIsModal={!tv} style={{ position: 'absolute', right: size.right + insets.right, bottom: size.bottom + insets.bottom, width: size.width, maxWidth: '52%', gap: tv ? 14 : 10 }}>
@@ -74,7 +78,7 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
           onPress={onPlay}
           accessibilityRole="button"
           accessibilityLabel={countdown !== null ? t('player.playIn', { n: Math.max(0, countdown) }) : t('player.next')}
-          style={{ flex: 1, height: size.button, borderRadius: radius.md, overflow: 'hidden', backgroundColor: countdown !== null ? '#b3b3b3' : '#fff', justifyContent: 'center', ...(tv && focus === 0 ? { transform: [{ scale: 1.05 }], boxShadow: `0 0 0 3px ${colors.accent}` } : null) }}
+          style={{ flex: 1, height: size.button, borderRadius: radius.md, overflow: 'hidden', backgroundColor: countdown !== null ? '#b3b3b3' : '#fff', justifyContent: 'center', ...(focused === 'next' ? { transform: [{ scale: 1.05 }], boxShadow: `0 0 0 3px ${colors.accent}` } : null) }}
         >
           {countdown !== null && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${fill * 100}%`, backgroundColor: '#fff' }} />}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -90,9 +94,20 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
             onPress={onStay}
             accessibilityRole="button"
             accessibilityLabel={t('player.watchCredits')}
-            style={{ height: size.button, paddingHorizontal: tv ? 22 : 14, borderRadius: radius.md, backgroundColor: '#5a5a5a', justifyContent: 'center', ...(tv && focus === 1 ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
+            style={{ height: size.button, paddingHorizontal: tv ? 22 : 14, borderRadius: radius.md, backgroundColor: '#5a5a5a', justifyContent: 'center', ...(focused === 'stay' ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
           >
             <Text style={{ color: '#fff', fontSize: tv ? 20 : 15, fontWeight: '600' }} numberOfLines={1}>{t('player.watchCredits')}</Text>
+          </Pressable>
+        )}
+        {onEpisodes && (
+          <Pressable
+            disabled={tv}
+            onPress={onEpisodes}
+            accessibilityRole="button"
+            accessibilityLabel={t('search.episodes')}
+            style={{ width: size.button, height: size.button, borderRadius: radius.md, backgroundColor: '#5a5a5a', alignItems: 'center', justifyContent: 'center', ...(focused === 'episodes' ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
+          >
+            <Feather name="list" size={tv ? 24 : 20} color="#fff" />
           </Pressable>
         )}
       </View>

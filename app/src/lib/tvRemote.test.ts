@@ -128,6 +128,18 @@ describe('pressKey', () => {
     expect(pressKey(initialTvState(), 'back', up)).toMatchObject({ handled: true, action: { type: 'dismissNext' } });
   });
 
+  it('moves over the buttons the card has: Episodes too, and no Watch credits at the very end', () => {
+    const all = ctx({ upNext: true, upNextButtons: ['next', 'stay', 'episodes'] });
+    let s = initialTvState();
+    for (let i = 0; i < 3; i += 1) s = pressKey(s, 'right', all).state;
+    expect(s.nextFocus).toBe(2);
+    expect(pressKey(s, 'ok', all).action).toEqual({ type: 'episodes' });
+    // At the end Watch credits is gone: the focus left on it moves onto Episodes.
+    const ended = ctx({ upNext: true, upNextButtons: ['next', 'episodes'] });
+    expect(pressKey({ ...initialTvState(), nextFocus: 1 }, 'ok', ended).action).toEqual({ type: 'episodes' });
+    expect(pressKey({ ...initialTvState(), nextFocus: 2 }, 'ok', ctx({ upNext: true, upNextButtons: ['next'] })).action).toEqual({ type: 'next' });
+  });
+
   it('keeps the bar away while the picture is small at the end (↑/↓ do nothing)', () => {
     const up = ctx({ upNext: true });
     for (const key of ['up', 'down'] as const) {

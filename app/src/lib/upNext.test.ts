@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdownFill, nextMinutes, shrunkFrame } from './upNext';
+import { countdownFill, nextMinutes, shrunkFrame, upNextButtons } from './upNext';
 
 describe('shrunkFrame', () => {
   it('puts the small picture in the top left, about a third of a TV screen', () => {
@@ -35,5 +35,14 @@ describe('countdownFill', () => {
   });
   it('stays empty when nothing starts on its own', () => {
     expect(countdownFill(null, 10)).toBe(0);
+  });
+});
+
+describe('upNextButtons', () => {
+  it('has Watch credits only before the end, and Episodes when the show is known', () => {
+    expect(upNextButtons(false, true)).toEqual(['next', 'stay', 'episodes']);
+    expect(upNextButtons(true, true)).toEqual(['next', 'episodes']);
+    expect(upNextButtons(false, false)).toEqual(['next', 'stay']);
+    expect(upNextButtons(true, false)).toEqual(['next']);
   });
 });

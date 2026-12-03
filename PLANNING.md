@@ -1414,6 +1414,17 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   past niet bij een klein beeld, net als op de website). Ondertitels en bediening weg zolang het beeld klein is. Niet tijdens
   casten. De oude losse kaart (telefoon en `TvPlayer`) is vervangen.
 - Tests: `upNext.test.ts`, `tvRemote.test.ts` (↑/↓ bij de kaart); app 445 tests, typecheck en de Android-bundel slagen.
+- Daarna (eigenaar 3 dec: "Bouw 1 tot en met 3 maar"), zoals de website:
+  1. **Kaart ook zonder automatisch afspelen**: bij de aftiteling (of de laatste seconden) en aan het einde, zonder
+     aftellen als "Volgende aflevering automatisch" uit staat; "Aftiteling kijken" zet hem weg tot het einde. Niet tijdens
+     casten.
+  2. **Knop Afleveringen** op de kaart (lijst-icoon): opent de seriepagina (`router.dismissTo`, terug als die er al onder
+     ligt), die op het seizoen van de volgende aflevering opent. Tv: ←/→ over alle knoppen van de kaart
+     (`upNextButtons`, aan het einde zonder Aftiteling kijken; dat liet eerder een focus op een verdwenen knop staan).
+  3. **Volgende aflevering vooraf ophalen** zodra de kaart er staat (`loadPlayItem`, een minuut bewaard), zodat hij
+     meteen start.
+  Tests: `upNext.test.ts` (`upNextButtons`), `tvRemote.test.ts` (knoppen van de kaart); app 447 tests, typecheck
+  (ook `--noUnusedLocals`) en de Android-bundel slagen.
   Op telefoon en Chromecast te bekijken: soepel krimpen (traag chip), het beeld in het kleine venster (op Android tekent
   een SurfaceView mogelijk geen afgeronde hoeken), en de knoppen met de afstandsbediening.
 - Versie 0.20.19 in alle `package.json`'s, `app/app.json` (versionCode 20019) en beide lockfiles. De app verandert, dus de
