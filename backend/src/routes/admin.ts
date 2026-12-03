@@ -22,6 +22,7 @@ import { createLogger } from '../logger.js';
 import { requestLanguage } from '../i18n/index.js';
 import type { RemuxEngine } from '../playback/remux.js';
 import { TIME_OF_DAY } from '../services/maintenance-window.js';
+import { qualityCapSchema } from '../playback/quality.js';
 
 const log = createLogger('admin');
 
@@ -72,10 +73,12 @@ const settingsBody = z.object({
   deferScansWhilePlaying: z.boolean().optional(),
   segmentDetection: z.boolean().optional(),
   subtitlePrefetch: z.boolean().optional(),
+  thumbnails: z.boolean().optional(),
   maintenanceStart: z.string().regex(TIME_OF_DAY, 'Use a time like 02:00').optional(),
   maintenanceEnd: z.string().regex(TIME_OF_DAY, 'Use a time like 06:00').optional(),
   maintenanceOutside: z.boolean().optional(),
   aheadSeconds: z.number().int().min(30).max(3600).optional(),
+  remoteQuality: qualityCapSchema.optional(),
   segmentVideo: z.boolean().optional(),
   shareDetection: z.boolean().optional(),
   updateCheck: z.boolean().optional(),
@@ -543,10 +546,13 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
       shareDetection: s.shareDetection,
       subtitlePrefetch: s.subtitlePrefetch,
       subtitlePrefetchStatus: ctx.subtitlePrefetch.status(),
+      thumbnails: s.thumbnails,
+      thumbnailsStatus: ctx.thumbnails.status(),
       maintenanceStart: s.maintenanceStart,
       maintenanceEnd: s.maintenanceEnd,
       maintenanceOutside: s.maintenanceOutside,
       aheadSeconds: s.aheadSeconds,
+      remoteQuality: s.remoteQuality,
       // The window is in the server's own time (TZ): shown so the administrator can check it.
       serverTime: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`,
       serverTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -606,10 +612,11 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (rest.segmentDetection !== undefined) ctx.segments.poke();
     if (rest.shareDetection === true) void ctx.sharedDetection.syncAll();
     if (rest.subtitlePrefetch !== undefined || rest.maintenanceStart !== undefined || rest.maintenanceEnd !== undefined || rest.maintenanceOutside !== undefined) ctx.subtitlePrefetch.poke();
+    if (rest.thumbnails !== undefined || rest.maintenanceStart !== undefined || rest.maintenanceEnd !== undefined || rest.maintenanceOutside !== undefined) ctx.thumbnails.poke();
     // Names of what changed only — never the values of keys.
     const tmdbChanges = [tmdbApiKey !== undefined ? (tmdbApiKey === '' ? 'API key removed' : 'API key changed') : null, rest.tmdbLanguage !== undefined ? `language ${rest.tmdbLanguage || 'default'}` : null, rest.includeAdult !== undefined ? `adult titles ${rest.includeAdult ? 'on' : 'off'}` : null].filter(Boolean);
     if (tmdbChanges.length) ctx.audit.record('tmdb.updated', { actor: request.user, ip: request.ip, detail: tmdbChanges.join('; ') });
-    const serverChanges = (['serverName', 'serverUrl', 'watchFolders', 'updateCheck', 'scanIntervalMinutes', 'scanOnStartup', 'deferScansWhilePlaying', 'segmentDetection', 'segmentVideo', 'shareDetection', 'subtitlePrefetch', 'maintenanceStart', 'maintenanceEnd', 'maintenanceOutside', 'aheadSeconds'] as const).filter((k) => rest[k] !== undefined);
+    const serverChanges = (['serverName', 'serverUrl', 'watchFolders', 'updateCheck', 'scanIntervalMinutes', 'scanOnStartup', 'deferScansWhilePlaying', 'segmentDetection', 'segmentVideo', 'shareDetection', 'subtitlePrefetch', 'thumbnails', 'maintenanceStart', 'maintenanceEnd', 'maintenanceOutside', 'aheadSeconds', 'remoteQuality'] as const).filter((k) => rest[k] !== undefined);
     if (serverChanges.length) ctx.audit.record('settings.updated', { actor: request.user, ip: request.ip, detail: serverChanges.join(', ') });
     if (!wasConfigured && ctx.tmdb.configured) {
       log.info('TMDB configured — fetching metadata for existing libraries');

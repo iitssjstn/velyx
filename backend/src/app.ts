@@ -30,6 +30,7 @@ import { limitProber, type LimitedProber } from './services/probe-queue.js';
 import { HeavyWork } from './services/heavy-work.js';
 import { EmbeddedSubtitleExtractor } from './services/subtitles.js';
 import { SubtitlePrefetcher } from './services/subtitle-prefetch.js';
+import { ThumbnailMaker, ThumbnailStore } from './services/thumbnails.js';
 import { inMaintenanceWindow } from './services/maintenance-window.js';
 import { LibraryAccess } from './services/access.js';
 import { AuditLog } from './services/audit.js';
@@ -98,6 +99,8 @@ export interface AppContext {
   /** Whole-file reads a viewer asked for: a few at once per viewer. */
   heavy: HeavyWork;
   subtitlePrefetch: SubtitlePrefetcher;
+  /** Preview pictures for the seek bar, made ahead of time like the subtitles. */
+  thumbnails: ThumbnailMaker;
   access: LibraryAccess;
   audit: AuditLog;
   backups: BackupScheduler;
@@ -160,6 +163,8 @@ export interface BuildOptions {
   segmentRetryMs?: number;
   /** The clock of the account service link (tests move it on). */
   cloudNow?: () => number;
+  /** This machine's network cards and whether it runs in a Docker bridge network (tests set them). */
+  cloudNetwork?: { interfaces: () => ReturnType<typeof import('node:os').networkInterfaces>; dockerBridge: () => boolean };
 }
 
 export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}): AppContext {
@@ -191,13 +196,14 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
       segments.enqueuePending();
       cleanupScheduler.run();
       subtitlePrefetch.poke();
+      thumbnails.poke();
     },
     onScanDone: (libraryId, summary) => {
       if (summary.added > 0) notifications.notify('newMedia', { library: libraryName(libraryId), count: summary.added });
     },
     onScanFailed: (libraryId, message) => notifications.notify('scanFailed', { library: libraryName(libraryId), reason: message }),
   });
-  const cloud = new CloudService({ baseUrl: config.cloudUrl, settings, version: APP_VERSION, fetchImpl: opts.fetchImpl, localPort: config.port, directTlsPort: config.directTlsPort, directPublicPort: () => settings.get().directPublicPort, now: opts.cloudNow });
+  const cloud = new CloudService({ baseUrl: config.cloudUrl, settings, version: APP_VERSION, fetchImpl: opts.fetchImpl, localPort: config.port, directTlsPort: config.directTlsPort, directPublicPort: () => settings.get().directPublicPort, now: opts.cloudNow, interfaces: opts.cloudNetwork?.interfaces, dockerBridge: opts.cloudNetwork?.dockerBridge });
   // Metadata through vidalune.com just became available (linked, or a key set there): what has none yet gets it.
   cloud.onTmdbAvailable = () => {
     if (settings.tmdbKey()) return;
@@ -239,6 +245,14 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
     outsideWindow: () => settings.get().maintenanceOutside,
   }, hls);
+  // Preview pictures for the seek bar: the same rules, and never while the subtitles are being read.
+  const thumbnails: ThumbnailMaker = new ThumbnailMaker(db, new ThumbnailStore(config.ffmpegPath, path.join(config.dataDir, 'thumbnails')), {
+    enabled: () => settings.get().thumbnails,
+    busy: () => (scans.active ? 'scan' : streams.active().length > 0 ? 'playback' : null),
+    otherWork: () => subtitlePrefetch.busy,
+    inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
+    outsideWindow: () => settings.get().maintenanceOutside,
+  });
   const storage = new StorageService(db, config);
   // Critically low disk space pauses scans (which write artwork and rows); they resume on their own.
   const disk = new DiskMonitor(storage, (level, info) => {
@@ -267,7 +281,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const openSubtitles = new OpenSubtitlesClient({ vidalune: cloud });
   const seerr = new SeerrService({ settings, fetchImpl: opts.fetchImpl });
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates: new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl), probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates: new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl), probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {
@@ -334,6 +348,10 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     crossOriginResourcePolicy: { policy: 'same-origin' },
     hsts: false,
   });
+  // Opened at home by its address ("192.168.1.10:8096"): that is the server's home address.
+  app.addHook('onRequest', async (request) => {
+    ctx.cloud.noticeHost(request.headers.host, request.ip);
+  });
   app.addHook('onSend', async (_request, reply, payload) => {
     const relay = ctx.cloud.status().relay;
     const directAccess = ctx.cloud.status().directAccess;
@@ -350,7 +368,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     const mediaOrigins = [...new Set(toOrigins([
       ctx.settings.serverUrl(),
       directAccess?.url,
-      ...((directAccess?.localEndpoints ?? []).map((endpoint) => `https://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}`)),
+      // At home: the server's own name on the home network (bare addresses cannot have a certificate).
+      directAccess?.home?.url,
     ]).filter((origin) => origin !== relayOrigin))];
     const controlOrigins = [...new Set([...mediaOrigins, ...(relayOrigin ? [relayOrigin] : [])])];
     if (!controlOrigins.length && !mediaOrigins.length) return payload;

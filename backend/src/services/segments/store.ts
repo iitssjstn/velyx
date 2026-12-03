@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { DB } from '../../db/client.js';
-import { episodeSegments } from '../../db/schema.js';
+import { episodeSegments, movieSegments } from '../../db/schema.js';
 import { DETECTION_VERSION } from './detect.js';
 
 export interface SegmentSpan {
@@ -45,6 +45,20 @@ export function playbackSegments(db: DB, episodeId: number): PlaybackSegments | 
   const postCredits = span(row.postCreditsStart, row.postCreditsEnd);
   if (!recap && !intro && !credits && !postCredits) return null;
   return { fileId: row.mediaFileId, recap, intro, credits, postCredits, manual: row.manual };
+}
+
+/**
+ * A movie's credits for the player (only confident ones): "Skip credits" and the end of the movie.
+ * A movie has no recap or intro.
+ */
+export function moviePlaybackSegments(db: DB, movieId: number): PlaybackSegments | null {
+  const row = db.select().from(movieSegments).where(eq(movieSegments.movieId, movieId)).get();
+  if (!row || row.status !== 'analyzed') return null;
+  const confident = row.creditsConfidence === 'high' || row.creditsConfidence === 'medium';
+  const credits = confident && row.creditsStart !== null && row.creditsEnd !== null && row.creditsEnd > row.creditsStart ? { start: row.creditsStart, end: row.creditsEnd, confidence: row.creditsConfidence as 'high' | 'medium' } : null;
+  if (!credits) return null;
+  const post = row.postCreditsStart !== null && row.postCreditsEnd !== null && row.postCreditsEnd > row.postCreditsStart ? { start: row.postCreditsStart, end: row.postCreditsEnd } : null;
+  return { fileId: row.mediaFileId, recap: null, intro: null, credits, postCredits: post, manual: false };
 }
 
 export interface ManualSegments {

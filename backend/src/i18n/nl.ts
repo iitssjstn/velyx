@@ -56,6 +56,7 @@ export const nl: Record<string, string> = {
   'Person not found.': 'Persoon niet gevonden.',
   'Subtitle not found.': 'Ondertitel niet gevonden.',
   'Subtitle track not found.': 'Ondertitelspoor niet gevonden.',
+  'Preview picture not found.': 'Voorbeeldbeeld niet gevonden.',
   'User not found.': 'Gebruiker niet gevonden.',
   'No avatar.': 'Geen profielfoto.',
 
@@ -145,6 +146,7 @@ export const nl: Record<string, string> = {
   'This file cannot be played on a Chromecast without converting the video, which Vidalune does not do.': 'Dit bestand kan niet op een Chromecast worden afgespeeld zonder de video om te zetten, en dat doet Vidalune niet.',
   'Invalid start position.': 'Ongeldige startpositie.',
   'Invalid channel count.': 'Ongeldig aantal kanalen.',
+  'Invalid quality.': 'Ongeldige kwaliteit.',
   'Invalid subtitle offset.': 'Ongeldige verschuiving van de ondertiteling.',
   'Image-based subtitles (PGS/VobSub) cannot be shown in the browser without converting them, which Vidalune does not do. Use a text subtitle (SRT/ASS) instead.':
     'Ondertitels als afbeelding (PGS/VobSub) kunnen in de browser alleen worden getoond na omzetten, en dat doet Vidalune niet. Gebruik een tekstondertitel (SRT/ASS).',
@@ -397,6 +399,7 @@ export const nl: Record<string, string> = {
   'Remote access through Vidalune needs a subscription.': 'Toegang op afstand via Vidalune vereist een abonnement.',
   'Not a network such as 192.168.50.0/24.': 'Geen netwerk zoals 192.168.50.0/24.',
   'Only private networks can count as home (such as 192.168.50.0/24, 10.8.0.0/24 or a VPN in 100.64.0.0/10).': 'Alleen privénetwerken kunnen als thuis tellen (zoals 192.168.50.0/24, 10.8.0.0/24 of een VPN in 100.64.0.0/10).',
+  "Use the server's address on the home network, such as 192.168.1.10.": 'Gebruik het adres van de server in het thuisnetwerk, zoals 192.168.1.10.',
   'Playing away from home needs Vidalune remote access. The administrator links this server to a Vidalune account with remote access (Admin → Vidalune account).': 'Buitenshuis afspelen vereist Vidalune-toegang op afstand. De beheerder koppelt deze server aan een Vidalune-account met toegang op afstand (Beheer → Vidalune-account).',
   'Playing away from home needs Vidalune remote access. The owner of this server does not have it; you can take it for yourself on vidalune.com with your Vidalune account (Account → Profile). At home everything keeps working.': 'Buitenshuis afspelen vereist Vidalune-toegang op afstand. De eigenaar van deze server heeft die niet; je kunt hem zelf nemen op vidalune.com met je Vidalune-account (Account → Profiel). Thuis blijft alles gewoon werken.',
   'This sign-in link is not valid (any more).': 'Deze inloglink is niet (meer) geldig.',

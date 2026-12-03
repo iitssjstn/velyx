@@ -117,6 +117,19 @@ describe('movie credits detection', () => {
     expect(reads).toEqual([]);
   });
 
+  it('gives the player the credits of a movie to skip, and nothing for a weak guess or none', async () => {
+    const h = await setup(['Interstellar (2014).mkv', 'Arrival (2016).mkv'], {
+      frameReader: movieReader((f) => (f.includes('Interstellar') ? CREDITS_AT : null)),
+    });
+    const movie = await h.get(`/api/movies/${h.id('Interstellar')}`);
+    expect(movie.segments).toMatchObject({ fileId: movie.files[0].id, recap: null, intro: null, credits: { start: expect.any(Number), end: expect.any(Number) } });
+    expect(Math.abs(movie.segments.credits.start - CREDITS_AT)).toBeLessThanOrEqual(5);
+    expect((await h.get(`/api/movies/${h.id('Arrival')}`)).segments).toBeNull();
+    // A weak guess is not offered.
+    h.env.ctx.db.update(movieSegments).set({ creditsConfidence: 'low' }).where(eq(movieSegments.movieId, h.id('Interstellar'))).run();
+    expect((await h.get(`/api/movies/${h.id('Interstellar')}`)).segments).toBeNull();
+  });
+
   it('counts a movie as watched from where its credits start, otherwise at 95 %', async () => {
     const h = await setup(['Interstellar (2014).mkv', 'Arrival (2016).mkv'], {
       frameReader: movieReader((f) => (f.includes('Interstellar') ? CREDITS_AT : null)),

@@ -8,12 +8,14 @@ import { requireUser } from '../app.js';
 import { libraries, mediaFiles, onlineSubtitles, subtitleDelays, subtitles, users, type AudioTrackInfo } from '../db/schema.js';
 import { Catalog } from '../services/catalog.js';
 import { localized } from '../services/localize.js';
-import { playbackSegments } from '../services/segments/store.js';
+import { moviePlaybackSegments, playbackSegments } from '../services/segments/store.js';
 import { assertEpisode, assertMovie } from '../services/access.js';
 import { delayBody, onlineSubtitleOption, vttQuery } from './online-subtitles.js';
 import { resolveMediaPath } from '../services/paths.js';
 import { readSubtitleAsVtt, shiftVtt } from '../services/subtitles.js';
 import { parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type VideoEncode } from '../playback/remux.js';
+import { heightQuery, levelFor, levelOfProfile, profileFor, qualitySchema, resolveQuality, scaledEncode, type AppliedQuality, type QualityLevel } from '../playback/quality.js';
+import { thumbnailVersion } from '../services/thumbnails.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
 import { isValidImageRequest } from '../services/images.js';
 import { languageName } from '../services/parser.js';
@@ -45,6 +47,8 @@ export const capsBody = z
     boostVoices: z.boolean().optional(),
     levelVolume: z.boolean().optional(),
     optimizationId: z.number().int().positive().optional(),
+    /** The viewer's quality choice; Automatic when left out. */
+    quality: qualitySchema.optional(),
   })
   .default({});
 
@@ -85,6 +89,12 @@ function needsCompatibilityCopy(decision: PlaybackDecision | null): boolean {
 function withOptimization(decision: PlaybackDecision, optimization: ReadyOptimization): PlaybackDecision {
   const add = (url: string) => `${url}${url.includes('?') ? '&' : '?'}optimized=${optimization.id}`;
   return { ...decision, streamUrl: add(decision.streamUrl), ...(decision.hlsUrl ? { hlsUrl: add(decision.hlsUrl) } : {}), optimized: { id: optimization.id, profile: optimization.profile } };
+}
+
+/** A converted stream made smaller (`&h=720`). */
+function atLevel(decision: PlaybackDecision, level: QualityLevel): PlaybackDecision {
+  const add = (url: string) => `${url}${heightQuery(level)}`;
+  return { ...decision, streamUrl: add(decision.streamUrl), ...(decision.hlsUrl ? { hlsUrl: add(decision.hlsUrl) } : {}) };
 }
 
 function variantAudioIndex(source: typeof mediaFiles.$inferSelect, variant: typeof mediaFiles.$inferSelect, sourceIndex: number): number | null {
@@ -188,6 +198,13 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     ];
   }
 
+  /** On the server's home network (or on its own public address with the direct port open). */
+  const atHome = (request: FastifyRequest) => {
+    if (isHomeRequest(request, ctx.settings.get().homeNetworks)) return true;
+    const direct = ctx.cloud.status().directAccess;
+    return !!direct?.portOpen && isSamePublicAddress(request.ip, direct.publicIp);
+  };
+
   /**
    * Playing at home is free; away from home it needs remote access on the Vidalune account that
    * owns this server (like the relay). Browsing the library works everywhere.
@@ -248,7 +265,9 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
   // the direct stream, remux, HLS segments and subtitle bodies enforce remote access themselves.
   app.post<{ Params: { id: string } }>('/api/media/:id/playback', { preHandler: requireUser }, async (request) => {
     const source = loadFile(request.params.id, request.user!, undefined, true);
-    const { audioIndex, audioChannels, boostVoices, levelVolume, optimizationId: requestedOptimizationId, ...reportedCaps } = capsBody.parse(request.body ?? {});
+    const { audioIndex, audioChannels, boostVoices, levelVolume, optimizationId: requestedOptimizationId, quality, ...reportedCaps } = capsBody.parse(request.body ?? {});
+    // Someone plays this file: its seek-bar pictures are made first once the server is quiet.
+    if (!ctx.thumbnails.store.ready(source.file.id, source.file)) ctx.thumbnails.prioritize(source.file.id);
     let loaded = requestedOptimizationId === undefined ? source : loadFile(request.params.id, request.user!, requestedOptimizationId);
     let file = loaded.abs ? await ensureVideoDetails(loaded.file, loaded.abs) : loaded.file;
     if (audioIndex !== undefined && !(file.audioTracks ?? []).some((t) => t.index === audioIndex)) throw new HttpError(400, 'Unknown audio track.');
@@ -260,23 +279,52 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const account = accountAudio(request.user!.id);
     const options = { audioIndex, audioChannels, boostVoices: boostVoices ?? account.boostVoices, levelVolume: levelVolume ?? account.levelVolume, lang };
     let decision = ctx.playback.decide(file, caps, options);
+    // A stored copy (the optimizer's) that plays on this device, with the same audio track.
+    const tryCopy = (ready: ReadyOptimization) => {
+      const candidate = loadFile(request.params.id, request.user!, ready.id);
+      const candidateAudioIndex = audioIndex === undefined ? undefined : variantAudioIndex(source.sourceFile, candidate.file, audioIndex);
+      if (audioIndex !== undefined && candidateAudioIndex === null) return null;
+      const candidateOptions = { ...options, ...(typeof candidateAudioIndex === 'number' ? { audioIndex: candidateAudioIndex } : {}) };
+      const candidateDecision = ctx.playback.decide(candidate.file, caps, candidateOptions);
+      return candidateDecision && candidateDecision.compatible !== false ? { candidate, decision: candidateDecision } : null;
+    };
     if (!loaded.optimization && needsCompatibilityCopy(decision)) {
       for (const ready of ctx.optimizations.findReadyVariants(file.id, file.size, file.mtimeMs)) {
-        const candidate = loadFile(request.params.id, request.user!, ready.id);
-        const candidateAudioIndex = audioIndex === undefined ? undefined : variantAudioIndex(source.sourceFile, candidate.file, audioIndex);
-        if (audioIndex !== undefined && candidateAudioIndex === null) continue;
-        const candidateOptions = { ...options, ...(typeof candidateAudioIndex === 'number' ? { audioIndex: candidateAudioIndex } : {}) };
-        const candidateDecision = ctx.playback.decide(candidate.file, caps, candidateOptions);
-        if (candidateDecision && candidateDecision.compatible !== false) {
-          loaded = candidate;
-          file = candidate.file;
-          decision = candidateDecision;
+        const found = tryCopy(ready);
+        if (found) {
+          loaded = found.candidate;
+          file = found.candidate.file;
+          decision = found.decision;
           break;
         }
       }
     }
     if (!loaded.optimization && !loaded.abs) throw new HttpError(404, 'Media file is no longer available. Try rescanning the library.');
     if (!decision) throw new HttpError(415, 'This file cannot be played.');
+    // Quality: the original at home (Automatic), else the viewer's choice or the administrator's cap away
+    // from home. Smaller than the source: the stored copy of that size, else converted live.
+    const choice = quality ?? 'auto';
+    const wanted = resolveQuality(choice, atHome(request), ctx.settings.get().remoteQuality);
+    const level = levelFor(file, wanted);
+    let limited = false;
+    let applied: AppliedQuality = loaded.optimization ? levelOfProfile(loaded.optimization.profile) : 'original';
+    if (level) {
+      const profile = profileFor(level);
+      const ready = profile && loaded.optimization?.profile !== profile ? ctx.optimizations.findReadyVariants(source.sourceFile.id, source.sourceFile.size, source.sourceFile.mtimeMs).find((r) => r.profile === profile) : undefined;
+      const copy = ready ? tryCopy(ready) : null;
+      // A stored copy plays already (this device needs it): its own number for the same audio track.
+      const copyAudio = loaded.optimization && audioIndex !== undefined ? variantAudioIndex(source.sourceFile, file, audioIndex) : undefined;
+      const converted = copy ? null : ctx.playback.get('transcode')?.decide(file, caps, typeof copyAudio === 'number' ? { ...options, audioIndex: copyAudio } : options);
+      if (copy) {
+        loaded = copy.candidate;
+        file = copy.candidate.file;
+        decision = copy.decision;
+        applied = level;
+      } else if (converted && converted.compatible !== false) {
+        decision = atLevel(converted, level);
+        applied = level;
+      } else limited = true;
+    }
     if (loaded.optimization) decision = withOptimization(decision, loaded.optimization);
     const sourceFile = loaded.sourceFile;
     const external = db.select().from(subtitles).where(eq(subtitles.mediaFileId, sourceFile.id)).all();
@@ -287,10 +335,10 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     // Until then copied video keeps the live stream.
     const hlsUrl = decision.hlsUrl && (decision.hlsUrl.includes('vt=1') || ctx.hls.ready(keyframesKey(file))) ? decision.hlsUrl : undefined;
     const directAccess = ctx.cloud.status().directAccess;
-    const localEndpoints = directAccess?.localEndpoints.map((endpoint) => ({
-      type: 'lan' as const,
-      url: `https://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}`,
-    })) ?? [];
+    // At home the server's own name on the home network goes first (a certificate cannot cover a bare
+    // address). `atHome`: the request came from the home network, or from the same public address.
+    const localEndpoints = directAccess?.home?.url ? [{ type: 'lan' as const, url: directAccess.home.url }] : [];
+    const home = isHomeRequest(request, ctx.settings.get().homeNetworks) || isSamePublicAddress(request.ip, directAccess?.publicIp);
     const publicEndpoints = [directAccess?.url, ctx.settings.serverUrl()]
       .filter((url): url is string => !!url && !isAccountControlUrl(url, ctx.config.cloudUrl))
       .map((url) => ({ type: 'public' as const, url }));
@@ -299,9 +347,11 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       ...publicEndpoints,
     ].map((endpoint) => [endpoint.url, endpoint])).values()];
     const directPlayback = endpoints.length
-      ? { endpoints, token: await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt: playbackJwtExpiresAt(file.durationSec), artwork: false, ...castChainOf(request) }) }
+      ? { endpoints, atHome: home, token: await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt: playbackJwtExpiresAt(file.durationSec), artwork: false, ...castChainOf(request) }) }
       : undefined;
-    return { decision: { ...decision, hlsUrl, mode: analysis.mode }, analysis, file: fileInfo(file, external, sourceFile), subtitles: subtitleList(sourceFile, request.user!), onlineSubtitles: ctx.openSubtitles.configured, ...(directPlayback ? { directPlayback } : {}) };
+    // `applied`: what plays (the original, or the smaller size); `limited`: the wanted size could not be made here.
+    const qualityView = { choice, applied, limited };
+    return { decision: { ...decision, hlsUrl, mode: analysis.mode }, quality: qualityView, analysis, file: fileInfo(file, external, sourceFile), subtitles: subtitleList(sourceFile, request.user!), onlineSubtitles: ctx.openSubtitles.configured, ...(directPlayback ? { directPlayback } : {}) };
   });
 
   /**
@@ -388,7 +438,11 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const title = castTitle(request);
     const file = db.select({ audioTracks: mediaFiles.audioTracks }).from(mediaFiles).where(eq(mediaFiles.id, request.castFile)).get();
     const audio = (file?.audioTracks ?? []).map((track) => ({ index: track.index, label: audioLabel(track), language: track.language }));
-    if (title.kind === 'movie') return { item: { kind: 'movie', id: title.movie.id }, audio, segments: null, next: null };
+    if (title.kind === 'movie') {
+      // A movie's credits (skip them, the end of the film): detected for this file only.
+      const credits = moviePlaybackSegments(db, title.movie.id);
+      return { item: { kind: 'movie', id: title.movie.id }, audio, segments: credits && (credits.fileId === null || credits.fileId === request.castFile) ? credits : null, next: null };
+    }
     const segments = playbackSegments(db, title.episode.e.id);
     const next = nextEpisode(request, title.episode.e.id);
     // The TV asks this for every title it starts: the episode after it gets ready meanwhile.
@@ -562,7 +616,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if ('error' in parsed) throw new HttpError(400, parsed.error);
     let encode: VideoEncode | null = null;
     const vt = q.vt === '1';
-    const key = `${request.user!.id}:${file.id}:${file.size}:${file.mtimeMs}:${remuxQueryKey(parsed.plan, vt)}`;
+    const key = `${request.user!.id}:${file.id}:${file.size}:${file.mtimeMs}:${remuxQueryKey(parsed.plan, vt, parsed.level)}`;
     if (vt) {
       const t = ctx.transcoding.current();
       if (!t) throw new HttpError(403, 'Video conversion is turned off on this server.');
@@ -573,10 +627,10 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       if (t.maxStreams !== null && !ctx.hls.convertingFor(key) && ctx.hls.convertingOther(key) + remux.activeTranscodes >= t.maxStreams) {
         throw new HttpError(503, 'The server is already converting {n} videos, its limit. Try again in a moment.', { n: t.maxStreams });
       }
-      encode = t.encode;
+      encode = parsed.level ? scaledEncode(t.encode, parsed.level) : t.encode;
     }
     const layout = await ctx.hls.layout(keyframesKey(file), abs, file.durationSec ?? 0, vt);
-    return { key, input: abs, videoCodec: file.videoCodec, plan: parsed.plan, layout, encode };
+    return { key, input: abs, videoCodec: file.videoCodec, plan: parsed.plan, level: parsed.level, layout, encode };
   }
   const hlsLoad = (request: FastifyRequest<{ Params: { id: string } }>) => {
     const { file, abs } = loadFile(request.params.id, request.user!, optimizationId(request.query));
@@ -591,7 +645,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     ctx.streams.touch(request.user!, file.id, q.vt === '1' ? 'transcode' : 'remux', deviceLabel(request), remuxAudioLabel(q as Record<string, string | undefined>));
     const castToken = (request.query as RemuxQuery & { cast?: unknown }).cast;
     const optimized = optimizationId(request.query);
-    const query = `${remuxQueryKey(src.plan, q.vt === '1')}${optimized ? `&optimized=${optimized}` : ''}${typeof castToken === 'string' ? `&cast=${encodeURIComponent(castToken)}` : ''}`;
+    const query = `${remuxQueryKey(src.plan, q.vt === '1', src.level)}${optimized ? `&optimized=${optimized}` : ''}${typeof castToken === 'string' ? `&cast=${encodeURIComponent(castToken)}` : ''}`;
     return reply.type('application/vnd.apple.mpegurl').header('Cache-Control', 'no-store').send(hlsPlaylist(src.layout, query));
   });
 
@@ -639,6 +693,27 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       throw new HttpError(404, 'Media file is no longer available. Try rescanning the library.');
     }
     return { available: true };
+  });
+
+  // Preview pictures for the seek bar (made ahead of time in the background, Admin → Maintenance).
+  // The sheets are small pictures, not video: they may come through the relay like artwork.
+  app.get<{ Params: { id: string } }>('/api/media/:id/thumbnails', { preHandler: requireUser }, async (request) => {
+    const { file } = loadFile(request.params.id, request.user!, undefined, true);
+    const index = ctx.thumbnails.store.index(file.id, file);
+    if (!index) return { ready: false };
+    const version = thumbnailVersion(file);
+    return { ready: true, ...index, urls: Array.from({ length: index.sheets }, (_, n) => `/api/media/${file.id}/thumbnails/${n}.jpg?v=${version}`) };
+  });
+
+  app.get<{ Params: { id: string; n: string } }>('/api/media/:id/thumbnails/:n.jpg', { preHandler: [requireUser, remoteGate] }, async (request, reply) => {
+    const { v } = z.object({ v: z.string().regex(/^\d+-\d+$/).optional(), cast: z.string().optional() }).strict().parse(request.query ?? {});
+    const n = z.coerce.number().int().min(0).max(10_000).safeParse(request.params.n);
+    const { file } = loadFile(request.params.id, request.user!, undefined, true);
+    const version = thumbnailVersion(file);
+    // An address from before the file changed: its pictures are gone.
+    const sheet = n.success && (v === undefined || v === version) ? ctx.thumbnails.store.sheet(file.id, version, n.data) : null;
+    if (!sheet) throw notFound('Preview picture');
+    return reply.type('image/jpeg').header('Cache-Control', v ? 'private, max-age=31536000, immutable' : 'private, no-cache').send(fs.createReadStream(sheet));
   });
 
   app.get<{ Params: { id: string } }>('/api/media/:id/subtitles', { preHandler: requireUser }, async (request) => {

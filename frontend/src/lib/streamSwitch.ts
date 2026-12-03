@@ -1,10 +1,10 @@
 /**
  * The loading note while the player changes to a new stream (other voices, another audio track, a seek
  * in a stream the server converts): the player stops where it was and says what it is doing, until
- * the new stream really plays. The same rules on the website, the phone and the TV.
+ * the new stream really plays (also another quality). The same rules on the website, the phone and the TV.
  */
 
-export type SwitchReason = 'voices' | 'audio' | 'seek' | 'load';
+export type SwitchReason = 'voices' | 'audio' | 'seek' | 'load' | 'quality';
 
 export interface Switching {
   reason: SwitchReason;

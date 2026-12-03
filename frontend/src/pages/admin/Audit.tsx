@@ -49,6 +49,7 @@ const AUDIT_ACTIONS: Record<string, MessageKey> = {
   'cloud.relay_on': 'audit.actions.cloudRelayOn',
   'cloud.relay_off': 'audit.actions.cloudRelayOff',
   'cloud.home_networks': 'audit.actions.cloudHomeNetworks',
+  'cloud.home_address': 'audit.actions.cloudHomeAddress',
   'seerr.settings': 'audit.actions.seerrSettings',
   'seerr.requested': 'audit.actions.seerrRequested',
   'seerr.cancelled': 'audit.actions.seerrCancelled',

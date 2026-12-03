@@ -66,6 +66,7 @@ async function main(): Promise<void> {
   // Episodes added while Vidalune was off (or never analysed) get their intros/credits found later on.
   setTimeout(() => ctx.segments.enqueuePending(), 3 * 60 * 1000).unref();
   ctx.subtitlePrefetch.start();
+  ctx.thumbnails.start();
   ctx.watcher.sync(ctx.settings.get().watchFolders);
   ctx.backups.start();
   ctx.disk.start();
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
     ctx.scans.stop();
     ctx.segments.stop();
     ctx.subtitlePrefetch.stop();
+    ctx.thumbnails.stop();
     ctx.streams.stop();
     ctx.watcher.stop();
     ctx.backups.stop();

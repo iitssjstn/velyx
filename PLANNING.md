@@ -1350,6 +1350,53 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.17 in alle `package.json`'s, `app/app.json` (versionCode 20017) en beide lockfiles. Eigenaar (2 dec): "Je
   kan het toevoegen aan de PR 206 dan kunnen we meerdere updates tegelijkertijd pushen": PR #206 bevat nu 0.20.16 en
   0.20.17 en wordt als 0.20.17 uitgebracht (een tag `v0.20.16` komt er niet).
+- 2 dec: "merge het maar als alles groen is", maar er draaide geen enkele check: GitHub Actions start niets sinds 28 nov
+  ("The job was not started because your account is locked due to a billing issue", screenshot eigenaar). Niet gemerged.
+  Eigenaar lost de betaling op bij GitHub (Settings > Billing); daarna starten de checks opnieuw (zo nodig met
+  "Re-run" op de PR) en mag het gemerged worden als alles groen is. Zonder Actions komt er ook geen release.
+  Eigenaar (2 dec): kan de betaling nu niet oplossen; PR #206 blijft open tot Actions weer werkt.
+  Gemerged 2 dec door de eigenaar (checks op de laatste code-commit groen). De releaseketen stond daarna in de wachtrij
+  van GitHub Actions; release `v0.20.17` niet gevolgd.
+
+## Versie 0.20.18 (kwaliteit kiezen, thuis via het eigen netwerk, aftiteling films, voorbeeldbeelden)
+
+- Eigenaar (2 dec): "Bouw het maar", na de keuze voor deze vier punten ("Voorbeeld beelden moeten er dan ook bij want
+  dat staat naar mijn mening al een poosje op de planning"; thuisadres: "Kunnen we het ip niet laten detecteren want
+  mensen willen niet daar veel moeite in stoppen?"). Gebouwd met agents, samengevoegd op de branch. Daarna thema's.
+- **Aftiteling overslaan bij films** (website, app, tv, Chromecast): `/api/movies/:id` geeft `segments`
+  (`moviePlaybackSegments` in `segments/store.ts`: alleen een zekere aftiteling, hoog/gemiddeld); `/api/cast/tv` ook
+  voor films. Spelers gebruiken de bestaande knop en "volgende"-logica.
+- **Kwaliteit kiezen** (website, telefoon, tv): Automatisch / Origineel / 1080p / 720p / 480p
+  (`backend/src/playback/quality.ts`, `lib/quality.ts` in website en app). Automatisch: thuis het origineel, buitenshuis
+  hooguit de nieuwe instelling "Maximale kwaliteit buitenshuis" (`remoteQuality`, Beheer > Afspelen). Kleiner dan het
+  bestand: de kopie van de optimizer van die maat, anders live omgezet (geschaald, maximale bitrate). Wisselen herstart
+  op dezelfde plek met "Kwaliteit wisselen…"; keuze per apparaat. Casten ongewijzigd.
+- **Voorbeeldbeelden bij het spoelen** (website, telefoon, tv): de server maakt op de achtergrond elke 10 s een klein
+  plaatje (alleen keyframes, één thread, nice 19, 10×10 per blad in `data/thumbnails/`), met de regels van het vooraf
+  klaarzetten (onderhoudsvenster, stille server, stopt bij kijken); een titel die gespeeld wordt gaat voor. Instelling
+  "Voorbeeldbeelden voor de tijdlijn maken" in Beheer > Onderhoud (website en app). `GET /api/media/:id/thumbnails`
+  en de bladen, met bibliotheektoegang (en het afspeel-/cast-token). Website: muis of slepen op de tijdlijn; telefoon:
+  slepen; tv: ←/→.
+- **Thuis via het eigen netwerk**: de server vindt zijn thuisadres zelf (`services/home-address.ts`): `.deb`, Windows of
+  Docker met host-netwerk uit de eigen netwerkkaarten (Docker-, VM- en VPN-kaarten overgeslagen); Docker-bridge uit de
+  Host-kop van een verzoek vanaf een privé-adres (thuis één keer `http://<ip>:<poort>` openen). Handmatig adres in
+  Beheer > Vidalune-account alleen als uitwijk (`PUT /api/admin/cloud/home-address`, Zod, auditlog). De heartbeat meldt
+  het; de accountservice zet `<id>-home.media.vidalune.com` (A-record naar het privé-adres, migratie
+  `0020_home_address`, opgeruimd met de wees-records) en geeft één certificaat voor beide namen. Spelers zetten thuis de
+  thuisnaam voorop (`atHome` in `/playback`) en vallen terug op het publieke adres. Chromecast gebruikt hem nog niet.
+- Tests: backend 722, frontend 437, cloud 242, app 438; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
+- Versie 0.20.18 in alle `package.json`'s, `app/app.json` (versionCode 20018) en beide lockfiles. App, server, website
+  en accountservice veranderen. Na de release: eerst de accountservice bijwerken (migratie, thuisrecord, certificaat met
+  twee namen), dan server en app.
+- Op echte hardware te testen: kwaliteit omlaag met omzetten op de Athlon (en VAAPI/NVENC met schalen); voorbeeldbeelden
+  maken op de NAS (hoe lang per film); tv en telefoon thuis met internet uit (speelt via de thuisnaam); een router met
+  DNS-rebinding-bescherming (moet stil terugvallen op het publieke adres); Chrome kan thuis op app.vidalune.com om
+  toestemming voor het lokale netwerk vragen; thuis met IPv6 kan `atHome` onterecht uit zijn; in Docker moet de
+  hostpoort gelijk zijn aan de poort van de listener.
+- Losse eindjes: geen test van begin tot eind voor voorbeeldbeelden met het cast-token; nagaan dat het vooraf
+  klaarzetten en de voorbeeldbeelden nooit tegelijk een bestand lezen.
+- Release `v0.20.17` compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). PR #207 aangemaakt 3 dec op verzoek van de
+  eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget zelf.
 
 ## Versie 0.19.11
 
@@ -2260,6 +2307,12 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Ideeën (nog niet besloten)
 
+- **Thema's en eigen thema's** (vraag eigenaar 2 dec; open source eerst niet: verdienmodel rond vidalune.com). Advies:
+  thema's alleen als gegevens (kleuren, logo, hoeken, gloed; JSON met Zod), nooit eigen CSS of code. Eerste versie:
+  een paar vaste thema's plus een eigen thema met één accentkleur waaruit de rest wordt afgeleid, met contrastcontrole;
+  de beheerder kiest per server, eventueel kijkers uit wat hij toestaat. Website (CSS-variabelen), telefoon en tv
+  (`palette.ts` tijdens het draaien lezen, grootste werk) en de cast-speler. Licht thema later (veel meer werk).
+  Nog niet bouwen tot de eigenaar het zegt.
 - **Beheer in de app** (vraag eigenaar 26 okt: "Hoe moeilijk is het om een beheerder tab te maken in de app voor iemand
   die alleen beheerder is"). Nagelopen: de app kent de rol al (`role` in `lib/types.ts`), en de beheer-API's van de
   server (`/api/admin/*`, alleen beheerder) werken met hetzelfde Bearer-token, ook buitenshuis via vidalune.com. Er is

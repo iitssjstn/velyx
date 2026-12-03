@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { nextSwitch, switchLabel } from '../lib/streamSwitch';
+import { QUALITIES, qualityName, qualityText } from '../lib/quality';
 import { LONG_PAUSE_MS, savesOnLeave, watchedElsewhere } from '../lib/resumeGuard';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -38,6 +39,7 @@ import { addSeek, creditsPlaying, initialSubtitle, isTyping, onPlaybackEndpoint,
 import type { EpisodeDetail, MediaFileInfo, MovieDetail, PlaybackInfo, SubtitleOption } from '../lib/types';
 import { defaultOnlineLanguage } from '../lib/online-subtitles';
 import { OnlineSubtitles } from '../components/OnlineSubtitles';
+import { SeekPreview } from '../components/SeekPreview';
 import { toast } from '../components/Toast';
 import { Spinner } from '../components/States';
 import { SubtitleOverlay } from '../components/SubtitleOverlay';
@@ -98,7 +100,7 @@ interface LoadedItem {
 async function loadItem(kind: string, id: number): Promise<LoadedItem> {
   if (kind === 'movie') {
     const m = await api.get<MovieDetail>(`/api/movies/${id}`);
-    return { kind: 'movie', id, title: m.title, subtitle: m.year ? String(m.year) : null, backHref: `/movies/${id}`, backdrop: m.backdropPath, poster: m.posterPath, showBackdrop: null, files: m.files, progress: m.progress, next: null, segments: null };
+    return { kind: 'movie', id, title: m.title, subtitle: m.year ? String(m.year) : null, backHref: `/movies/${id}`, backdrop: m.backdropPath, poster: m.posterPath, showBackdrop: null, files: m.files, progress: m.progress, next: null, segments: m.segments ?? null };
   }
   const e = await api.get<EpisodeDetail>(`/api/episodes/${id}`);
   return {
@@ -224,7 +226,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
 
   const audioPrefs = { audioChannels: prefs.audioOutput, boostVoices: prefs.boostVoices, levelVolume: prefs.levelVolume };
   const optimizationIds = useRef(new Map<number, number>());
-  const playbackKey = ['playback', file?.id, audioChoice, audioPrefs.audioChannels, audioPrefs.boostVoices, audioPrefs.levelVolume];
+  const playbackKey = ['playback', file?.id, audioChoice, audioPrefs.audioChannels, audioPrefs.boostVoices, audioPrefs.levelVolume, prefs.quality];
   const playback = useQuery({
     queryKey: playbackKey,
     enabled: Boolean(file) && audioChoice !== null,
@@ -236,6 +238,8 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       const answer = await api.post<PlaybackInfo>(`/api/media/${file!.id}/playback`, {
         ...detectCapabilities(),
         ...audioPrefs,
+        // This browser's quality: Automatic lets the server decide (the original at home).
+        quality: prefs.quality,
         ...(audioChoice !== undefined && audioChoice !== null ? { audioIndex: audioChoice } : {}),
         ...(optimizationId ? { optimizationId } : {}),
       });
@@ -348,6 +352,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   }, []);
 
   const info = playback.data;
+  const qualityNames = { auto: t('player.quality.auto'), original: t('player.quality.original') };
   /** Loads a live stream; a start that was only guessed is corrected once the server knows it. */
   const beginStream = useCallback((base: string, r: StreamStart) => {
     const begun = { base, offset: r.offset, seek: r.seek, cues: r.offset };
@@ -809,7 +814,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
 
   /** Changes an audio setting and reloads the stream at the current position when needed. */
   const changeAudioPrefs = useCallback(
-    (patch: Partial<Pick<PlaybackPrefs, 'audioOutput' | 'boostVoices' | 'levelVolume'>>) => {
+    (patch: Partial<Pick<PlaybackPrefs, 'audioOutput' | 'boostVoices' | 'levelVolume' | 'quality'>>) => {
       // The same choice again: nothing changes, so nothing to load.
       const now = getPrefs();
       if ((Object.keys(patch) as (keyof typeof patch)[]).every((k) => now[k] === patch[k])) return;
@@ -820,14 +825,16 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
         // The sound changes with a new stream: stop here and say so until it plays again, instead of
         // playing on with the old sound until the new stream is there.
         if (!cast.active) {
-          switchEvent({ type: 'start', reason: patch.audioOutput !== undefined ? 'load' : 'voices' });
+          switchEvent({ type: 'start', reason: patch.quality !== undefined ? 'quality' : patch.audioOutput !== undefined ? 'load' : 'voices' });
           setBuffering(true);
           v?.pause();
         }
       }
+      // Another quality may mean another stored copy (or none): the server chooses again.
+      if (patch.quality !== undefined && file) optimizationIds.current.delete(file.id);
       setPrefs(patch);
     },
-    [currentTime, cast.active],
+    [currentTime, cast.active, file],
   );
 
   /** Native switching (Safari) when direct playing; otherwise ask the server for a stream with that track. */
@@ -1721,12 +1728,16 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
         {/* Seek bar */}
         <div
           className="group relative h-5 sm:h-7"
-          onMouseMove={(e) => {
+          // Pointer events: the mouse hovering or dragging, and a finger dragging on a touch screen.
+          onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             const x = Math.min(Math.max(0, e.clientX - r.left), r.width);
             setSeekHover({ x, w: r.width, t: totalDuration ? (x / r.width) * totalDuration : 0 });
           }}
-          onMouseLeave={() => setSeekHover(null)}
+          onPointerLeave={() => setSeekHover(null)}
+          onPointerUp={(e) => {
+            if (e.pointerType !== 'mouse') setSeekHover(null);
+          }}
         >
           <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/20 transition-all group-hover:h-1.5 sm:h-1.5 sm:group-hover:h-2.5">
             {live && offset > 0 && totalDuration > 0 && (
@@ -1735,11 +1746,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
             {!(live && offset > 0) && <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${totalDuration ? (buffered / totalDuration) * 100 : 0}%` }} />}
             <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${totalDuration ? Math.min(100, (time / totalDuration) * 100) : 0}%` }} />
           </div>
-          {seekHover && totalDuration > 0 && (
-            <span className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-xs tabular-nums sm:-top-9 sm:px-2 sm:text-sm" style={{ left: Math.min(Math.max(seekHover.x, 24), seekHover.w - 24) }}>
-              {formatClock(seekHover.t)}
-            </span>
-          )}
+          {seekHover && totalDuration > 0 && <SeekPreview fileId={fileId} x={seekHover.x} width={seekHover.w} time={seekHover.t} />}
           <input
             type="range"
             className="seek absolute inset-0 h-full w-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
@@ -1908,6 +1915,18 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
                         }}
                         options={SPEEDS.map((n) => [String(n), `${n.toLocaleString(intlLocale())}×`] as [string, string])}
                       />
+                      {/* Casting: the TV decides how it plays. */}
+                      {!cast.active && (
+                        <div>
+                          <Segmented
+                            label={`${t('player.quality.title')} · ${qualityText(prefs.quality, info?.quality, qualityNames)}`}
+                            value={prefs.quality}
+                            onChange={(v) => changeAudioPrefs({ quality: v })}
+                            options={QUALITIES.map((q) => [q, qualityName(q, qualityNames)])}
+                          />
+                          {info?.quality?.limited && info.quality.choice === prefs.quality && <p className="pt-1 text-xs text-faint">{t('player.quality.limited')}</p>}
+                        </div>
+                      )}
                       <Toggle label={t('settings.playback.autoplay')} checked={prefs.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
                     </div>
                     <button

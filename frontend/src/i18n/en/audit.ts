@@ -39,6 +39,7 @@ export const audit = {
     cloudRelayOn: 'Turned the Vidalune relay on',
     cloudRelayOff: 'Turned the Vidalune relay off',
     cloudHomeNetworks: 'Changed the home networks',
+    cloudHomeAddress: 'Changed the home address',
     seerrSettings: 'Changed the Seerr connection',
     seerrRequested: 'Requested through Seerr',
     seerrCancelled: 'Cancelled a Seerr request',

@@ -86,6 +86,14 @@ export const servers = sqliteTable(
     /** The account service last reached the direct listener from outside the server's network. */
     directPortOpen: integer('direct_port_open', { mode: 'boolean' }).notNull().default(false),
     directPortCheckedAt: integer('direct_port_checked_at'),
+    /** The server's address on its home network (private IPv4), for its home name <id>-home.<domain>. */
+    homeAddress: text('home_address'),
+    /** The direct listener's port on the home network. */
+    homePort: integer('home_port'),
+    /** Whether the home name currently points at homeAddress in DNS. */
+    homeDnsReady: integer('home_dns_ready', { mode: 'boolean' }).notNull().default(false),
+    /** The server's certificate also covers its home name. */
+    homeTlsReady: integer('home_tls_ready', { mode: 'boolean' }).notNull().default(false),
     /** Its relay address: https://<relaySlug>.vidalune.com (assigned once, kept when turned off). */
     relaySlug: text('relay_slug').unique(),
     /** Reachable through the relay (the server's administrator turned it on). */

@@ -14,10 +14,15 @@ export interface ServerSettings {
   shareDetection: boolean;
   subtitlePrefetch: boolean;
   subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | null };
+  /** Preview pictures for the seek bar, made ahead of time (an older server has none). */
+  thumbnails?: boolean;
+  thumbnailsStatus?: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   maintenanceStart: string;
   maintenanceEnd: string;
   maintenanceOutside: boolean;
   aheadSeconds: number;
+  /** "Automatic" quality away from home: the original, or at most this size (older servers leave it out). */
+  remoteQuality?: 'original' | '1080p' | '720p' | '480p';
   serverTime: string;
   serverTimeZone: string;
 }
@@ -52,7 +57,13 @@ export interface CloudStatus {
   code: { code: string; expiresAt: number; linkUrl: string } | null;
   serviceUrl: string;
   relay: { enabled: boolean; url: string | null; connected: boolean; error: 'refused' | 'subscription' | 'unreachable' | 'closed' | null; allowed: boolean };
-  directAccess?: { configured: boolean; hostname: string; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; url: string | null } | null;
+  directAccess?: {
+    configured: boolean; hostname: string; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; url: string | null;
+    /** The server's own name on the home network (its home address, with a certificate). */
+    home?: { dnsReady: boolean; tlsReady: boolean; url: string | null } | null;
+  } | null;
+  /** The server's address on the home network, and how it was found (null: not found yet). */
+  homeAddress?: { address: string; source: 'manual' | 'network' | 'browser' } | null;
   remoteAccess: boolean;
   homeNetworks: string[];
 }
@@ -153,6 +164,25 @@ export function directStep(a: NonNullable<CloudStatus['directAccess']>): 'notCon
   return null;
 }
 
+/** A home address the server accepts: a private IPv4 address of a home network (10/8, 172.16/12, 192.168/16), or '' for automatic. */
+export function homeAddressInput(text: string): string | null {
+  const a = text.trim();
+  if (a === '') return '';
+  const parts = a.split('.');
+  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return null;
+  const [first, second] = parts.map(Number);
+  return first === 10 || (first === 172 && second! >= 16 && second! <= 31) || (first === 192 && second === 168) ? a : null;
+}
+
+/** What the home address line says: not found, being set up, waiting for its certificate, or in use. */
+export function homeLine(s: Pick<CloudStatus, 'account' | 'homeAddress' | 'directAccess'>): 'notFound' | 'waiting' | 'certificate' | 'ready' | null {
+  if (!s.homeAddress) return 'notFound';
+  if (!s.account) return null;
+  const home = s.directAccess?.home;
+  if (home?.url) return 'ready';
+  return home?.dnsReady ? 'certificate' : 'waiting';
+}
+
 /** The relay's state line, while it is on. */
 export function relayLine(r: CloudStatus['relay']): 'connected' | 'connecting' | 'refused' | 'subscription' | 'unreachable' | 'closed' {
   if (r.connected) return 'connected';
@@ -164,4 +194,11 @@ export function prefetchLine(s: Pick<ServerSettings, 'subtitlePrefetch' | 'subti
   if (!s.subtitlePrefetch) return null;
   const n = s.subtitlePrefetchStatus.pending;
   return { key: n === 0 ? 'done' : n === 1 ? 'one' : 'other', count: n, waitsForWindow: n > 0 && s.subtitlePrefetchStatus.waitingFor === 'window' };
+}
+
+/** Which "files still to do" line to show under Make preview pictures (null: none, or a server without them). */
+export function thumbnailsLine(s: Pick<ServerSettings, 'thumbnails' | 'thumbnailsStatus'>): { key: 'done' | 'one' | 'other'; count: number; waitsForWindow: boolean } | null {
+  if (!s.thumbnails || !s.thumbnailsStatus) return null;
+  const n = s.thumbnailsStatus.pending;
+  return { key: n === 0 ? 'done' : n === 1 ? 'one' : 'other', count: n, waitsForWindow: n > 0 && s.thumbnailsStatus.waitingFor === 'window' };
 }

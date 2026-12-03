@@ -29,7 +29,10 @@ describe('Account → Playback settings', () => {
 
   it('reads what this device stored, falling back to the defaults for anything unknown', () => {
     expect(readDevicePrefs(null)).toEqual(DEFAULT_DEVICE_PREFS);
-    expect(readDevicePrefs({ autoplayNext: false, countdown: 20, surround: true })).toEqual({ autoplayNext: false, countdown: 20, surround: true });
+    expect(readDevicePrefs({ autoplayNext: false, countdown: 20, surround: true })).toEqual({ autoplayNext: false, countdown: 20, surround: true, quality: 'auto' });
+    // The quality chosen in the player is kept on this device; an unknown one is Automatic.
+    expect(readDevicePrefs({ quality: '720p' }).quality).toBe('720p');
+    expect(readDevicePrefs({ quality: '4k' }).quality).toBe('auto');
     expect(readDevicePrefs({ autoplayNext: 'no', countdown: 7, surround: 'yes' })).toEqual(DEFAULT_DEVICE_PREFS);
   });
 

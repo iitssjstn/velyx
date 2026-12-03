@@ -1,3 +1,4 @@
+import type { AppliedQuality, QualityInfo } from './quality';
 import type { EpisodeSegments } from './player';
 export type Role = 'admin' | 'user';
 
@@ -245,6 +246,8 @@ export interface MovieDetail {
   collections: CollectionRef[];
   /** Earlier files (upgrades), newest first. */
   replacements: Replacement[];
+  /** The detected credits ("Skip credits"); a movie has no recap or intro. */
+  segments?: EpisodeSegments | null;
 }
 
 export interface SeasonSummary {
@@ -487,9 +490,12 @@ export interface PlaybackInfo {
   analysis: PlaybackAnalysis;
   file: MediaFileInfo;
   subtitles: SubtitleOption[];
-  directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string };
+  /** `lan`: the server's own name on the home network. `atHome`: the server thinks this request came from home. */
+  directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string; atHome?: boolean };
   /** Subtitles can be searched online (an administrator set up OpenSubtitles). */
   onlineSubtitles?: boolean;
+  /** The quality chosen and what plays (an older server leaves it out). */
+  quality?: QualityInfo;
 }
 
 export interface SearchResults {
@@ -722,6 +728,8 @@ export interface ServerSettings {
   /** Extract embedded text subtitles ahead of time while the server is quiet. */
   subtitlePrefetch: boolean;
   subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | null };
+  thumbnails: boolean;
+  thumbnailsStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   /** Maintenance window for background work, server time ("HH:MM"). */
   maintenanceStart: string;
   maintenanceEnd: string;
@@ -729,6 +737,8 @@ export interface ServerSettings {
   maintenanceOutside: boolean;
   /** How far ahead of the viewer the server converts before it rests (seconds of video). */
   aheadSeconds: number;
+  /** "Automatic" quality away from home: the original, or at most this size. */
+  remoteQuality: AppliedQuality;
   /** The server's clock now ("HH:MM") and its time zone, to check the window against. */
   serverTime: string;
   serverTimeZone: string;

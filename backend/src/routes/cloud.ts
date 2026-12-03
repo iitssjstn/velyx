@@ -3,6 +3,7 @@ import type { AppContext } from '../app.js';
 import { requireAdmin, requireUser } from '../app.js';
 import { z } from 'zod';
 import { isPrivateNetwork, parseNetwork } from '../services/remote-access.js';
+import { isHomeLanAddress } from '../services/home-address.js';
 
 /** Admin → Vidalune account: link this server to an account (opt-in), check, unlink. */
 export async function cloudRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -31,6 +32,19 @@ export async function cloudRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .parse(request.body);
     ctx.settings.update({ homeNetworks: [...new Set(networks)] });
     ctx.audit.record('cloud.home_networks', { actor: request.user, ip: request.ip, detail: networks.join(', ') || '—' });
+    return ctx.cloud.status();
+  });
+
+  /** The server's address on the home network, set by hand (only when finding it automatically does not work); '' = automatic. */
+  app.put('/api/admin/cloud/home-address', { preHandler: requireAdmin }, async (request) => {
+    const { address } = z
+      .object({ address: z.string().trim().max(15).refine((a) => a === '' || isHomeLanAddress(a), 'Use the server\'s address on the home network, such as 192.168.1.10.') })
+      .strict()
+      .parse(request.body);
+    const before = ctx.settings.get().homeAddress;
+    ctx.settings.update({ homeAddress: address });
+    if (before !== address) ctx.audit.record('cloud.home_address', { actor: request.user, ip: request.ip, detail: address || 'automatic' });
+    if (ctx.cloud.linked()) await ctx.cloud.check().catch(() => undefined);
     return ctx.cloud.status();
   });
 

@@ -61,10 +61,17 @@ export const player: Messages['player'] = {
   },
   miniPlayer: 'Minispeler',
   slow: 'Dit duurt langer dan normaal. De verbinding of de server is misschien traag.',
+  quality: {
+    title: 'Kwaliteit',
+    auto: 'Automatisch',
+    original: 'Origineel',
+    limited: 'Deze server kan dit formaat niet maken (video omzetten staat uit): het origineel speelt.',
+  },
   switching: {
     voices: 'Stemmen aanpassen…',
     audio: 'Audiospoor wisselen…',
     seek: 'Laden vanaf hier…',
+    quality: 'Kwaliteit wisselen…',
     load: 'Laden…',
   },
   problem: 'Probleem bij afspelen',

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApi } from './api';
-import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, noReadableFile, playbackCaps, retryAt, resumePoint, playerAudioPosition, streamFrom, subtitleRequest, subtitleUrl, savedDelay, delayPath, withHls, withoutHls, type PlaybackAnswer, type SubtitleOption, preferredAudio } from './playback';
+import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, noReadableFile, playbackCaps, retryAt, resumePoint, playerAudioPosition, streamFrom, subtitleRequest, subtitleUrl, savedDelay, delayPath, withHls, withoutHls, type PlaybackAnswer, type SubtitleOption, preferredAudio, endpointOrder } from './playback';
 import { cueTextAt, parseVtt } from './vtt';
 
 const api = (respond: (url: string) => unknown = () => ({})) =>
@@ -88,6 +88,40 @@ describe('where a stream starts', () => {
     const stream = await streamFrom(api(), playback, 600, fetchImpl as unknown as typeof fetch);
     expect(stream.mediaBase).toBe('https://server.media.vidalune.com:32400');
     expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it('plays from the home name at home, even while the public address answers too', async () => {
+    const home = 'https://srv-home.media.vidalune.com:32400';
+    const playback = { ...answer('range', '/api/media/7/stream'), directPlayback: { token: 't', atHome: true, endpoints: [
+      { type: 'lan' as const, url: home },
+      { type: 'public' as const, url: 'https://srv.media.vidalune.com:32400' },
+    ] } };
+    const fetchImpl = vi.fn(async (url: URL) => {
+      if (url.origin === home) await new Promise((r) => setTimeout(r, 30));
+      return new Response(null, { status: 200 });
+    });
+    const stream = await streamFrom(api(), playback, 0, fetchImpl as unknown as typeof fetch);
+    expect(stream.uri).toBe(`${home}/api/media/7/stream?cast=t`);
+  });
+
+  it('away from home the public address wins at once, and the home name is still the way when it does not answer', async () => {
+    const home = 'https://srv-home.media.vidalune.com:32400';
+    const endpoints = [{ type: 'lan' as const, url: home }, { type: 'public' as const, url: 'https://srv.media.vidalune.com:32400' }];
+    expect(endpointOrder(endpoints, false).map((e) => e.type)).toEqual(['public', 'lan']);
+    expect(endpointOrder(endpoints, true)).toEqual(endpoints);
+    // An older server says nothing: as listed.
+    expect(endpointOrder(endpoints)).toEqual(endpoints);
+    const playback = { ...answer('range', '/api/media/7/stream'), directPlayback: { token: 't', atHome: false, endpoints } };
+    const hanging = vi.fn(async (url: URL, init?: RequestInit) => {
+      if (url.origin === home) return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout'))));
+      return new Response(null, { status: 200 });
+    });
+    const started = Date.now();
+    expect((await streamFrom(api(), playback, 0, hanging as unknown as typeof fetch)).mediaBase).toBe('https://srv.media.vidalune.com:32400');
+    expect(Date.now() - started).toBeLessThan(500);
+    // The internet is down (the public address does not answer): the home name plays.
+    const offline = vi.fn(async (url: URL) => (url.origin === home ? new Response(null, { status: 200 }) : Promise.reject(new TypeError('offline'))));
+    expect((await streamFrom(api(), playback, 0, offline as unknown as typeof fetch)).mediaBase).toBe(home);
   });
 
   it('says no address answered, or that remote access is needed', async () => {
@@ -178,6 +212,11 @@ describe('a second try', () => {
     const { fallbackCaps } = await import('./playback');
     const caps = playbackCaps({ videoCodecs: ['h264', 'hevc'], tenBitCodecs: ['hevc'], audioCodecs: ['aac', 'eac3', 'dts'], hdr: false }, 2);
     expect(fallbackCaps(caps)).toEqual({ ...caps, containers: ['mp4'], audioCodecs: ['aac'], audioTrackSwitching: false });
+  });
+  it('keeps the quality chosen on this device', async () => {
+    const { fallbackCaps } = await import('./playback');
+    const caps = { ...playbackCaps({ videoCodecs: ['h264'], tenBitCodecs: [], audioCodecs: ['aac'], hdr: false }, 2), quality: '720p' as const };
+    expect(fallbackCaps(caps).quality).toBe('720p');
   });
 });
 
