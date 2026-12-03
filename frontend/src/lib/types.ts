@@ -490,7 +490,8 @@ export interface PlaybackInfo {
   analysis: PlaybackAnalysis;
   file: MediaFileInfo;
   subtitles: SubtitleOption[];
-  directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string };
+  /** `lan`: the server's own name on the home network. `atHome`: the server thinks this request came from home. */
+  directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string; atHome?: boolean };
   /** Subtitles can be searched online (an administrator set up OpenSubtitles). */
   onlineSubtitles?: boolean;
   /** The quality chosen and what plays (an older server leaves it out). */

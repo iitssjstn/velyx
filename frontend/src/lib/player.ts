@@ -90,6 +90,54 @@ export function onPlaybackEndpoint(info: PlaybackInfo, path: string): string {
   return url.toString();
 }
 
+/** Once an address answered: how long the ones before it in the list still get. */
+const PREFER_GRACE_MS = 1000;
+
+/** A bare IP address (no certificate a browser accepts can cover it). */
+const bareAddress = (host: string) => /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[');
+
+/**
+ * The first candidate (in list order) for which `probe` says yes. All are asked at once; once a
+ * later one answered, the ones before it get a little longer.
+ */
+function firstInOrder<T>(candidates: readonly T[], probe: (candidate: T) => Promise<boolean>, graceMs = PREFER_GRACE_MS): Promise<T | null> {
+  if (!candidates.length) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const state: (boolean | undefined)[] = candidates.map(() => undefined);
+    let done = false;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const finish = (found: T | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(grace);
+      resolve(found);
+    };
+    const settle = () => {
+      const first = state.findIndex((s) => s !== false);
+      if (first === -1) return finish(null);
+      if (state[first]) return finish(candidates[first]!);
+      if (state.includes(true) && grace === undefined) grace = setTimeout(() => finish(candidates[state.indexOf(true)]!), graceMs);
+    };
+    candidates.forEach((candidate, i) => {
+      probe(candidate).then(
+        (yes) => {
+          state[i] = yes;
+          settle();
+        },
+        () => {
+          state[i] = false;
+          settle();
+        },
+      );
+    });
+  });
+}
+
+/**
+ * Where this browser plays from: the server's own name on the home network first when the server
+ * says this request came from home (`atHome`; it then does not depend on the internet connection),
+ * else its public address. All are asked at once; the earliest in the list that answers wins.
+ */
 export async function selectDirectPlayback(info: PlaybackInfo, pageOrigin: string, fetchImpl: typeof fetch = fetch): Promise<PlaybackInfo> {
   const page = new URL(pageOrigin);
   const hostedApp = page.hostname.toLowerCase() === 'app.vidalune.com';
@@ -99,48 +147,52 @@ export async function selectDirectPlayback(info: PlaybackInfo, pageOrigin: strin
     return info;
   };
   const direct = info.directPlayback;
-  const endpoints = direct?.endpoints.filter((endpoint) => !hostedApp || endpoint.type === 'public') ?? [];
-  if (!direct || !endpoints.length) return unavailable();
-  for (const endpoint of endpoints) {
-    let base: URL;
+  const bases = (direct?.endpoints ?? []).flatMap((endpoint) => {
+    // Away from home the home address cannot answer (and a browser would ask to look in the local network).
+    if (endpoint.type === 'lan' && direct?.atHome === false) return [];
     try {
-      base = new URL(endpoint.url);
+      const base = new URL(endpoint.url);
+      if (!['https:', 'http:'].includes(base.protocol)) return [];
+      // From app.vidalune.com only names with a certificate, never a bare address or the page itself.
+      if (hostedApp && (bareAddress(base.hostname) || base.origin === page.origin)) return [];
+      return [{ endpoint, base }];
     } catch {
-      continue;
+      return [];
     }
-    if (!['https:', 'http:'].includes(base.protocol)) continue;
-    if (base.origin === page.origin) {
-      if (!hostedApp) return info;
-      continue;
-    }
+  });
+  if (!direct || !bases.length) return unavailable();
+  if (!hostedApp && bases[0]!.base.origin === page.origin) return info;
+  let remoteRequired = false;
+  const found = await firstInOrder(bases, async ({ base }) => {
+    if (base.origin === page.origin) return true;
     const probe = new URL(`/api/media/${info.file.id}/stream`, base.origin);
     if (info.decision.optimized) probe.searchParams.set('optimized', String(info.decision.optimized.id));
     probe.searchParams.set('cast', direct.token);
-    let response: Response;
-    try {
-      response = await fetchImpl(probe, { method: 'HEAD', mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(2500) });
-    } catch {
-      continue;
-    }
-    if (response.status === 402) throw new Error(t('player.errors.remoteAccessRequired'));
-    if (!response.ok) continue;
-    console.info(`connection_mode=direct_${endpoint.type}`);
-    const withToken = (path: string) => {
-      const url = new URL(path, `${base.origin}/`);
-      url.searchParams.set('cast', direct.token);
-      return url.toString();
-    };
-    return {
-      ...info,
-      decision: {
-        ...info.decision,
-        streamUrl: withToken(info.decision.streamUrl),
-        ...(info.decision.hlsUrl ? { hlsUrl: withToken(info.decision.hlsUrl) } : {}),
-      },
-      subtitles: info.subtitles.map((subtitle) => ({ ...subtitle, url: withToken(subtitle.url) })),
-    };
+    const response = await fetchImpl(probe, { method: 'HEAD', mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(2500) });
+    if (response.status === 402) remoteRequired = true;
+    return response.ok;
+  });
+  if (!found) {
+    if (remoteRequired) throw new Error(t('player.errors.remoteAccessRequired'));
+    return unavailable();
   }
-  return unavailable();
+  const { endpoint, base } = found;
+  if (base.origin === page.origin) return info;
+  console.info(`connection_mode=direct_${endpoint.type}`);
+  const withToken = (path: string) => {
+    const url = new URL(path, `${base.origin}/`);
+    url.searchParams.set('cast', direct.token);
+    return url.toString();
+  };
+  return {
+    ...info,
+    decision: {
+      ...info.decision,
+      streamUrl: withToken(info.decision.streamUrl),
+      ...(info.decision.hlsUrl ? { hlsUrl: withToken(info.decision.hlsUrl) } : {}),
+    },
+    subtitles: info.subtitles.map((subtitle) => ({ ...subtitle, url: withToken(subtitle.url) })),
+  };
 }
 
 /**

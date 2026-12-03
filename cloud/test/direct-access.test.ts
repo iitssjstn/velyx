@@ -83,9 +83,10 @@ describe('automatic direct DNS', () => {
     expect(writes).toEqual([expect.objectContaining({ type: 'A', name: `${id}.media.vidalune.com`, content: '8.8.8.8', proxied: false })]);
     expect(db.select().from(servers).get()?.publicIp).toBe('8.8.8.8');
     const listed = (await app.inject({ url: '/api/servers', headers: { cookie } })).json();
-    expect(listed[0].endpoints[0]).toMatchObject({ type: 'lan', address: '192.168.1.50', port: 32400, protocol: 'https' });
+    // A bare private address is never offered (no certificate can cover it); the home name is (see below).
+    expect(listed[0].endpoints.some((endpoint: { type: string }) => endpoint.type === 'lan')).toBe(false);
     const opened = await app.inject({ method: 'POST', url: `/api/servers/${id}/open`, headers: { cookie } });
-    expect(opened.json().addresses[0]).toBe('https://192.168.1.50:32400');
+    expect(opened.json().addresses).not.toContain('https://192.168.1.50:32400');
     expect(opened.json().endpoints).toEqual(listed[0].endpoints);
     expect((await app.inject({ url: '/api/servers', headers: { cookie: `${SESSION_COOKIE}=invalid` } })).statusCode).toBe(401);
     expect(JSON.stringify(heartbeat.json())).not.toContain('test-token');
@@ -296,7 +297,7 @@ describe('automatic direct DNS', () => {
 
     const response = await app.inject({ method: 'POST', url: '/api/server/direct/certificate', headers: { authorization: auth }, payload: { csr: 'server-csr' } });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ hostname: `${id}.media.vidalune.com`, certificate: 'certificate-chain' });
+    expect(response.json()).toEqual({ hostname: `${id}.media.vidalune.com`, homeHostname: `${id}-home.media.vidalune.com`, certificate: 'certificate-chain' });
     expect(issued).toEqual([{ hostname: `${id}.media.vidalune.com`, csr: 'server-csr' }]);
   });
 
@@ -330,7 +331,7 @@ describe('automatic direct DNS', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       const done = await request();
       expect(done.statusCode).toBe(200);
-      expect(done.json()).toEqual({ hostname: `${id}.media.vidalune.com`, certificate: 'certificate-chain' });
+      expect(done.json()).toEqual({ hostname: `${id}.media.vidalune.com`, homeHostname: `${id}-home.media.vidalune.com`, certificate: 'certificate-chain' });
       expect((await request()).json().certificate).toBe('certificate-chain');
       expect(issued).toHaveLength(1);
     });

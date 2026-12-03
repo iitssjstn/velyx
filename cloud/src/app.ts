@@ -24,7 +24,7 @@ import { TmdbProxy, TmdbProxyError, questionKey, tmdbRoutes } from './tmdb.js';
 import { CeoError, ceoRoutes } from './ceo.js';
 import { CloudflareDns, dnsProblem, publicAddress, type DnsProblem } from './cloudflare-dns.js';
 import { DirectCertificateIssuer } from './direct-certificate.js';
-import { sweepDirectDns } from './direct-dns-cleanup.js';
+import { HOME_SUFFIX, sweepDirectDns } from './direct-dns-cleanup.js';
 import { Mailer, MailSettings, MailSettingsError, mailRoutes, mailTemplates, smtpTransport, smtpVerify, type MailMessage, type MailTransport } from './mail.js';
 
 const DAY = 86_400_000;
@@ -52,6 +52,19 @@ const localEndpointSchema = z.object({
   protocol: z.literal('https'),
 });
 
+/** A server's address on its home network: a private IPv4 address (10/8, 172.16/12, 192.168/16) only. */
+export function isHomeLanAddress(address: string): boolean {
+  if (isIP(address) !== 4) return false;
+  const [first, second] = address.split('.').map(Number);
+  return first === 10 || (first === 172 && second! >= 16 && second! <= 31) || (first === 192 && second === 168);
+}
+
+/** What a server reports about its home network: its address there and the direct listener's port. */
+const homeSchema = z.object({
+  address: z.string().max(15).refine(isHomeLanAddress, 'The home address must be a private IPv4 address.'),
+  port: z.number().int().min(1).max(65535),
+}).strict();
+
 function storedLocalEndpoints(value: string): LanEndpoint[] {
   try {
     const parsed = z.array(localEndpointSchema).max(16).safeParse(JSON.parse(value));
@@ -60,8 +73,6 @@ function storedLocalEndpoints(value: string): LanEndpoint[] {
     return [];
   }
 }
-
-const endpointUrl = (endpoint: LanEndpoint) => `https://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}`;
 
 export const SESSION_COOKIE = 'vl_session';
 /**
@@ -243,6 +254,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     ? new CloudflareDns({ token: config.cloudflareApiToken, zoneName: config.cloudflareZoneName, fetchImpl: opts.fetchImpl })
     : null;
   const directHostname = (serverId: string) => `${serverId}.${config.directDomain}`;
+  /** The server's name on its home network: points at its private address, in the same certificate. */
+  const homeHostname = (serverId: string) => `${serverId}${HOME_SUFFIX}.${config.directDomain}`;
   /** Whether the server's direct listener answers from outside its network. */
   const probeDirect = async (hostname: string, port: number): Promise<boolean> => {
     try {
@@ -869,7 +882,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     for (const s of db.select({ id: servers.id }).from(servers).where(eq(servers.accountId, me.id)).all()) relay.drop(s.id);
     // Nothing personal stays behind: the servers' addresses go (a server that still reports gives
     // only its own again), and the CEO's activity log names the account by number instead of address.
-    db.update(servers).set({ relayEnabled: false, publicIp: null, localEndpoints: '[]' }).where(eq(servers.accountId, me.id)).run();
+    db.update(servers).set({ relayEnabled: false, publicIp: null, localEndpoints: '[]', homeAddress: null, homePort: null }).where(eq(servers.accountId, me.id)).run();
     const gone = `deleted account #${me.id}`;
     db.update(ceoEvents)
       .set({ target: sql`replace(${ceoEvents.target}, ${me.email}, ${gone})`, detail: sql`replace(${ceoEvents.detail}, ${me.email}, ${gone})` })
@@ -1102,10 +1115,29 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   const directProblems = new Map<string, DirectProblem>();
   const directChecks = new Map<string, Promise<void>>();
   /** Points this server's hostname at its address and checks the port from outside; one at a time per server. */
-  const checkDirect = (id: string, accountId: number | null, publicIp: string | null, port: number, tlsReady: boolean, recordHolds = false): Promise<void> => {
+  const checkDirect = (id: string, accountId: number | null, publicIp: string | null, port: number, tlsReady: boolean, recordHolds = false, home: { address: string | null; had: boolean } = { address: null, had: false }): Promise<void> => {
     const running = directChecks.get(id);
     if (running) return running;
     const job = (async () => {
+      // The home name: points at the server's private address (only for a linked server). It works
+      // only inside that home network; elsewhere apps fall back to the public address.
+      let homeDnsReady = false;
+      if (directDns && accountId && home.address) {
+        try {
+          await directDns.upsertAddress(homeHostname(id), home.address);
+          homeDnsReady = true;
+        } catch (err) {
+          homeDnsReady = home.had;
+          console.warn(`Home DNS update failed for server ${id}: ${(err as Error).message}`);
+        }
+      } else if (directDns && home.had) {
+        try {
+          await directDns.deleteAddress(homeHostname(id));
+        } catch (err) {
+          console.warn(`Home DNS cleanup failed for server ${id}: ${(err as Error).message}`);
+        }
+      }
+      db.update(servers).set({ homeDnsReady }).where(eq(servers.id, id)).run();
       let dnsReady = false;
       let problem: DirectProblem = null;
       if (directDns && accountId && publicIp) {
@@ -1155,10 +1187,20 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     portOpen: s.directPortOpen,
     checkedAt: s.directPortCheckedAt,
     url: s.directDnsReady && s.directTlsReady && s.directPortOpen ? `https://${directHostname(s.id)}${s.directPort === 443 ? '' : `:${s.directPort}`}` : null,
+    home: s.homeAddress ? { hostname: homeHostname(s.id), address: s.homeAddress, port: s.homePort ?? s.directPort, dnsReady: s.homeDnsReady } : null,
   });
 
+  /** https://<id>-home.<domain>:<port>, once the name points at the home address and the server's certificate covers it. */
+  const homeUrl = (s: typeof servers.$inferSelect) => {
+    if (!s.homeAddress || !s.homeDnsReady || !s.homeTlsReady || !s.directTlsReady) return null;
+    const port = s.homePort ?? s.directPort;
+    return `https://${homeHostname(s.id)}${port === 443 ? '' : `:${port}`}`;
+  };
+
   const serverEndpoints = (s: typeof servers.$inferSelect) => {
-    const local = storedLocalEndpoints(s.localEndpoints).map((endpoint) => ({ ...endpoint, url: endpointUrl(endpoint) }));
+    // At home: the server's home name (a bare private address cannot have a certificate).
+    const home = homeUrl(s);
+    const local = home && s.homeAddress ? [{ type: 'lan' as const, address: s.homeAddress, port: s.homePort ?? s.directPort, protocol: 'https' as const, url: home }] : [];
     const publicEndpoint = s.publicIp ? [{
       type: 'public' as const,
       address: s.publicIp,
@@ -1210,17 +1252,21 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   app.post('/api/server/heartbeat', async (request) => {
     const me = server(request);
     limiter.check(`heartbeat:${me.id}`, now());
-    const body = z.object({ name: serverName, version, url: serverUrl, localEndpoints: z.array(localEndpointSchema).max(16).default([]), directPort: z.number().int().min(1).max(65535).default(DEFAULT_DIRECT_PORT), directTlsReady: z.boolean().default(false) }).parse(request.body);
+    const body = z.object({ name: serverName, version, url: serverUrl, localEndpoints: z.array(localEndpointSchema).max(16).default([]), directPort: z.number().int().min(1).max(65535).default(DEFAULT_DIRECT_PORT), directTlsReady: z.boolean().default(false), home: homeSchema.nullable().default(null), homeTlsReady: z.boolean().default(false) }).parse(request.body);
     const publicIp = publicAddress(request.ip);
     db.update(servers)
-      .set({ name: body.name, version: body.version, url: body.url ?? null, localEndpoints: JSON.stringify(body.localEndpoints), publicIp, directPort: body.directPort, directTlsReady: body.directTlsReady, lastSeenAt: now() })
+      .set({ name: body.name, version: body.version, url: body.url ?? null, localEndpoints: JSON.stringify(body.localEndpoints), publicIp, directPort: body.directPort, directTlsReady: body.directTlsReady, homeAddress: body.home?.address ?? null, homePort: body.home?.port ?? null, homeTlsReady: body.homeTlsReady, lastSeenAt: now() })
       .where(eq(servers.id, me.id))
       .run();
     // DNS and the port check run on their own: the answer waits for them a few seconds at most, so a
     // slow or refusing Cloudflare never makes the server think vidalune.com is unreachable.
     // The record set before still points here when the address did not change: a failed update keeps it.
     const recordHolds = me.directDnsReady && !!publicIp && me.publicIp === publicIp;
-    await settleWithin(checkDirect(me.id, me.accountId, publicIp, body.directPort, body.directTlsReady, recordHolds), opts.heartbeatWaitMs ?? HEARTBEAT_WAIT_MS);
+    // The home name follows the reported home address (the old record is kept while Cloudflare refuses an update).
+    // `had`: the record is there as far as this service knows (kept while Cloudflare refuses an update
+    // to the same address; removed when the server no longer reports one).
+    const home = { address: body.home?.address ?? null, had: me.homeDnsReady && (!body.home || body.home.address === me.homeAddress) };
+    await settleWithin(checkDirect(me.id, me.accountId, publicIp, body.directPort, body.directTlsReady, recordHolds, home), opts.heartbeatWaitMs ?? HEARTBEAT_WAIT_MS);
     // Whether this server gets its metadata through vidalune.com (linked, and a key is set here).
     return { ...serverStatus(db.select().from(servers).where(eq(servers.id, me.id)).get()!), tmdb: tmdbProxy.available && !!me.accountId };
   });
@@ -1234,6 +1280,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     const { csr, keyId } = z.object({ csr: z.string().min(1).max(30_000), keyId: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(request.body);
     limiter.check(`direct-certificate:${me.id}`, now());
     const hostname = directHostname(me.id);
+    // The home name may be in the same certificate (it is this server's, whatever address it points at).
+    const home = homeHostname(me.id);
     // A new certificate costs from Let's Encrypt's weekly limit for the whole domain: one server may
     // ask a few a day, and all servers together stay well under that limit. Asking again for the same
     // key (waiting for its result) costs nothing.
@@ -1244,7 +1292,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     }
     if (!keyId) {
       try {
-        return { hostname, certificate: await directCertificates.issue(hostname, csr) };
+        return { hostname, homeHostname: home, certificate: await directCertificates.issue(hostname, csr, [home]) };
       } catch (err) {
         console.warn(`Direct TLS certificate issuance failed for server ${me.id}: ${(err as Error).message}`);
         throw new HttpError(502, 'Could not issue the direct server certificate. Check DNS and try again later.');
@@ -1259,7 +1307,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     }
     if (!job) {
       const started: CertificateJob = { keyId, promise: Promise.resolve() };
-      started.promise = directCertificates.issue(hostname, csr).then(
+      started.promise = directCertificates.issue(hostname, csr, [home]).then(
         (certificate) => {
           started.result = { certificate };
           started.finishedAt = now();
@@ -1280,7 +1328,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
       certificateJobs.delete(me.id);
       throw new HttpError(502, 'Could not issue the direct server certificate. Check DNS and try again later.');
     }
-    return { hostname, certificate: current.result.certificate };
+    return { hostname, homeHostname: home, certificate: current.result.certificate };
   });
 
   /** The server's administrator turns the relay on or off (only for a linked server). */
@@ -1423,6 +1471,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     if (directDns) {
       try {
         await directDns.deleteAddress(directHostname(me.id));
+        if (me.homeDnsReady) await directDns.deleteAddress(homeHostname(me.id));
       } catch (err) {
         console.warn(`Direct DNS cleanup failed for server ${me.id}: ${(err as Error).message}`);
       }

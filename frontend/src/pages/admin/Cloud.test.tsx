@@ -70,6 +70,36 @@ describe('Vidalune account page', () => {
     expect(await screen.findByText(/Remote access is enabled for this server/)).toBeTruthy();
   });
 
+  it('shows the home address it found, whether it is in use, and lets the admin set it by hand', async () => {
+    const found: CloudStatus = {
+      ...linked,
+      homeAddress: { address: '192.168.1.10', source: 'browser' },
+      directAccess: { configured: true, hostname: 'srv.media.vidalune.com', port: 32400, dnsReady: true, tlsReady: true, portOpen: true, url: 'https://srv.media.vidalune.com:32400', home: { dnsReady: true, tlsReady: true, url: 'https://srv-home.media.vidalune.com:32400' } },
+    };
+    const manual: CloudStatus = { ...found, homeAddress: { address: '192.168.1.99', source: 'manual' } };
+    const calls = setup(found, { '/api/admin/cloud/home-address': manual });
+    expect(await screen.findByText('192.168.1.10')).toBeTruthy();
+    expect(screen.getByText(/from the address you opened Vidalune with/)).toBeTruthy();
+    expect(screen.getByText('Apps and browsers at home play straight from this address.')).toBeTruthy();
+    // The home name is not shown (like the direct one).
+    expect(screen.queryByText(/srv-home/)).toBeNull();
+    const field = screen.getByLabelText('Set the address by hand');
+    await userEvent.type(field, '8.8.8.8');
+    const section = field.closest('section')!;
+    expect((within(section).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.clear(field);
+    await userEvent.type(field, '192.168.1.99');
+    await userEvent.click(within(section).getByRole('button', { name: 'Save' }));
+    expect(calls).toContain('PUT /api/admin/cloud/home-address');
+    expect(await screen.findByText('(set by hand)')).toBeTruthy();
+    expect(within(section).getByRole('button', { name: 'Find automatically' })).toBeTruthy();
+  });
+
+  it('says how the home address is found when it is not known yet', async () => {
+    setup({ ...linked, homeAddress: null }, {});
+    expect(await screen.findByText(/Not found yet\. Open Vidalune once at home/)).toBeTruthy();
+  });
+
   it('shows the linked account and unlinks after confirming', async () => {
     const calls = setup(linked, { '/api/admin/cloud/unlink': off });
     expect(await screen.findByText('Linked to justin@example.com.')).toBeTruthy();

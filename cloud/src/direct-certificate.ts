@@ -28,13 +28,19 @@ export class DirectCertificateIssuer {
     },
   ) {}
 
-  issue(hostname: string, csr: string): Promise<string> {
-    const host = hostname.toLowerCase().replace(/\.$/, '');
+  /**
+   * `also`: other names of the same server the request may include (its home name); the request
+   * must name `hostname` and may name any of these, nothing else.
+   */
+  issue(hostname: string, csr: string, also: string[] = []): Promise<string> {
+    const clean = (name: string) => name.toLowerCase().replace(/\.$/, '');
+    const host = clean(hostname);
+    const extra = also.map(clean);
     const domain = this.options.directDomain.toLowerCase().replace(/\.$/, '');
-    if (!host.endsWith(`.${domain}`) || host === domain) return Promise.reject(new Error('Certificate hostname is outside the direct-access domain.'));
+    if ([host, ...extra].some((name) => !name.endsWith(`.${domain}`) || name === domain)) return Promise.reject(new Error('Certificate hostname is outside the direct-access domain.'));
 
     const previous = this.queues.get(host) ?? Promise.resolve();
-    const current = previous.then(() => this.issueOnce(host, csr));
+    const current = previous.then(() => this.issueOnce(host, csr, extra));
     const tail = current.then(() => undefined, () => undefined);
     this.queues.set(host, tail);
     return current.finally(() => {
@@ -42,11 +48,12 @@ export class DirectCertificateIssuer {
     });
   }
 
-  private async issueOnce(hostname: string, csr: string): Promise<string> {
+  private async issueOnce(hostname: string, csr: string, also: string[]): Promise<string> {
     const domains = acme.crypto.readCsrDomains(csr);
-    const alternateNames = domains.altNames.map((name) => name.toLowerCase());
-    if (domains.commonName.toLowerCase() !== hostname || alternateNames.length !== 1 || alternateNames[0] !== hostname) {
-      throw new Error('Certificate request must contain only the assigned server hostname.');
+    const alternateNames = [...new Set(domains.altNames.map((name) => name.toLowerCase()))];
+    const allowed = new Set([hostname, ...also]);
+    if (domains.commonName.toLowerCase() !== hostname || !alternateNames.includes(hostname) || alternateNames.length !== domains.altNames.length || alternateNames.some((name) => !allowed.has(name))) {
+      throw new Error('Certificate request must contain only the assigned server hostnames.');
     }
 
     const clientOptions: acme.ClientOptions = { directoryUrl: this.options.directoryUrl, accountKey: await this.getAccountKey() };
@@ -60,8 +67,9 @@ export class DirectCertificateIssuer {
       // For dns-01 acme-client already passes the SHA-256 digest, which is the TXT value itself.
       skipChallengeVerification: true,
       challengeCreateFn: async (authz, challenge, txtValue) => {
-        if (challenge.type !== 'dns-01' || authz.identifier.value.toLowerCase() !== hostname) throw new Error('Unexpected ACME challenge for direct server certificate.');
-        const recordName = `_acme-challenge.${hostname}`;
+        const name = authz.identifier.value.toLowerCase();
+        if (challenge.type !== 'dns-01' || !alternateNames.includes(name)) throw new Error('Unexpected ACME challenge for direct server certificate.');
+        const recordName = `_acme-challenge.${name}`;
         const recordId = await this.options.dns.createTxt(recordName, txtValue);
         txtRecords.set(txtValue, recordId);
         await this.waitForTxt(recordName, txtValue);

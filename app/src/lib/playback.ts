@@ -118,11 +118,31 @@ export interface PlaybackAnswer {
   analysis: { mode: 'direct' | 'remux' | 'transcode' | 'unsupported'; problems: string[]; summary: string[] };
   file: { id: number; durationSec: number | null; audioTracks: AudioTrackInfo[] };
   subtitles: SubtitleOption[];
-  directPlayback?: { endpoints: { type: 'lan' | 'public'; url: string }[]; token: string };
+  /**
+   * The server's direct addresses: `lan` is its own name on the home network (it only answers at
+   * home). `atHome`: the server thinks this request came from its home network.
+   */
+  directPlayback?: { endpoints: DirectEndpoint[]; token: string; atHome?: boolean };
   /** The server can search subtitles online (OpenSubtitles, with its own key or through vidalune.com). */
   onlineSubtitles?: boolean;
   /** The quality chosen and what plays (an older server leaves it out). */
   quality?: QualityInfo;
+}
+
+export interface DirectEndpoint {
+  type: 'lan' | 'public';
+  url: string;
+}
+
+/**
+ * The order to try the direct addresses in (all are asked at once; the earliest in the list that
+ * answers wins). At home the home-network address goes first: it does not depend on the internet
+ * connection. Away from home it goes last, so the public address wins at once instead of waiting
+ * for an address that cannot answer there; it still plays when the public address does not answer.
+ */
+export function endpointOrder(endpoints: readonly DirectEndpoint[], atHome?: boolean): DirectEndpoint[] {
+  if (atHome !== false) return [...endpoints];
+  return [...endpoints.filter((e) => e.type !== 'lan'), ...endpoints.filter((e) => e.type === 'lan')];
 }
 
 /** None of the server's direct addresses answered (the server is off, its connection or address is gone). */
@@ -177,7 +197,7 @@ export async function streamFrom(api: Api, answer: PlaybackAnswer, at: number, f
     if (!mediaToken || !answer.directPlayback.endpoints.length) throw new NoEndpointError();
     // All addresses are asked at once (one that does not answer costs up to 4 s); the earliest in the list wins.
     let needsRemote = false;
-    const found = await firstInOrder(answer.directPlayback.endpoints, async (endpoint) => {
+    const found = await firstInOrder(endpointOrder(answer.directPlayback.endpoints, answer.directPlayback.atHome), async (endpoint) => {
       const probe = new URL(`/api/media/${answer.file.id}/stream`, endpoint.url);
       if (answer.decision.optimized) probe.searchParams.set('optimized', String(answer.decision.optimized.id));
       probe.searchParams.set('cast', mediaToken);

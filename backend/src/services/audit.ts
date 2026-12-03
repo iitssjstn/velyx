@@ -52,6 +52,7 @@ export type AuditAction =
   | 'cloud.account_unlinked'
   | 'cloud.account_linked'
   | 'cloud.home_networks'
+  | 'cloud.home_address'
   | 'seerr.settings'
   | 'seerr.requested'
   | 'seerr.cancelled'

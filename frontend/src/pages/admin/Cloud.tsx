@@ -24,7 +24,11 @@ export interface CloudStatus {
     url: string | null;
     /** Why it is not ready, as vidalune.com saw it at the last report. */
     problem?: 'token' | 'cloudflare' | 'no-public-ip' | 'port' | null;
+    /** The server's own name on the home network (its home address, with a certificate). */
+    home?: { dnsReady: boolean; tlsReady: boolean; url: string | null } | null;
   } | null;
+  /** The server's address on the home network, and how it was found (null: not found yet). */
+  homeAddress?: { address: string; source: 'manual' | 'network' | 'browser' } | null;
   /** Since when this server cannot reach vidalune.com (null: the last report got through). */
   unreachableSince?: number | null;
   /** Playing away from home works (linked, and the owner has remote access). */
@@ -92,6 +96,68 @@ function DirectConnectionSection({ access, unreachableSince }: { access: CloudSt
           <Button size="sm" variant="secondary" disabled={!valid} loading={save.isPending} onClick={() => save.mutate({ publicPort: chosen })}>{t('common.save')}</Button>
         )}
       </div>
+    </section>
+  );
+}
+
+const HOME_SOURCE: Record<string, MessageKey> = {
+  manual: 'cloud.homeSourceManual',
+  network: 'cloud.homeSourceNetwork',
+  browser: 'cloud.homeSourceBrowser',
+};
+
+/**
+ * At home: the address the server is found at on the home network (found by itself; set by hand
+ * only when that does not work), and whether apps and browsers at home can stream from it.
+ */
+function HomeAddressSection({ status, onDone }: { status: CloudStatus; onDone: (s: CloudStatus) => void }) {
+  const { t } = useT();
+  const [address, setAddress] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (value: string) => api.put<CloudStatus>('/api/admin/cloud/home-address', { address: value }),
+    onSuccess: (s) => {
+      onDone(s);
+      setAddress(null);
+      toast.success(t('cloud.homeAddressSaved'));
+    },
+    onError: (e) => toast.error(e),
+  });
+  const found = status.homeAddress;
+  const home = status.directAccess?.home;
+  const manual = found?.source === 'manual';
+  const typed = (address ?? '').trim();
+  const valid = typed === '' || /^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)(?:\.\d{1,3}){2,3}$/.test(typed);
+  return (
+    <section className="panel space-y-3 p-5" aria-labelledby="home-address-title">
+      <h2 id="home-address-title" className="flex items-center gap-2 font-display text-lg font-semibold">
+        <House className="size-5 text-accent" aria-hidden="true" />
+        {t('cloud.homeAddressTitle')}
+      </h2>
+      <p className="text-sm text-muted">{t('cloud.homeAddressIntro')}</p>
+      <div className="space-y-1 text-sm" role="status" aria-live="polite">
+        {found
+          ? <p><span className="font-medium">{found.address}</span> <span className="text-faint">({t(HOME_SOURCE[found.source]!)})</span></p>
+          : <p className="text-amber">{t('cloud.homeAddressNotFound')}</p>}
+        {found && status.account && (
+          home?.url ? <p className="text-ok">{t('cloud.homeAddressReady')}</p>
+            : <p className="text-faint">{t(home?.dnsReady ? 'cloud.homeAddressCertificate' : 'cloud.homeAddressWaiting')}</p>
+        )}
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) save.mutate(typed);
+        }}
+      >
+        <div>
+          <label className="label" htmlFor="home-address">{t('cloud.homeAddressManual')}</label>
+          <input id="home-address" className="input w-44 font-mono text-sm" inputMode="decimal" placeholder={found && !manual ? found.address : '192.168.1.10'} value={address ?? (manual ? found!.address : '')} onChange={(e) => setAddress(e.target.value)} />
+        </div>
+        {address !== null && <Button type="submit" size="sm" variant="secondary" disabled={!valid} loading={save.isPending}>{t('common.save')}</Button>}
+        {manual && address === null && <Button type="button" size="sm" variant="ghost" loading={save.isPending} onClick={() => save.mutate('')}>{t('cloud.homeAddressAutomatic')}</Button>}
+      </form>
+      <p className="text-xs text-faint">{t('cloud.homeAddressHint')}</p>
     </section>
   );
 }
@@ -256,6 +322,8 @@ export function CloudPage() {
       </section>
 
       <DirectConnectionSection access={s.directAccess} unreachableSince={s.unreachableSince} />
+
+      <HomeAddressSection status={s} onDone={onDone} />
 
       <ConfirmModal open={confirming} title={t('cloud.unlinkTitle')} confirmLabel={t('cloud.unlink')} danger loading={unlink.isPending} onConfirm={() => unlink.mutate()} onClose={() => setConfirming(false)}>
         {t('cloud.unlinkConfirm')}

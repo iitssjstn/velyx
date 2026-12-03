@@ -57,7 +57,13 @@ export interface CloudStatus {
   code: { code: string; expiresAt: number; linkUrl: string } | null;
   serviceUrl: string;
   relay: { enabled: boolean; url: string | null; connected: boolean; error: 'refused' | 'subscription' | 'unreachable' | 'closed' | null; allowed: boolean };
-  directAccess?: { configured: boolean; hostname: string; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; url: string | null } | null;
+  directAccess?: {
+    configured: boolean; hostname: string; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; url: string | null;
+    /** The server's own name on the home network (its home address, with a certificate). */
+    home?: { dnsReady: boolean; tlsReady: boolean; url: string | null } | null;
+  } | null;
+  /** The server's address on the home network, and how it was found (null: not found yet). */
+  homeAddress?: { address: string; source: 'manual' | 'network' | 'browser' } | null;
   remoteAccess: boolean;
   homeNetworks: string[];
 }
@@ -156,6 +162,25 @@ export function directStep(a: NonNullable<CloudStatus['directAccess']>): 'notCon
   if (!a.tlsReady) return 'tls';
   if (!a.portOpen) return 'port';
   return null;
+}
+
+/** A home address the server accepts: a private IPv4 address of a home network (10/8, 172.16/12, 192.168/16), or '' for automatic. */
+export function homeAddressInput(text: string): string | null {
+  const a = text.trim();
+  if (a === '') return '';
+  const parts = a.split('.');
+  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return null;
+  const [first, second] = parts.map(Number);
+  return first === 10 || (first === 172 && second! >= 16 && second! <= 31) || (first === 192 && second === 168) ? a : null;
+}
+
+/** What the home address line says: not found, being set up, waiting for its certificate, or in use. */
+export function homeLine(s: Pick<CloudStatus, 'account' | 'homeAddress' | 'directAccess'>): 'notFound' | 'waiting' | 'certificate' | 'ready' | null {
+  if (!s.homeAddress) return 'notFound';
+  if (!s.account) return null;
+  const home = s.directAccess?.home;
+  if (home?.url) return 'ready';
+  return home?.dnsReady ? 'certificate' : 'waiting';
 }
 
 /** The relay's state line, while it is on. */

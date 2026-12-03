@@ -3,9 +3,10 @@ import { isIP } from 'node:net';
 import { HttpError } from '../http-error.js';
 import { createLogger } from '../logger.js';
 import type { FetchLike } from './tmdb.js';
-import type { SettingsService } from './settings.js';
+import type { CloudLink, SettingsService } from './settings.js';
 import { RelayClient, type RelayProblem } from './relay-client.js';
 import { DEFAULT_DIRECT_TLS_PORT } from '../config.js';
+import { homeAddressFromHost, inDockerBridge, pickHomeAddress, type HomeAddress } from './home-address.js';
 
 const log = createLogger('cloud');
 const TIMEOUT_MS = 10_000;
@@ -48,6 +49,20 @@ export function localEndpoints(port: number, interfaces = os.networkInterfaces()
  */
 export type DirectProblem = 'token' | 'cloudflare' | 'no-public-ip' | 'port' | null;
 
+/**
+ * The server's own name on the home network (<id>-home.<domain>, pointing at its home address), so
+ * apps and browsers at home stream straight from it with a valid certificate. `url`: only once the
+ * name is in DNS and this server's certificate covers it.
+ */
+export interface HomeName {
+  hostname: string;
+  address: string | null;
+  port: number;
+  dnsReady: boolean;
+  tlsReady: boolean;
+  url: string | null;
+}
+
 /** Whether playing away from home is allowed, and why not. */
 export type RemoteAccess = 'allowed' | 'not_linked' | 'no_subscription';
 
@@ -63,7 +78,9 @@ export interface CloudStatus {
   /** The relay: reachable at `url` without an open port (opt-in, only while linked). */
   relay: { enabled: boolean; url: string | null; connected: boolean; error: RelayProblem | null; allowed: boolean };
   /** Automatically assigned direct hostname; certificate and listener may still be provisioning. */
-  directAccess: { configured: boolean; hostname: string; publicIp: string | null; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; checkedAt: number | null; url: string | null; localEndpoints: LocalEndpoint[]; problem?: DirectProblem } | null;
+  directAccess: { configured: boolean; hostname: string; publicIp: string | null; port: number; dnsReady: boolean; tlsReady: boolean; portOpen: boolean; checkedAt: number | null; url: string | null; localEndpoints: LocalEndpoint[]; problem?: DirectProblem; home: HomeName | null } | null;
+  /** The server's address on the home network (null: not found yet), and where it came from. */
+  homeAddress: HomeAddress | null;
   /** Since when this server cannot reach vidalune.com (null: the last report got through). */
   unreachableSince: number | null;
   /** Playing away from home works (linked, and the owner has remote access as last confirmed). */
@@ -95,6 +112,9 @@ export class CloudService {
       directPublicPort?: () => number;
       /** The local HTTPS listener port (also used to report LAN endpoint hints). */
       directTlsPort?: number;
+      /** This machine's network cards and whether it runs in a Docker bridge network (tests set them). */
+      interfaces?: () => ReturnType<typeof os.networkInterfaces>;
+      dockerBridge?: () => boolean;
     },
   ) {
     this.relay = new RelayClient({ cloudUrl: deps.baseUrl, localPort: deps.localPort });
@@ -126,11 +146,58 @@ export class CloudService {
       directAccess: link?.directAccess ? {
         ...link.directAccess,
         localEndpoints: link.directAccess.localEndpoints ?? localEndpoints(this.deps.directTlsPort ?? DEFAULT_DIRECT_TLS_PORT),
+        home: this.homeName(link),
       } : null,
+      homeAddress: this.homeAddress(),
       unreachableSince: link ? this.unreachableSince : null,
       remoteAccess: !!link?.account && link.relayAllowed !== false && !!link.remoteConfirmedAt && this.now() - link.remoteConfirmedAt < REMOTE_GRACE_MS,
       homeNetworks: this.deps.settings.get().homeNetworks,
     };
+  }
+
+  /** The home name as the account service reported it, with whether this server's certificate covers it. */
+  private homeName(link: CloudLink): HomeName | null {
+    const home = link.directAccess?.home;
+    if (!home) return null;
+    const tlsReady = !!link.homeTlsReady && !!link.directTlsReady;
+    return { ...home, tlsReady, url: home.dnsReady && tlsReady ? `https://${home.hostname}${home.port === 443 ? '' : `:${home.port}`}` : null };
+  }
+
+  /** This server's address on the home network (set by hand, or found by itself). */
+  homeAddress(): HomeAddress | null {
+    const s = this.deps.settings.get();
+    const { interfaces, bridge } = this.network();
+    return pickHomeAddress({ manual: s.homeAddress, seen: s.homeAddressSeen, interfaces, bridge });
+  }
+
+  private networkSeen: { at: number; interfaces: ReturnType<typeof os.networkInterfaces>; bridge: boolean } | null = null;
+
+  /** This machine's network cards, looked at again at most once a minute (status is asked on every request). */
+  private network() {
+    if (this.deps.interfaces) return { interfaces: this.deps.interfaces(), bridge: this.deps.dockerBridge?.() ?? false };
+    if (!this.networkSeen || Date.now() - this.networkSeen.at > 60_000) {
+      const interfaces = os.networkInterfaces();
+      this.networkSeen = { at: Date.now(), interfaces, bridge: this.deps.dockerBridge?.() ?? inDockerBridge(interfaces) };
+    }
+    return this.networkSeen;
+  }
+
+  /**
+   * Someone opened the web interface: when that was by a private address (at home, "192.168.1.10:8096")
+   * from a private address, remember it (the most recent wins). In a Docker bridge network this is
+   * the only way the server learns the home network's address of the machine it runs on.
+   */
+  noticeHost(host: string | undefined, clientIp: string): void {
+    const client = clientIp.startsWith('::ffff:') ? clientIp.slice(7) : clientIp;
+    if (!isPrivateAddress(client)) return;
+    const { interfaces, bridge } = this.network();
+    const address = homeAddressFromHost(host, interfaces, bridge);
+    const settings = this.deps.settings.get();
+    if (!address || address === settings.homeAddressSeen) return;
+    const before = this.homeAddress()?.address;
+    this.deps.settings.update({ homeAddressSeen: address });
+    // Tell vidalune.com now, so the home name points at it before the next report.
+    if (settings.cloud?.account && this.homeAddress()?.address !== before) void this.check().catch(() => undefined);
   }
 
   private about() {
@@ -143,7 +210,18 @@ export class CloudService {
       ...this.about(),
       directPort: this.deps.directPublicPort?.() ?? DEFAULT_DIRECT_TLS_PORT,
       directTlsReady: this.deps.settings.get().cloud?.directTlsReady ?? false,
+      // Only the address and the listener's port; no names, nothing about who uses it.
+      home: this.homeAddress() ? { address: this.homeAddress()!.address, port: this.deps.directTlsPort ?? DEFAULT_DIRECT_TLS_PORT } : null,
+      homeTlsReady: this.deps.settings.get().cloud?.homeTlsReady ?? false,
     };
+  }
+
+  /** The direct listener's certificate covers the home name too (or no longer does). */
+  setHomeTlsReady(ready: boolean): void {
+    const current = this.deps.settings.get().cloud;
+    if (!current || !!current.homeTlsReady === ready) return;
+    this.deps.settings.update({ cloud: { ...current, homeTlsReady: ready } });
+    void this.check().catch((err) => log.warn(`Could not report the home certificate: ${(err as Error).message}`));
   }
 
   setDirectTlsReady(ready: boolean): void {
@@ -270,7 +348,7 @@ export class CloudService {
   async check(): Promise<CloudStatus> {
     const link = this.deps.settings.get().cloud;
     if (!link) return this.status();
-    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: CloudStatus['directAccess']; remoteUsers?: unknown[] };
+    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
     let r: Answer;
     try {
       r = await this.call<Answer>('POST', '/api/server/heartbeat', this.heartbeat());
@@ -302,9 +380,9 @@ export class CloudService {
   private unreachableSince: number | null = null;
 
   /** Requests a certificate for this server's assigned hostname; its private key is never sent. `pending`: still being issued, ask again. */
-  async directCertificate(csr: string, keyId: string): Promise<{ hostname: string; certificate: string } | { pending: true }> {
+  async directCertificate(csr: string, keyId: string): Promise<{ hostname: string; homeHostname?: string | null; certificate: string } | { pending: true }> {
     if (!this.deps.settings.get().cloud?.account) throw new HttpError(409, 'Link this server to a Vidalune account first.');
-    return this.call<{ hostname: string; certificate: string } | { pending: true }>('POST', '/api/server/direct/certificate', { csr, keyId }, true, false, false, [409, 429, 502, 503], 45_000);
+    return this.call<{ hostname: string; homeHostname?: string | null; certificate: string } | { pending: true }>('POST', '/api/server/direct/certificate', { csr, keyId }, true, false, false, [409, 429, 502, 503], 45_000);
   }
 
   /**

@@ -6,6 +6,8 @@ import { thumbnailsLine,
   encoderNote,
   filterItems,
   hasChanges,
+  homeAddressInput,
+  homeLine,
   isTimeOfDay,
   normalizeTime,
   parseNetworks,
@@ -135,5 +137,25 @@ describe('thumbnailsLine', () => {
     expect(thumbnailsLine({ thumbnails: false, thumbnailsStatus: { enabled: false, pending: 3, running: false, waitingFor: 'off' } })).toBeNull();
     expect(thumbnailsLine({ thumbnails: true, thumbnailsStatus: { enabled: true, pending: 0, running: false, waitingFor: null } })?.key).toBe('done');
     expect(thumbnailsLine({ thumbnails: true, thumbnailsStatus: { enabled: true, pending: 4, running: false, waitingFor: 'window' } })).toEqual({ key: 'other', count: 4, waitsForWindow: true });
+  });
+});
+
+describe('the home address', () => {
+  it('accepts only an address on a home network, or empty for automatic', () => {
+    expect(homeAddressInput(' 192.168.1.10 ')).toBe('192.168.1.10');
+    expect(homeAddressInput('10.0.0.4')).toBe('10.0.0.4');
+    expect(homeAddressInput('172.20.1.2')).toBe('172.20.1.2');
+    expect(homeAddressInput('')).toBe('');
+    for (const a of ['8.8.8.8', '172.32.0.1', '100.64.0.1', '192.168.1', '192.168.1.300', 'nas.local']) expect(homeAddressInput(a)).toBeNull();
+  });
+
+  it('says whether it is found, being set up, waiting for its certificate, or in use', () => {
+    const base = { account: 'owner@example.com', homeAddress: { address: '192.168.1.10', source: 'network' as const } };
+    const access = (home: { dnsReady: boolean; tlsReady: boolean; url: string | null } | null) => ({ configured: true, hostname: 'h', port: 32400, dnsReady: true, tlsReady: true, portOpen: true, url: null, home });
+    expect(homeLine({ ...base, homeAddress: null })).toBe('notFound');
+    expect(homeLine({ ...base, account: null })).toBeNull();
+    expect(homeLine({ ...base, directAccess: access(null) })).toBe('waiting');
+    expect(homeLine({ ...base, directAccess: access({ dnsReady: true, tlsReady: false, url: null }) })).toBe('certificate');
+    expect(homeLine({ ...base, directAccess: access({ dnsReady: true, tlsReady: true, url: 'https://x-home.media.vidalune.com:32400' }) })).toBe('ready');
   });
 });

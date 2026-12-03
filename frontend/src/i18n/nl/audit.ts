@@ -40,6 +40,7 @@ export const audit: Messages['audit'] = {
     cloudRelayOn: 'Vidalune-relay aangezet',
     cloudRelayOff: 'Vidalune-relay uitgezet',
     cloudHomeNetworks: 'Thuisnetwerken gewijzigd',
+    cloudHomeAddress: 'Thuisadres gewijzigd',
     seerrSettings: 'Seerr-koppeling gewijzigd',
     seerrRequested: 'Aangevraagd via Seerr',
     seerrCancelled: 'Seerr-aanvraag geannuleerd',
