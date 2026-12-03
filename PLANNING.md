@@ -1425,6 +1425,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
      meteen start.
   Tests: `upNext.test.ts` (`upNextButtons`), `tvRemote.test.ts` (knoppen van de kaart); app 447 tests, typecheck
   (ook `--noUnusedLocals`) en de Android-bundel slagen.
+- PR #208 aangemaakt 3 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. De eigenaar
+  merget zelf.
   Op telefoon en Chromecast te bekijken: soepel krimpen (traag chip), het beeld in het kleine venster (op Android tekent
   een SurfaceView mogelijk geen afgeronde hoeken), en de knoppen met de afstandsbediening.
 - Versie 0.20.19 in alle `package.json`'s, `app/app.json` (versionCode 20019) en beide lockfiles. De app verandert, dus de
