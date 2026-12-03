@@ -1400,6 +1400,25 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Gemerged 3 dec op verzoek van de eigenaar ("Merge het maar"; alle checks groen). Release niet gevolgd. Na de
   release: eerst de accountservice bijwerken, dan server en app.
 
+## Versie 0.20.19 (aftiteling in de app en op de tv: klein beeld en de volgende aflevering)
+
+- Eigenaar (3 dec): "Bouw het maar" (zie "Gemeld tijdens het testen"). Alleen de app, telefoon en tv; server en website
+  ongewijzigd (de server gaf `stillPath`, `overview`, `runtime` en `durationSec` van de volgende aflevering al mee).
+- Zodra de kaart "Volgende aflevering" verschijnt (begin van de aftiteling, of de laatste seconden), krimpt het beeld met
+  een vloeiende beweging (600 ms, `LayoutAnimation`) naar linksboven en speelt daar door (`shrunkFrame` in
+  `lib/upNext.ts`: tv 38 %, telefoon 44 % van het scherm). Erachter de still van de volgende aflevering (of de achtergrond
+  van de serie), vervaagd en donker (`UpNextBackdrop`). Rechtsonder `UpNextPanel` (`components/UpNextPanel.tsx`): still met
+  afspeelteken, "Volgende aflevering · S01E05 · 48m", titel en beschrijving, de knop die vol loopt tijdens het aftellen
+  (`countdownFill`) en "Aftiteling kijken". Telefoon: tikken op het kleine beeld of de knop zet het beeld weer groot; liggend
+  zonder still op de kaart (laag scherm). Tv: ←/→ tussen de knoppen, OK, Terug = aftiteling kijken; ↑/↓ doen niets (de balk
+  past niet bij een klein beeld, net als op de website). Ondertitels en bediening weg zolang het beeld klein is. Niet tijdens
+  casten. De oude losse kaart (telefoon en `TvPlayer`) is vervangen.
+- Tests: `upNext.test.ts`, `tvRemote.test.ts` (↑/↓ bij de kaart); app 445 tests, typecheck en de Android-bundel slagen.
+  Op telefoon en Chromecast te bekijken: soepel krimpen (traag chip), het beeld in het kleine venster (op Android tekent
+  een SurfaceView mogelijk geen afgeronde hoeken), en de knoppen met de afstandsbediening.
+- Versie 0.20.19 in alle `package.json`'s, `app/app.json` (versionCode 20019) en beide lockfiles. De app verandert, dus de
+  release bouwt de APK en het `.aab`. README bijgewerkt.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -1569,7 +1588,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   (`postPlay` in `Player.tsx`); app/tv tonen alleen een kaart over het volle beeld. Voorstel: beeld krimpt vloeiend naar
   linksboven, still van de volgende aflevering vervaagd erachter, kaart rechtsonder (still, code, lengte, titel,
   beschrijving) met "Volgende aflevering" (aftellen) en "Aftiteling kijken"; tv: focus op Volgende, → naar Aftiteling
-  kijken, Terug ook. Alleen app, wordt 0.20.19. Nog niet bouwen tot de eigenaar het zegt.
+  kijken, Terug ook. Alleen app, wordt 0.20.19. Eigenaar (3 dec): "Bouw het maar"; gebouwd in 0.20.19 (zie daar).
 
 - **Nieuwe Home in de app (telefoon)** (eigenaar 2 dec, screenshot van een grote streamingdienst: "Kan je de app versie
   zoals dit maken maar hou het in de vidalune style benoem niks over Netflix"; nog niet bouwen tot hij het zegt).

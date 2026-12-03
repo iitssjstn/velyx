@@ -1,0 +1,46 @@
+/**
+ * The end of an episode with a next one (as on the website): the picture shrinks into the top left
+ * corner and keeps playing there, while a card for the next episode sits at the bottom right.
+ */
+
+export interface NextEpisodeInfo {
+  seasonNumber: number;
+  episodeNumber: number;
+  title: string | null;
+  stillPath?: string | null;
+  overview?: string | null;
+  /** Minutes, from the metadata. */
+  runtime?: number | null;
+  /** Seconds, from the file (when the metadata has no runtime). */
+  durationSec?: number | null;
+}
+
+export interface Frame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where the small picture goes on a screen of `width` × `height`: 4 % from the left, 8 % from the
+ * top (like the website), about a third of the screen on a TV and a bit larger on a phone, whose
+ * screen is small. The picture keeps the screen's shape (the video is fitted inside it).
+ */
+export function shrunkFrame(width: number, height: number, tv: boolean): Frame {
+  const scale = tv ? 0.38 : 0.44;
+  return { left: Math.round(width * 0.04), top: Math.round(height * (tv ? 0.08 : 0.06)), width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/** The episode's length in minutes: the metadata first, else the file. */
+export function nextMinutes(next: NextEpisodeInfo): number | null {
+  if (next.runtime && next.runtime > 0) return next.runtime;
+  if (next.durationSec && next.durationSec > 0) return Math.round(next.durationSec / 60);
+  return null;
+}
+
+/** How far the countdown has filled the button (0 to 1); 0 when nothing starts on its own. */
+export function countdownFill(countdown: number | null, total: number): number {
+  if (countdown === null) return 0;
+  return Math.min(1, Math.max(0, (total - countdown) / Math.max(1, total)));
+}

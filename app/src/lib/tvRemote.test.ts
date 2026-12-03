@@ -127,6 +127,16 @@ describe('pressKey', () => {
     expect(pressKey(right.state, 'ok', up).action).toEqual({ type: 'dismissNext' });
     expect(pressKey(initialTvState(), 'back', up)).toMatchObject({ handled: true, action: { type: 'dismissNext' } });
   });
+
+  it('keeps the bar away while the picture is small at the end (↑/↓ do nothing)', () => {
+    const up = ctx({ upNext: true });
+    for (const key of ['up', 'down'] as const) {
+      const r = pressKey(initialTvState(), key, up);
+      expect(r.handled).toBe(true);
+      expect(r.action).toBeNull();
+      expect(r.state.open).toBe('none');
+    }
+  });
 });
 
 describe('segmentMarks', () => {

@@ -185,12 +185,7 @@ export function pressKey(state: TvState, key: RemoteKey, ctx: TvContext): { stat
     if (key === 'left' || key === 'right') s.nextFocus = key === 'left' ? 0 : 1;
     else if (key === 'ok') return done(s.nextFocus === 0 ? { type: 'next' } : { type: 'dismissNext' });
     else if (key === 'back') return done({ type: 'dismissNext' });
-    else if (key === 'up' || key === 'down') {
-      s.open = 'bar';
-      s.top = false;
-      s.focus = Math.max(0, buttons.indexOf('play'));
-      return done({ type: 'show' });
-    }
+    // ↑/↓ do nothing: the picture is small in the corner, the bar would not fit (as on the website).
     return done();
   }
   if (key === 'ok') return done(ctx.skip ? { type: 'skip' } : { type: 'toggle' });

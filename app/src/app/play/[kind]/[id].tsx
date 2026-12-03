@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Easing, Modal, Pressable, ScrollView, Text, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Easing, LayoutAnimation, Modal, Pressable, ScrollView, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,8 @@ import { useCastStatus } from '../../../components/CastStatus';
 import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineSubtitles';
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
+import { UpNextBackdrop, UpNextPanel } from '../../../components/UpNextPanel';
+import { shrunkFrame } from '../../../lib/upNext';
 import { SeekPreview, useThumbnails } from '../../../components/SeekPreview';
 import { CastReceiver, RemoteKeys, type CastCommand } from '../../../../modules/vidalune-tv';
 import { TV, castRemoteOrientation, playbackOrientation, playerScreenState } from '../../../components/screen';
@@ -52,6 +54,10 @@ interface NextEpisode {
   seasonNumber: number;
   episodeNumber: number;
   title: string | null;
+  stillPath?: string | null;
+  overview?: string | null;
+  runtime?: number | null;
+  durationSec?: number | null;
 }
 
 interface Item {
@@ -66,6 +72,8 @@ interface Item {
   progress: { positionSec: number; durationSec: number; completed: boolean } | null;
   next: NextEpisode | null;
   segments: EpisodeSegments | null;
+  /** The show's backdrop: behind the small picture at the end when the next episode has no still. */
+  showBackdrop?: string | null;
 }
 
 interface Prefs extends SubtitlePrefs {
@@ -103,7 +111,7 @@ export default function Player() {
       if (kind === 'episode') {
         const e = await api.get<{ id: number; showTitle: string; seasonNumber: number; episodeNumber: number; title: string | null; stillPath?: string | null; showBackdropPath?: string | null; showPosterPath?: string | null; files: { id: number }[]; progress: Item['progress']; next: NextEpisode | null; segments?: EpisodeSegments | null }>(`/api/episodes/${id}`);
         if (!e.files[0]) throw new Error(t('player.cannotPlay'));
-        return { kind: 'episode', id: e.id, fileId: e.files[0].id, title: e.showTitle, subtitle: [episodeCode(e.seasonNumber, e.episodeNumber), e.title].filter(Boolean).join(' · '), artwork: e.stillPath ?? e.showBackdropPath ?? null, poster: e.showPosterPath ?? null, progress: e.progress, next: e.next, segments: e.segments ?? null };
+        return { kind: 'episode', id: e.id, fileId: e.files[0].id, title: e.showTitle, subtitle: [episodeCode(e.seasonNumber, e.episodeNumber), e.title].filter(Boolean).join(' · '), artwork: e.stillPath ?? e.showBackdropPath ?? null, poster: e.showPosterPath ?? null, progress: e.progress, next: e.next, segments: e.segments ?? null, showBackdrop: e.showBackdropPath ?? null };
       }
       const m = await api.get<{ id: number; title: string; year: number | null; backdropPath?: string | null; posterPath?: string | null; files: { id: number }[]; progress: Item['progress']; segments?: EpisodeSegments | null }>(`/api/movies/${id}`);
       if (!m.files[0]) throw new Error(t('player.cannotPlay'));
@@ -1202,6 +1210,22 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
 
   const audioTracks = answer?.file.audioTracks ?? [];
   const showNext = Boolean(item.next && countdown !== null && !nextDismissed);
+  // The end of an episode with a next one (as on the website): the picture moves into the top left
+  // corner and keeps playing there, the next episode's card sits at the bottom right.
+  const postPlay = showNext && !remote;
+  /** Watch the credits: the picture full size again, the card away (as dismissing it before). */
+  const stayForCredits = () => {
+    setNextDismissed(true);
+    setCountdown(null);
+  };
+  const win = useWindowDimensions();
+  const small = shrunkFrame(win.width, win.height, TV);
+  const wasPostPlay = useRef(postPlay);
+  if (wasPostPlay.current !== postPlay) {
+    // The next layout (the picture shrinking or growing back) moves smoothly instead of jumping.
+    wasPostPlay.current = postPlay;
+    LayoutAnimation.configureNext(LayoutAnimation.create(600, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.scaleXY));
+  }
   /** Another audio track picked (menu or TV remote): remembered for the next title too. */
   const chooseAudio = (index: number) => {
     const track = audioTracks.find((a) => a.index === index);
@@ -1370,7 +1394,10 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
         screenWidth.current = e.nativeEvent.layout.width;
         setScreenHeight(e.nativeEvent.layout.height);
       }}>
-      <VideoView player={player} style={{ flex: 1 }} nativeControls={false} contentFit="contain" allowsPictureInPicture={false} />
+      {postPlay && <UpNextBackdrop path={item.next?.stillPath ?? item.showBackdrop ?? item.artwork} />}
+      <View style={postPlay ? { position: 'absolute', ...small, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' } : { flex: 1 }}>
+        <VideoView player={player} style={{ flex: 1 }} nativeControls={false} contentFit="contain" allowsPictureInPicture={false} />
+      </View>
       {remote && (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 }}>
           <Feather name="cast" size={48} color={colors.accent} />
@@ -1378,7 +1405,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           <Text style={{ color: colors.muted, textAlign: 'center' }}>{t('player.castingHint')}</Text>
         </View>
       )}
-      {!TV && subtitleView}
+      {!TV && !postPlay && subtitleView}
       {seekFlash && (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, [seekFlash.side === 'back' ? 'left' : 'right']: 48, justifyContent: 'center' }}>
           <View style={{ backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', gap: 4 }}>
@@ -1422,7 +1449,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
             playing={playing}
             loading={showsPlainSpinner(loading, switching ?? reconnecting)}
             ended={ended}
-            visible={tvBarShown && resumeAsk === null}
+            visible={tvBarShown && resumeAsk === null && !postPlay}
             overlayBottom={tvBarShown ? TV_BAR_HEIGHT + 16 : 48}
             state={tv}
             buttons={tvContext.buttons}
@@ -1450,11 +1477,14 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
             skipLabel={askSkip ? skipLabel(askSkip.kind, t) : null}
             captions={subtitle ? captionLabel(subtitle) : null}
             resume={resumeAsk !== null ? { at: resumeAsk } : null}
-            upNext={showNext && item.next ? { label: `${episodeCode(item.next.seasonNumber, item.next.episodeNumber)}${item.next.title ? ` · ${item.next.title}` : ''}`, countdown: countdown ?? 0, ended } : null}
+            upNext={showNext && item.next && !postPlay ? { label: `${episodeCode(item.next.seasonNumber, item.next.episodeNumber)}${item.next.title ? ` · ${item.next.title}` : ''}`, countdown: countdown ?? 0, ended } : null}
           />
           {/* Over the bar's shading, so they stay readable. */}
-          {subtitleView}
+          {!postPlay && subtitleView}
         </>
+      ) : (
+      postPlay ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('player.watchCredits')} style={{ position: 'absolute', ...small }} onPress={stayForCredits} />
       ) : (
       <Pressable accessibilityLabel={t('player.tracks')} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={onTap}>
         {controls && (
@@ -1484,6 +1514,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           </View>
         )}
       </Pressable>
+      )
       )}
       {/* Opened without saying where to start, with a point to resume from: as on the website, ask first. */}
       {!TV && resumeAsk !== null && (
@@ -1529,29 +1560,19 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           <Button label={skipLabel(askSkip.kind, t)} onPress={skipNow} />
         </View>
       )}
-      {showNext && item.next && !casting && !TV && (
-        <View style={{ position: 'absolute', right: 24 + insets.right, bottom: (controls ? 110 : 32) + insets.bottom, width: 300, maxWidth: '80%', backgroundColor: 'rgba(20,18,28,0.92)', borderRadius: radius.lg, padding: 14, gap: 10, borderWidth: 1, borderColor: colors.line }}>
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{t('player.next')}</Text>
-          <Text style={{ color: colors.ink, fontWeight: '700' }} numberOfLines={2}>
-            {episodeCode(item.next.seasonNumber, item.next.episodeNumber)}
-            {item.next.title ? ` · ${item.next.title}` : ''}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Button label={t('player.playIn', { n: Math.max(0, countdown ?? 0) })} onPress={goNext} />
-            </View>
-            {!ended && (
-              <Button
-                label={t('player.watchCredits')}
-                variant="ghost"
-                onPress={() => {
-                  setNextDismissed(true);
-                  setCountdown(null);
-                }}
-              />
-            )}
-          </View>
-        </View>
+      {postPlay && item.next && (
+        <UpNextPanel
+          next={item.next}
+          countdown={countdown}
+          countdownTotal={autoNext ?? NEXT_COUNTDOWN}
+          ended={ended}
+          tv={TV}
+          focus={tv.nextFocus}
+          compact={!TV && win.height < 500}
+          insets={{ right: insets.right, bottom: insets.bottom }}
+          onPlay={goNext}
+          onStay={stayForCredits}
+        />
       )}
       <Modal visible={menu && !TV} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setMenu(false)} supportedOrientations={['landscape', 'portrait']}>
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'flex-end' }} onPress={() => setMenu(false)} accessibilityLabel={t('player.close')}>
