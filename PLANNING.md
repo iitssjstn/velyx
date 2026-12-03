@@ -1395,7 +1395,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   hostpoort gelijk zijn aan de poort van de listener.
 - Losse eindjes: geen test van begin tot eind voor voorbeeldbeelden met het cast-token; nagaan dat het vooraf
   klaarzetten en de voorbeeldbeelden nooit tegelijk een bestand lezen.
-- Geen PR tot de eigenaar het vraagt, en pas als release `v0.20.17` compleet is.
+- Release `v0.20.17` compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). PR #207 aangemaakt 3 dec op verzoek van de
+  eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget zelf.
 
 ## Versie 0.19.11
 
