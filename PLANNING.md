@@ -1564,6 +1564,13 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Aftiteling: beeld klein linksboven en de volgende aflevering rechtsonder, ook in de app en op de tv** (eigenaar 3 dec,
+  screenshot van de website: "kan je dat ook maken voor op de app en tv"; "Dit bedoel ik"). Website doet het al
+  (`postPlay` in `Player.tsx`); app/tv tonen alleen een kaart over het volle beeld. Voorstel: beeld krimpt vloeiend naar
+  linksboven, still van de volgende aflevering vervaagd erachter, kaart rechtsonder (still, code, lengte, titel,
+  beschrijving) met "Volgende aflevering" (aftellen) en "Aftiteling kijken"; tv: focus op Volgende, → naar Aftiteling
+  kijken, Terug ook. Alleen app, wordt 0.20.19. Nog niet bouwen tot de eigenaar het zegt.
+
 - **Nieuwe Home in de app (telefoon)** (eigenaar 2 dec, screenshot van een grote streamingdienst: "Kan je de app versie
   zoals dit maken maar hou het in de vidalune style benoem niks over Netflix"; nog niet bouwen tot hij het zegt).
   Voorbeeld gemaakt: bovenin logo, cast en zoeken, daaronder knoppen Series, Films, Genres (uitklappen) en Collecties;
