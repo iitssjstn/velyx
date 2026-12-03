@@ -1600,6 +1600,15 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Tv-bovenbalk: "My list" en "Admin" staan erin, het zoekicoon valt over "Admin"** (eigenaar 3 dec, foto van de tv op
+  0.20.19; nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen): sinds 0.20.17 zijn Mijn lijst en Beheer schermen in
+  de tabbladen met `href: null` (verborgen). De tabbalk van de telefoon slaat die over; `TvTopBar` tekent alle routes, dus
+  ook die twee (met een leeg rondje als icoon, want ze staan niet in `ICONS`). De balk wordt te breed: Account valt rechts
+  van het scherm en het zoekicoon schuift over "Admin". Voorstel: `TvTopBar` slaat verborgen tabbladen over
+  (`tabBarItemStyle` met `display: 'none'`, zoals expo-router ze markeert), met een test; de tv houdt dan Home, Films,
+  Series, Genres, Zoeken en Account (zoals vóór 0.20.17; Beheer hoort niet op de tv, Kijklijst/Favorieten staan onder
+  Account). Alleen de app; wordt 0.20.20.
+
 - **Aftiteling: beeld klein linksboven en de volgende aflevering rechtsonder, ook in de app en op de tv** (eigenaar 3 dec,
   screenshot van de website: "kan je dat ook maken voor op de app en tv"; "Dit bedoel ik"). Website doet het al
   (`postPlay` in `Player.tsx`); app/tv tonen alleen een kaart over het volle beeld. Voorstel: beeld krimpt vloeiend naar
