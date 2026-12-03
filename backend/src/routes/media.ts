@@ -338,7 +338,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     // At home the server's own name on the home network goes first (a certificate cannot cover a bare
     // address). `atHome`: the request came from the home network, or from the same public address.
     const localEndpoints = directAccess?.home?.url ? [{ type: 'lan' as const, url: directAccess.home.url }] : [];
-    const atHome = isHomeRequest(request, ctx.settings.get().homeNetworks) || isSamePublicAddress(request.ip, directAccess?.publicIp);
+    const home = isHomeRequest(request, ctx.settings.get().homeNetworks) || isSamePublicAddress(request.ip, directAccess?.publicIp);
     const publicEndpoints = [directAccess?.url, ctx.settings.serverUrl()]
       .filter((url): url is string => !!url && !isAccountControlUrl(url, ctx.config.cloudUrl))
       .map((url) => ({ type: 'public' as const, url }));
@@ -347,7 +347,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       ...publicEndpoints,
     ].map((endpoint) => [endpoint.url, endpoint])).values()];
     const directPlayback = endpoints.length
-      ? { endpoints, atHome, token: await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt: playbackJwtExpiresAt(file.durationSec), artwork: false, ...castChainOf(request) }) }
+      ? { endpoints, atHome: home, token: await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt: playbackJwtExpiresAt(file.durationSec), artwork: false, ...castChainOf(request) }) }
       : undefined;
     // `applied`: what plays (the original, or the smaller size); `limited`: the wanted size could not be made here.
     const qualityView = { choice, applied, limited };
