@@ -1600,6 +1600,15 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Tv-persoonspagina: rijen niet goed in beeld bij een lange biografie** (eigenaar 3 dec, foto van een acteur op de tv;
+  nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen, `app/src/app/person/[id].tsx`): op de tv klapt de biografie
+  helemaal open zolang hij de focus heeft (anders 7 regels). Bij ↓ naar de eerste rij schuift Android de pagina op de
+  lengte van de open tekst; daarna klapt de tekst dicht, schuift alles omhoog en staat de rij tegen de bovenrand (kop "In
+  je bibliotheek" weg, posters afgesneden, de rij eronder half in beeld). Hoe langer de tekst, hoe verder het misgaat.
+  Voorstel: op de tv schuift Vidalune zelf (`scrollsChildToFocus` uit, zoals op Home): de rij met de focus inclusief kop
+  in het midden (`rowScroll`), opnieuw na een lay-outwijziging; de biografie terug naar boven. Ook de film- en
+  seriepagina nalopen (zelfde ingebouwde schuiven). Alleen de app; samen met de tv-bovenbalk in 0.20.20.
+
 - **Tv-bovenbalk: "My list" en "Admin" staan erin, het zoekicoon valt over "Admin"** (eigenaar 3 dec, foto van de tv op
   0.20.19; nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen): sinds 0.20.17 zijn Mijn lijst en Beheer schermen in
   de tabbladen met `href: null` (verborgen). De tabbalk van de telefoon slaat die over; `TvTopBar` tekent alle routes, dus
