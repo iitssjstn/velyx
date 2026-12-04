@@ -30,7 +30,7 @@ export interface Frame {
  * screen is small. The picture keeps the screen's shape (the video is fitted inside it).
  */
 export function shrunkFrame(width: number, height: number, tv: boolean): Frame {
-  const scale = tv ? 0.38 : 0.44;
+  const scale = tv ? 0.5 : 0.44;
   return { left: Math.round(width * 0.04), top: Math.round(height * (tv ? 0.08 : 0.06)), width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
@@ -53,4 +53,12 @@ export function countdownFill(countdown: number | null, total: number): number {
  */
 export function upNextButtons(ended: boolean, episodes: boolean): UpNextButton[] {
   return ['next', ...(ended ? [] : ['stay' as const]), ...(episodes ? ['episodes' as const] : [])];
+}
+
+/**
+ * Whether "Skip credits" (or intro, recap) may show: never while the next-episode card is there,
+ * also not while the picture is small; the card has its own *Watch credits*.
+ */
+export function skipOffered(asked: boolean, upNext: boolean): boolean {
+  return asked && !upNext;
 }

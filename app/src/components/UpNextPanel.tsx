@@ -50,29 +50,46 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
   const fill = countdownFill(countdown, countdownTotal);
   const buttons = upNextButtons(ended, Boolean(onEpisodes));
   const focused = tv && focus !== undefined ? buttons[Math.min(focus, buttons.length - 1)] : null;
-  const size = tv ? { width: 460, right: 56, bottom: 40, small: 15, title: 24, body: 16, button: 58 } : { width: 340, right: 20, bottom: 16, small: 12, title: 17, body: 13, button: 46 };
-  return (
-    <View accessibilityViewIsModal={!tv} style={{ position: 'absolute', right: size.right + insets.right, bottom: size.bottom + insets.bottom, width: size.width, maxWidth: '52%', gap: tv ? 14 : 10 }}>
-      <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.8)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
-        {!compact && (
-          <Pressable disabled={tv} onPress={onPlay} accessibilityRole="button" accessibilityLabel={title}>
-            <Artwork path={next.stillPath} size="w780" style={{ width: '100%', aspectRatio: 16 / 9 }} />
-            <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: tv ? 64 : 52, height: tv ? 64 : 52, borderRadius: 999, borderWidth: 2, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
-                <Feather name="play" size={tv ? 28 : 22} color="#fff" style={{ marginLeft: 3 }} />
-              </View>
-            </View>
-          </Pressable>
-        )}
-        <View style={{ padding: tv ? 18 : 12, gap: 3 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: size.small }} numberOfLines={1}>
-            {[t('player.next'), episodeCode(next.seasonNumber, next.episodeNumber), length].filter(Boolean).join(' · ')}
-          </Text>
-          <Text style={{ color: '#fff', fontSize: size.title, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
-          {next.overview ? <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: size.body, lineHeight: size.body * 1.35 }} numberOfLines={compact ? 2 : 3}>{next.overview}</Text> : null}
-        </View>
+  // TV: a compact card (the still small next to the text) so the credits keep the room; a phone keeps the big still.
+  const size = tv ? { width: 400, right: 40, bottom: 36, small: 12, title: 18, body: 12.5, button: 44, text: 16, icon: 18 } : { width: 340, right: 20, bottom: 16, small: 12, title: 17, body: 13, button: 46, text: 16, icon: 18 };
+  const playMark = (d: number, icon: number) => (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: d, height: d, borderRadius: 999, borderWidth: 2, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+        <Feather name="play" size={icon} color="#fff" style={{ marginLeft: 2 }} />
       </View>
-      <View style={{ flexDirection: 'row', gap: tv ? 14 : 10 }}>
+    </View>
+  );
+  const text = (
+    <View style={{ flex: tv ? 1 : undefined, minWidth: 0, padding: tv ? 0 : 12, gap: tv ? 1 : 3 }}>
+      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: size.small }} numberOfLines={1}>
+        {[t('player.next'), episodeCode(next.seasonNumber, next.episodeNumber), length].filter(Boolean).join(' · ')}
+      </Text>
+      <Text style={{ color: '#fff', fontSize: size.title, fontWeight: '700' }} numberOfLines={1}>{title}</Text>
+      {next.overview ? <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: size.body, lineHeight: Math.round(size.body * 1.3) }} numberOfLines={tv || compact ? 2 : 3}>{next.overview}</Text> : null}
+    </View>
+  );
+  return (
+    <View accessibilityViewIsModal={!tv} style={{ position: 'absolute', right: size.right + insets.right, bottom: size.bottom + insets.bottom, width: size.width, maxWidth: tv ? '46%' : '52%', gap: 10 }}>
+      {tv ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: 'rgba(0,0,0,0.8)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+          <View style={{ width: 150, aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: 'hidden' }}>
+            <Artwork path={next.stillPath} size="w342" style={{ width: '100%', height: '100%' }} />
+            {playMark(34, 15)}
+          </View>
+          {text}
+        </View>
+      ) : (
+        <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.8)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+          {!compact && (
+            <Pressable onPress={onPlay} accessibilityRole="button" accessibilityLabel={title}>
+              <Artwork path={next.stillPath} size="w780" style={{ width: '100%', aspectRatio: 16 / 9 }} />
+              {playMark(52, 22)}
+            </Pressable>
+          )}
+          {text}
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
           disabled={tv}
           onPress={onPlay}
@@ -82,8 +99,8 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
         >
           {countdown !== null && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${fill * 100}%`, backgroundColor: '#fff' }} />}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            <Feather name="play" size={tv ? 22 : 18} color="#000" />
-            <Text style={{ color: '#000', fontSize: tv ? 20 : 16, fontWeight: '700' }} numberOfLines={1}>
+            <Feather name="play" size={size.icon} color="#000" />
+            <Text style={{ color: '#000', fontSize: size.text, fontWeight: '700' }} numberOfLines={1}>
               {countdown !== null ? t('player.playIn', { n: Math.max(0, countdown) }) : t('player.next')}
             </Text>
           </View>
@@ -94,9 +111,9 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
             onPress={onStay}
             accessibilityRole="button"
             accessibilityLabel={t('player.watchCredits')}
-            style={{ height: size.button, paddingHorizontal: tv ? 22 : 14, borderRadius: radius.md, backgroundColor: '#5a5a5a', justifyContent: 'center', ...(focused === 'stay' ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
+            style={{ height: size.button, paddingHorizontal: tv ? 16 : 14, borderRadius: radius.md, backgroundColor: '#5a5a5a', justifyContent: 'center', ...(focused === 'stay' ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
           >
-            <Text style={{ color: '#fff', fontSize: tv ? 20 : 15, fontWeight: '600' }} numberOfLines={1}>{t('player.watchCredits')}</Text>
+            <Text style={{ color: '#fff', fontSize: tv ? size.text : 15, fontWeight: '600' }} numberOfLines={1}>{t('player.watchCredits')}</Text>
           </Pressable>
         )}
         {onEpisodes && (
@@ -107,7 +124,7 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
             accessibilityLabel={t('search.episodes')}
             style={{ width: size.button, height: size.button, borderRadius: radius.md, backgroundColor: '#5a5a5a', alignItems: 'center', justifyContent: 'center', ...(focused === 'episodes' ? { transform: [{ scale: 1.05 }], boxShadow: '0 0 0 3px #fff' } : null) }}
           >
-            <Feather name="list" size={tv ? 24 : 20} color="#fff" />
+            <Feather name="list" size={20} color="#fff" />
           </Pressable>
         )}
       </View>

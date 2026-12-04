@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, Linking, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { TV } from '../../components/screen';
 import { Focusable, SIDE } from '../../components/TvHome';
 import { ErrorState, FocusPressable, FocusRing, Lift } from '../../components/ui';
 import { initials } from '../../lib/tvDetail';
+import { rowScroll } from '../../lib/tvHome';
 import { knownFor, personFacts, personTitleHref, socialLinks, type PersonDetails, type PersonTitle } from '../../lib/person';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
@@ -20,8 +21,29 @@ export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, t, serverUrl, language } = useSession();
   const wide = useWide();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
+  // TV: Vidalune scrolls itself to the row with the focus (with its heading), in the middle of the
+  // screen, and again once the layout settles (the biography folds back up when it loses the focus).
+  const scroll = useRef<ScrollView>(null);
+  const rows = useRef(new Map<string, { y: number; h: number }>());
+  const active = useRef<string | null>(null);
+  const place = (key: string) => {
+    if (!TV) return;
+    if (key === 'top') return scroll.current?.scrollTo({ y: 0, animated: true });
+    const r = rows.current.get(key);
+    if (r) scroll.current?.scrollTo({ y: rowScroll(r.y, r.h, height), animated: true });
+  };
+  const rowProps = (key: string) => ({
+    onLayout: (y: number, h: number) => {
+      rows.current.set(key, { y, h });
+      if (active.current === key) place(key);
+    },
+    onCardFocus: () => {
+      active.current = key;
+      place(key);
+    },
+  });
   const q = useQuery({ queryKey: [serverUrl, 'person', id], queryFn: () => api.get<PersonDetails>(`/api/people/${id}`), staleTime: 10 * 60_000 });
   const seerr = useQuery({ queryKey: [serverUrl, 'seerr'], queryFn: () => api.get<{ enabled: boolean }>('/api/seerr'), staleTime: 5 * 60_000 });
   const canRequest = Boolean(seerr.data?.enabled);
@@ -66,7 +88,13 @@ export default function PersonScreen() {
         )}
         {TV && bio ? (
           // On the TV the story sits next to the photo; it can take the focus so the page can be scrolled.
-          <Focusable accessibilityRole="text">
+          <Focusable
+            accessibilityRole="text"
+            onFocus={() => {
+              active.current = 'top';
+              place('top');
+            }}
+          >
             {(focused) => (
               <View style={{ marginTop: 6, padding: 14, borderRadius: radius.lg, borderWidth: 2, borderColor: focused ? colors.ink : 'transparent', backgroundColor: colors.surface, maxWidth: 1100 }}>
                 <Text numberOfLines={focused ? undefined : 7} style={{ color: 'rgba(236,232,244,0.9)', fontSize: 16, lineHeight: 24 }}>{bio}</Text>
@@ -82,6 +110,8 @@ export default function PersonScreen() {
     <>
       <Stack.Screen options={{ title: p.name, headerShown: !TV }} />
       <ScrollView
+        ref={scroll}
+        scrollsChildToFocus={TV ? false : undefined}
         contentContainerStyle={{ paddingTop: TV ? 48 : 16, paddingBottom: 48, gap: 24 }}
         refreshControl={TV ? undefined : <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.accent} colors={[colors.accent]} />}
       >
@@ -104,18 +134,18 @@ export default function PersonScreen() {
           </View>
         )}
         {!p.complete && <Text style={{ color: colors.muted, fontSize: 13, paddingHorizontal: side }}>{t('person.incomplete')}</Text>}
-        <TitleRow title={t('person.inLibrary')} titles={p.library} canRequest={canRequest} side={side} />
-        <TitleRow title={t('person.other')} hint={canRequest ? t('person.otherHint') : t('person.otherNoRequests')} titles={p.other} canRequest={canRequest} side={side} />
+        <TitleRow title={t('person.inLibrary')} titles={p.library} canRequest={canRequest} side={side} {...rowProps('library')} />
+        <TitleRow title={t('person.other')} hint={canRequest ? t('person.otherHint') : t('person.otherNoRequests')} titles={p.other} canRequest={canRequest} side={side} {...rowProps('other')} />
       </ScrollView>
     </>
   );
 }
 
-function TitleRow({ title, hint, titles, canRequest, side }: { title: string; hint?: string; titles: PersonTitle[]; canRequest: boolean; side: number }) {
+function TitleRow({ title, hint, titles, canRequest, side, onLayout, onCardFocus }: { title: string; hint?: string; titles: PersonTitle[]; canRequest: boolean; side: number; onLayout: (y: number, h: number) => void; onCardFocus: () => void }) {
   if (!titles.length) return null;
   const card = TV ? 150 : 110;
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 4 }} onLayout={(e) => onLayout(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
       <Text style={{ color: colors.ink, fontSize: TV ? 20 : 18, fontWeight: '700', paddingHorizontal: side }} accessibilityRole="header">{title}</Text>
       {hint ? <Text style={{ color: colors.muted, fontSize: TV ? 15 : 13, paddingHorizontal: side }}>{hint}</Text> : null}
       <FlatList
@@ -128,7 +158,7 @@ function TitleRow({ title, hint, titles, canRequest, side }: { title: string; hi
           const href = personTitleHref(item, canRequest);
           const label = [item.title, item.year, item.role].filter(Boolean).join(', ');
           return (
-            <FocusPressable accessibilityRole={href ? 'button' : 'text'} accessibilityLabel={label} focusable={TV ? true : undefined} onPress={href ? () => router.push(href as never) : undefined} style={{ width: card }}>
+            <FocusPressable accessibilityRole={href ? 'button' : 'text'} accessibilityLabel={label} focusable={TV ? true : undefined} onFocus={onCardFocus} onPress={href ? () => router.push(href as never) : undefined} style={{ width: card }}>
               {(focused) => (
                 <>
                   <Lift focused={focused}>
