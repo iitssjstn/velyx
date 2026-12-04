@@ -1436,6 +1436,19 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.19 in alle `package.json`'s, `app/app.json` (versionCode 20019) en beide lockfiles. De app verandert, dus de
   release bouwt de APK en het `.aab`. README bijgewerkt.
 
+## Versie 0.20.20 (in aanbouw: tv-kaart volgende aflevering)
+
+- Eigenaar (4 dec): "Doe B maar, bouw het maar" (zie "Gemeld tijdens het testen"). Alleen de app, alleen de tv; telefoon
+  ongewijzigd. Nog geen versienummer en geen PR.
+- **Geen "Skip credits" onder de kaart**: de overslaanknop alleen als de kaart er niet staat (`skipOffered` in
+  `lib/upNext.ts`, getest), ook als het beeld klein is (de speler kreeg toen `upNext: null`).
+- **Kleinere kaart (voorstel B)**: `UpNextPanel` op de tv 400 breed (hooguit 46 %), 40 van de rand: still 150 breed naast
+  de tekst (soort/code/lengte, titel, 2 regels), knoppen 44 hoog met tekst 16. Het kleine beeld linksboven is op de tv
+  50 % van het scherm (was 38 %, `shrunkFrame`) en blijft links van de kaart.
+- Tests: `upNext.test.ts` (beeld links van de kaart, `skipOffered`); app 449 tests, typecheck (ook `--noUnusedLocals`)
+  en de Android-bundel slagen. Op de Chromecast te bekijken.
+- Nog open voor 0.20.20 (wacht op de eigenaar): tv-bovenbalk zonder My list/Admin, persoonspagina op de tv.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -1606,7 +1619,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   onder de nieuwe kaart. Fix: geen overslaanknop zolang de kaart er staat (`showNext`). Kaart: op de tv 460 breed (bijna de
   helft van 960) met een grote still, 3 regels tekst en knoppen van 58. Voorbeelden naar de eigenaar: A (zelfde opbouw,
   330 breed, still 150 hoog, 2 regels, knoppen 44, beeld iets groter 44 %) en B (still klein naast de tekst, 400 breed,
-  beeld 52 %). Wacht op zijn keuze en aanpassingen; alleen de app, samen met de andere tv-punten in 0.20.20.
+  beeld 52 %). Eigenaar (4 dec): "Doe B maar, bouw het maar"; gebouwd voor 0.20.20 (zie daar).
 
 - **Tv-persoonspagina: rijen niet goed in beeld bij een lange biografie** (eigenaar 3 dec, foto van een acteur op de tv;
   nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen, `app/src/app/person/[id].tsx`): op de tv klapt de biografie

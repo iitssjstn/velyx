@@ -16,7 +16,7 @@ import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineS
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
 import { UpNextBackdrop, UpNextPanel } from '../../../components/UpNextPanel';
-import { shrunkFrame, upNextButtons } from '../../../lib/upNext';
+import { shrunkFrame, skipOffered, upNextButtons } from '../../../lib/upNext';
 import { SeekPreview, useThumbnails } from '../../../components/SeekPreview';
 import { CastReceiver, RemoteKeys, type CastCommand } from '../../../../modules/vidalune-tv';
 import { TV, castRemoteOrientation, playbackOrientation, playerScreenState } from '../../../components/screen';
@@ -1327,7 +1327,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     // and for an episode last a line to report an intro or credits that is not right.
     items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, audio: qualityLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
     selected: { subtitles: subtitle ? subtitleOptions.findIndex((o) => o.key === subtitle.key) + 1 : 0, audio: Math.max(0, audioTracks.findIndex((a) => a.index === audioIndex)) },
-    skip: Boolean(askSkip && !showNext),
+    skip: skipOffered(Boolean(askSkip), showNext),
     upNext: showNext,
     upNextButtons: upNextButtons(ended, Boolean(item.showId)),
     resumeAsk: resumeAsk !== null,
@@ -1494,7 +1494,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
             selected={tvContext.selected}
             marks={segmentMarks(item.segments, item.fileId, duration)}
             seekStep={seekStep}
-            skipLabel={askSkip ? skipLabel(askSkip.kind, t) : null}
+            skipLabel={askSkip && skipOffered(true, showNext) ? skipLabel(askSkip.kind, t) : null /* never under the next-episode card */}
             captions={subtitle ? captionLabel(subtitle) : null}
             resume={resumeAsk !== null ? { at: resumeAsk } : null}
             upNext={showNext && item.next && !postPlay ? { label: `${episodeCode(item.next.seasonNumber, item.next.episodeNumber)}${item.next.title ? ` · ${item.next.title}` : ''}`, countdown: countdown ?? 0, ended } : null}

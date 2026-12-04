@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { countdownFill, nextMinutes, shrunkFrame, upNextButtons } from './upNext';
+import { countdownFill, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
 
 describe('shrunkFrame', () => {
-  it('puts the small picture in the top left, about a third of a TV screen', () => {
-    expect(shrunkFrame(960, 540, true)).toEqual({ left: 38, top: 43, width: 365, height: 205 });
+  it('puts the small picture in the top left, half of a TV screen', () => {
+    expect(shrunkFrame(960, 540, true)).toEqual({ left: 38, top: 43, width: 480, height: 270 });
   });
   it('is a bit larger on a phone and keeps the screen shape', () => {
     const f = shrunkFrame(800, 360, false);
     expect(f).toEqual({ left: 32, top: 22, width: 352, height: 158 });
     expect(f.width / f.height).toBeCloseTo(800 / 360, 1);
   });
-  it('leaves the right half free for the card', () => {
-    for (const [w, h, tv] of [[960, 540, true], [1920, 1080, true], [800, 360, false], [915, 412, false]] as const) {
-      const f = shrunkFrame(w, h, tv);
+  it('leaves the right half free for the card on a phone', () => {
+    for (const [w, h] of [[800, 360], [915, 412]] as const) {
+      const f = shrunkFrame(w, h, false);
       expect(f.left + f.width).toBeLessThan(w * 0.5);
+    }
+  });
+  it('stays left of the TV card (400 wide, 40 from the right)', () => {
+    for (const [w, h] of [[960, 540], [1920, 1080]] as const) {
+      const f = shrunkFrame(w, h, true);
+      expect(f.left + f.width).toBeLessThan(w - (40 + 400) * (w / 960));
     }
   });
 });
@@ -44,5 +50,13 @@ describe('upNextButtons', () => {
     expect(upNextButtons(true, true)).toEqual(['next', 'episodes']);
     expect(upNextButtons(false, false)).toEqual(['next', 'stay']);
     expect(upNextButtons(true, false)).toEqual(['next']);
+  });
+});
+
+describe('skipOffered', () => {
+  it('hides "Skip credits" while the next-episode card shows', () => {
+    expect(skipOffered(true, false)).toBe(true);
+    expect(skipOffered(true, true)).toBe(false);
+    expect(skipOffered(false, false)).toBe(false);
   });
 });
