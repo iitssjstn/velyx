@@ -1600,6 +1600,14 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Tv: "Skip credits" onder de kaart met de volgende aflevering, kaart te groot** (eigenaar 4 dec, foto van Jack Ryan op
+  0.20.19; nog niet bouwen tot hij het zegt). Oorzaak "Skip credits" (code nagelopen): zolang het beeld klein is
+  (`postPlay`) krijgt `TvPlayer` `upNext: null`, en de overslaanknop verbergt zich alleen als `upNext` er is; dus staat hij
+  onder de nieuwe kaart. Fix: geen overslaanknop zolang de kaart er staat (`showNext`). Kaart: op de tv 460 breed (bijna de
+  helft van 960) met een grote still, 3 regels tekst en knoppen van 58. Voorbeelden naar de eigenaar: A (zelfde opbouw,
+  330 breed, still 150 hoog, 2 regels, knoppen 44, beeld iets groter 44 %) en B (still klein naast de tekst, 400 breed,
+  beeld 52 %). Wacht op zijn keuze en aanpassingen; alleen de app, samen met de andere tv-punten in 0.20.20.
+
 - **Tv-persoonspagina: rijen niet goed in beeld bij een lange biografie** (eigenaar 3 dec, foto van een acteur op de tv;
   nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen, `app/src/app/person/[id].tsx`): op de tv klapt de biografie
   helemaal open zolang hij de focus heeft (anders 7 regels). Bij ↓ naar de eerste rij schuift Android de pagina op de
