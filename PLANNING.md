@@ -1440,7 +1440,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 ## Versie 0.20.20 (tv: kaart volgende aflevering, bovenbalk, persoonspagina)
 
 - Eigenaar (4 dec): "Doe B maar, bouw het maar" (zie "Gemeld tijdens het testen"). Alleen de app, alleen de tv; telefoon
-  ongewijzigd. Nog geen versienummer en geen PR.
+  ongewijzigd.
 - **Geen "Skip credits" onder de kaart**: de overslaanknop alleen als de kaart er niet staat (`skipOffered` in
   `lib/upNext.ts`, getest), ook als het beeld klein is (de speler kreeg toen `upNext: null`).
 - **Kleinere kaart (voorstel B)**: `UpNextPanel` op de tv 400 breed (hooguit 46 %), 40 van de rand: still 150 breed naast
