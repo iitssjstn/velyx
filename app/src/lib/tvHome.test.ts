@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { translator } from './i18n';
-import { cardFacts, cardTile, discoverTile, heroPick, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
+import { cardFacts, cardTile, discoverTile, heroPick, hiddenTab, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
 import type { ContinueItem, HomeData, MovieCard, ShowCard } from './types';
 
 const t = translator('nl');
@@ -97,5 +97,13 @@ describe('tv home', () => {
       vi.useRealTimers();
     }
   });
-});
 
+  it('skips hidden tabs in the top bar (My list and Admin are not tabs on the TV)', () => {
+    expect(hiddenTab({ display: 'none' })).toBe(true);
+    expect(hiddenTab([{ flex: 1 }, { display: 'none' }])).toBe(true);
+    expect(hiddenTab([[{ display: 'none' }]])).toBe(true);
+    expect(hiddenTab(undefined)).toBe(false);
+    expect(hiddenTab({ display: 'flex' })).toBe(false);
+    expect(hiddenTab(null)).toBe(false);
+  });
+});

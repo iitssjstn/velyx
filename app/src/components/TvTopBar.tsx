@@ -5,7 +5,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Logo } from './Logo';
 import { useTvFocus } from './useTvFocus';
 import { colors, radius } from '../lib/theme';
-import { overHero } from '../lib/tvHome';
+import { hiddenTab, overHero } from '../lib/tvHome';
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
 const ICONS: Record<string, IconName> = { home: 'home', movies: 'film', shows: 'tv', genres: 'tag', search: 'search', account: 'user' };
@@ -36,15 +36,16 @@ export const TV_TOP_BAR = 60;
  * hero's artwork (darker at the top, so it stays readable); elsewhere on the background colour.
  */
 export function TvTopBar({ state, descriptors, navigation }: BottomTabBarProps) {
-  const tabs = state.routes.map((route, i) => {
+  const tabs = state.routes.flatMap((route, i) => {
     const options = descriptors[route.key]!.options;
+    if (hiddenTab(options.tabBarItemStyle)) return [];
     const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : (options.title ?? route.name);
     const active = state.index === i;
     const onPress = () => {
       const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
       if (!active && !event.defaultPrevented) navigation.navigate(route.name, route.params);
     };
-    return { key: route.key, name: route.name, label, active, onPress };
+    return [{ key: route.key, name: route.name, label, active, onPress }];
   });
   const right = new Set(['search', 'account']);
   // See-through only over Home's hero; on its rows (and elsewhere) on the background colour.

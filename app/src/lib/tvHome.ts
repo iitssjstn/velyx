@@ -85,6 +85,15 @@ export function rowScroll(top: number, height: number, visible: number, atLeast 
 }
 
 /**
+ * Whether a tab is hidden (`href: null` in expo-router marks it with `display: 'none'`): the TV's top
+ * bar skips it, as the phone's tab bar does (My list and Admin are not tabs on the TV).
+ */
+export function hiddenTab(style: unknown): boolean {
+  if (Array.isArray(style)) return style.some(hiddenTab);
+  return typeof style === 'object' && style !== null && (style as { display?: unknown }).display === 'none';
+}
+
+/**
  * Whether the TV's top bar lies see-through over Home's hero (true) or on the background colour
  * (false, once a row below the hero has the focus). Home sets it, the top bar follows it.
  */

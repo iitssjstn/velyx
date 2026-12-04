@@ -1436,7 +1436,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.19 in alle `package.json`'s, `app/app.json` (versionCode 20019) en beide lockfiles. De app verandert, dus de
   release bouwt de APK en het `.aab`. README bijgewerkt.
 
-## Versie 0.20.20 (in aanbouw: tv-kaart volgende aflevering)
+## Versie 0.20.20 (in aanbouw: tv-kaart volgende aflevering, bovenbalk, persoonspagina)
 
 - Eigenaar (4 dec): "Doe B maar, bouw het maar" (zie "Gemeld tijdens het testen"). Alleen de app, alleen de tv; telefoon
   ongewijzigd. Nog geen versienummer en geen PR.
@@ -1447,7 +1447,14 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   50 % van het scherm (was 38 %, `shrunkFrame`) en blijft links van de kaart.
 - Tests: `upNext.test.ts` (beeld links van de kaart, `skipOffered`); app 449 tests, typecheck (ook `--noUnusedLocals`)
   en de Android-bundel slagen. Op de Chromecast te bekijken.
-- Nog open voor 0.20.20 (wacht op de eigenaar): tv-bovenbalk zonder My list/Admin, persoonspagina op de tv.
+- **Tv-bovenbalk zonder My list en Admin** (eigenaar 4 dec: "Ja bouw dat ook maar"; "admin weghalen op de tv want dat
+  is eigenlijk niet nodig"): `TvTopBar` slaat verborgen tabbladen over (`hiddenTab` in `lib/tvHome.ts`, getest), zoals de
+  tabbalk van de telefoon. Op de tv: Home, Films, Series, Genres, Zoeken en Account; het zoekicoon valt niet meer over
+  een ander tabblad.
+- **Persoonspagina op de tv**: Vidalune schuift zelf (`scrollsChildToFocus` uit): de rij met de focus met kop in het
+  midden (`rowScroll`), opnieuw als de lay-out verandert (de biografie klapt dicht als hij de focus verliest); de
+  biografie schuift naar boven.
+- App 450 tests, typecheck (ook `--noUnusedLocals`) en de Android-bundel slagen. Op de Chromecast te bekijken.
 
 ## Versie 0.19.11
 
