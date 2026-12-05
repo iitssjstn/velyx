@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
-import { classify, FRAME_H, FRAME_W, findCredits, frameDiff, frameStats, pictureEdge, refineStart, type FrameStats } from '../src/services/segments/visual.js';
+import { classify, creditsLeadIn, FRAME_H, FRAME_W, findCredits, frameDiff, frameStats, pictureEdge, refineStart, type FrameStats } from '../src/services/segments/visual.js';
 import { chapterSegments, parseChapters } from '../src/services/segments/chapters.js';
 import { ffmpegFrameReader, ffprobeChapterReader } from '../src/services/segments/readers.js';
 import { detectEpisode, type EpisodeAudio } from '../src/services/segments/detect.js';
@@ -101,6 +101,21 @@ describe('recognising credits in the picture', () => {
     expect(findCredits(timeline([['shot', 100], ['overlay', 20], ['shot', 40]]), 160)).toBeNull();
     // Text over the picture before a card: the card is the credits.
     expect(findCredits(timeline([['shot', 60], ['overlay', 40], ['shot', 20], ['credits', 40]]), 160)).toMatchObject({ start: 120, kind: 'card' });
+  });
+
+  it('lets a styled opening before the cards count for a movie, with picture between the names', () => {
+    // Names over the picture, 8 s of artwork between them, then the plain cards from 180 s.
+    const styled = timeline([['shot', 100], ['overlay', 8], ['shot', 8], ['overlay', 8], ['shot', 8], ['overlay', 8], ['shot', 8], ['overlay', 8], ['shot', 8], ['overlay', 8], ['shot', 8], ['credits', 60]]);
+    const cards = findCredits(styled, 240)!;
+    expect(cards).toMatchObject({ start: 180, kind: 'card' });
+    expect(creditsLeadIn(styled, cards.start)).toBe(100);
+    // Text over the picture that ends well before the cards (a caption in the last scene) is not the opening.
+    const caption = timeline([['shot', 60], ['overlay', 40], ['shot', 20], ['credits', 40]]);
+    expect(creditsLeadIn(caption, 120)).toBe(120);
+    // A few seconds of text just before the cards: too little to count.
+    expect(creditsLeadIn(timeline([['shot', 100], ['overlay', 4], ['shot', 10], ['credits', 60]]), 114)).toBe(114);
+    // Nothing but scenes before the cards.
+    expect(creditsLeadIn(timeline([['shot', 100], ['credits', 60]]), 100)).toBe(100);
   });
 
   it('compares frames by their coarse picture', () => {

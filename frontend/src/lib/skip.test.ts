@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSeek, creditsPlaying, SEEK_COMBINE_MS, skipAt, skipWindow, upNextStart, type EpisodeSegments } from './player';
+import { addSeek, creditsPlaying, movieEndWindow, SEEK_COMBINE_MS, skipAt, skipWindow, upNextStart, type EpisodeSegments } from './player';
 import { parseClock } from './format';
 
 const seg: EpisodeSegments = { fileId: 7, intro: { start: 60, end: 95 }, credits: { start: 1300, end: 1380 }, postCredits: null, manual: false };
@@ -95,5 +95,16 @@ describe('seeking by several presses', () => {
     expect(addSeek(c, 1500 + SEEK_COMBINE_MS, 95, 10, 500)).toMatchObject({ target: 105, total: 10 });
     expect(addSeek(null, 0, 3, -10, 500).target).toBe(0);
     expect(addSeek(null, 0, 495, 30, 500).target).toBe(500);
+  });
+});
+
+describe('the card at the end of a movie', () => {
+  it('shows from the credits until a scene after them, or in the last seconds without credits', () => {
+    expect(movieEndWindow(seg, 7, 1400)).toEqual({ from: 1300, until: 1400 });
+    expect(movieEndWindow({ ...seg, postCredits: { start: 1380, end: 1400 } }, 7, 1400)).toEqual({ from: 1300, until: 1380 });
+    expect(movieEndWindow(null, 7, 1400)).toEqual({ from: 1388, until: 1400 });
+    // Credits of another file do not count.
+    expect(movieEndWindow(seg, 8, 1400)).toEqual({ from: 1388, until: 1400 });
+    expect(movieEndWindow(seg, 7, 0)).toBeNull();
   });
 });

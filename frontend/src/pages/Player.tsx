@@ -35,8 +35,8 @@ import { api, ApiError, errorMessage, request } from '../lib/api';
 import { detectCapabilities } from '../lib/codecs';
 import { channelLabel, codecName, episodeCode, formatClock, imageUrl } from '../lib/format';
 import { AUDIO_MODES, audioModeOf, audioModePrefs, getPrefs, normalizeLanguage, sameLanguage, setPrefs, usePrefs, type PlaybackPrefs } from '../lib/prefs';
-import { addSeek, creditsPlaying, initialSubtitle, isTyping, onPlaybackEndpoint, preferredAudioIndex, SEEK_COMBINE_MS, selectDirectPlayback, skipAt, startPosition, subtitleDelayUrl, subtitleName, upNextStart, withParam, type EpisodeSegments, type LanguagePreferences, type PendingSeek, type SkipAction } from '../lib/player';
-import type { EpisodeDetail, MediaFileInfo, MovieDetail, PlaybackInfo, SubtitleOption } from '../lib/types';
+import { addSeek, creditsPlaying, initialSubtitle, movieEndWindow, isTyping, onPlaybackEndpoint, preferredAudioIndex, SEEK_COMBINE_MS, selectDirectPlayback, skipAt, startPosition, subtitleDelayUrl, subtitleName, upNextStart, withParam, type EpisodeSegments, type LanguagePreferences, type PendingSeek, type SkipAction } from '../lib/player';
+import type { EpisodeDetail, MediaFileInfo, MovieDetail, MovieSuggestion, PlaybackInfo, SubtitleOption } from '../lib/types';
 import { defaultOnlineLanguage } from '../lib/online-subtitles';
 import { OnlineSubtitles } from '../components/OnlineSubtitles';
 import { SeekPreview } from '../components/SeekPreview';
@@ -46,6 +46,7 @@ import { SubtitleOverlay } from '../components/SubtitleOverlay';
 import { CastSubtitleSettings } from '../components/CastSubtitleSettings';
 import { PlaybackBadge, PlaybackUnavailable } from '../components/PlaybackDetails';
 import { UpNext } from '../components/UpNext';
+import { WatchThisToo } from '../components/WatchThisToo';
 import { SegmentReport, reportFound } from '../components/SegmentReport';
 import { useCast } from '../lib/cast';
 import { currentLanguage, intlLocale, languageLabel, t, useT, type MessageKey } from '../i18n';
@@ -282,6 +283,8 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   // Buffering for a long time without progress: offer a retry instead of an endless spinner.
   const [stalled, setStalled] = useState(false);
   const [ended, setEnded] = useState(false);
+  /** Watch credits on the card at the end of a movie: the picture full size until the end. */
+  const [movieEndDismissed, setMovieEndDismissed] = useState(false);
   // The picture fades in once the first frame is there (smooth start, also after the next episode begins).
   const [revealed, setRevealed] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -903,6 +906,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
     setRevealed(false);
     setCountdown(null);
     setUpNextDismissed(false);
+    setMovieEndDismissed(false);
     setStartChoice(null);
     setShowHelp(false);
     autoSkipped.current.clear();
@@ -1035,6 +1039,8 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
     const total = totalDuration || v?.duration || 0;
     if (v && item.data) void saveSpot(item.data, total, total)?.then(() => qc.invalidateQueries({ queryKey: ['home'] }));
     if (next && getPrefs().autoplayNext && !upNextDismissed) setCountdown((c) => c ?? getPrefs().autoplayCountdown);
+    // A movie played to the end: back to its page.
+    if (item.data?.kind === 'movie' && !mini) exit();
   };
 
   const onError = async () => {
@@ -1154,12 +1160,29 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   const upNextAt = next ? upNextStart(item.data?.segments, file?.id, totalDuration, prefs.autoplayCountdown) : null;
   const nearEnd = upNextAt !== null && time >= upNextAt;
   const showUpNext = Boolean(next) && !mini && !error && (ended || (nearEnd && !upNextDismissed));
-  // The end of an episode with a next one: the picture moves aside for the Next episode card.
-  const postPlay = showUpNext;
+  // The end of a movie: the picture moves aside for "Watch this too" while the credits play; at the
+  // very end the player closes (a scene after the credits plays full size first).
+  const isMovie = item.data?.kind === 'movie';
+  const movieEnd = isMovie ? movieEndWindow(item.data?.segments, file?.id, totalDuration) : null;
+  const showMovieEnd = Boolean(movieEnd) && !mini && !error && !cast.active && !movieEndDismissed && !ended && time >= movieEnd!.from && time < movieEnd!.until;
+  const suggestion = useQuery({
+    queryKey: ['movie-suggestion', id],
+    queryFn: () => api.get<{ suggestion?: MovieSuggestion | null }>(`/api/movies/${id}/suggestion`).then((r) => r.suggestion ?? null),
+    // Asked a minute before the card shows, so it is there in time.
+    enabled: Boolean(movieEnd) && time >= movieEnd!.from - 60,
+    staleTime: 5 * 60_000,
+  });
+  // The end of an episode with a next one, or of a movie: the picture moves aside for the card.
+  const postPlay = showUpNext || showMovieEnd;
   const stayInEpisode = () => {
     setCountdown(null);
     if (!ended) setUpNextDismissed(true);
   };
+  const playSuggestion = () => {
+    if (suggestion.data) onPlayItem('movie', suggestion.data.id);
+  };
+  // Behind the small picture: the next episode's (or the suggested movie's) picture.
+  const postPlayPicture = next ? imageUrl(next.stillPath ?? item.data?.showBackdrop, 'w1280') : imageUrl(suggestion.data?.backdropPath ?? item.data?.backdrop, 'w1280');
   // Ready before it is needed: the next episode starts without waiting for its details.
   useEffect(() => {
     if (postPlay && next) void qc.prefetchQuery({ queryKey: ['play-item', 'episode', next.id], queryFn: () => loadItem('episode', next.id), staleTime: 60_000, gcTime: 120_000 });
@@ -1381,11 +1404,9 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       )}
 
       {/* Behind the shrunken picture at the end: the next episode's picture, fading in. */}
-      {!mini && next && (
+      {!mini && (next || isMovie) && (
         <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700 ${postPlay ? 'opacity-100' : 'opacity-0'}`}>
-          {postPlay && (imageUrl(next.stillPath ?? item.data?.showBackdrop, 'w1280') ?? null) && (
-            <img src={imageUrl(next.stillPath ?? item.data?.showBackdrop, 'w1280')!} alt="" className="h-full w-full scale-105 object-cover blur-[2px]" />
-          )}
+          {postPlay && postPlayPicture && <img src={postPlayPicture} alt="" className="h-full w-full scale-105 object-cover blur-[2px]" />}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-black/35" />
         </div>
       )}
@@ -1448,6 +1469,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
           onClick={() => {
             if (mini) onRestore();
             // The small picture at the end: back to the credits, full size.
+            else if (showMovieEnd) setMovieEndDismissed(true);
             else if (postPlay) stayInEpisode();
             else if (menu) setMenu(null);
             else togglePlay();
@@ -1573,7 +1595,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
           <span className="rounded-full bg-black/60 px-5 py-2 font-display text-2xl font-semibold tabular-nums backdrop-blur sm:text-3xl">{seekFlash.total > 0 ? `+${seekFlash.total}` : `−${Math.abs(seekFlash.total)}`}</span>
         </div>
       )}
-      {!mini && askSkip && !showUpNext && !showUnavailable && (
+      {!mini && askSkip && !postPlay && !showUnavailable && (
         <button
           type="button"
           onClick={(e) => {
@@ -1615,7 +1637,8 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
           onEpisodes={exit}
         />
       )}
-      {!mini && ended && !next && !error && (
+      {showMovieEnd && <WatchThisToo suggestion={suggestion.data ?? null} onPlay={playSuggestion} onStay={() => setMovieEndDismissed(true)} onBack={exit} />}
+      {!mini && ended && !next && !isMovie && !error && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black/60">
           <div className="text-center">
             <p className="font-display text-2xl font-semibold">{t('player.finished')}</p>

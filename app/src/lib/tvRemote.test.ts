@@ -236,3 +236,14 @@ describe('the question at the start', () => {
     expect(pressKey(initialTvState(), 'down', c).state.open).toBe('none');
   });
 });
+
+describe('the card at the end of a movie', () => {
+  it('leaves with ✕ and with Back, and plays the suggestion with OK', () => {
+    const c: TvContext = { buttons: [], tabs: [], items: {}, selected: {}, skip: false, upNext: true, upNextButtons: ['next', 'stay', 'leave'], upNextBackLeaves: true };
+    expect(pressKey(initialTvState(), 'ok', c).action).toEqual({ type: 'next' });
+    expect(pressKey({ ...initialTvState(), nextFocus: 2 }, 'ok', c).action).toEqual({ type: 'leave' });
+    expect(pressKey(initialTvState(), 'back', c).action).toEqual({ type: 'leave' });
+    // The card of a next episode keeps Back for Watch credits.
+    expect(pressKey(initialTvState(), 'back', { ...c, upNextBackLeaves: false }).action).toEqual({ type: 'dismissNext' });
+  });
+});

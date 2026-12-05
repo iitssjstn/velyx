@@ -41,6 +41,36 @@ function movieReader(creditsAt: (file: string) => number | null, reads: string[]
   };
 }
 
+/**
+ * A movie whose credits open with names over the picture (a smooth shot with lines of text, 8 s of
+ * artwork between them) from `styledAt`, then plain cards from `cardsAt`.
+ */
+function styledReader(styledAt: number, cardsAt: number): FrameReader {
+  const shot = (seed: number) => {
+    const f = new Uint8Array(FRAME_W * FRAME_H);
+    for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) f[y * FRAME_W + x] = Math.round(40 + ((x + seed) % FRAME_W) / 2.5 + y / 3);
+    return f;
+  };
+  const names = (seed: number) => {
+    const f = shot(seed);
+    for (let line = 0; line < 4; line++) {
+      const y0 = 20 + line * 25 + (seed % 10);
+      for (let y = y0; y < y0 + 4; y++) for (let x = 90; x < 230; x++) if (x % 7 < 3 && (x >> 4) % 3 !== 2) f[y * FRAME_W + x] = 250;
+    }
+    return f;
+  };
+  return async (_file, start, duration, mode) => {
+    const step = mode === 'keyframes' ? 2 : 0.5;
+    const out: FrameStats[] = [];
+    for (let t = start; t < Math.min(start + duration, DURATION); t += step) {
+      const seed = Math.round(t * 2) + 1;
+      const kind = t >= cardsAt ? picture('credits', seed) : t >= styledAt ? (Math.floor((t - styledAt) / 8) % 2 === 0 ? names(seed) : shot(seed)) : picture('scene', seed);
+      out.push(frameStats(kind, t));
+    }
+    return out;
+  };
+}
+
 let env: TestEnv | null = null;
 afterEach(async () => {
   await env?.cleanup();
@@ -104,6 +134,13 @@ describe('movie credits detection', () => {
     expect(reads).toEqual([]);
   });
 
+  it('starts the credits at their styled opening, not at the plain cards after it', async () => {
+    const h = await setup(['Dune (2021).mkv'], { frameReader: styledReader(5200, 5400) });
+    const row = h.env.ctx.db.select().from(movieSegments).get()!;
+    expect(row.creditsStart).not.toBeNull();
+    expect(Math.abs(row.creditsStart! - 5200)).toBeLessThanOrEqual(1);
+  });
+
   it('takes the credits from chapter markers without reading the picture', async () => {
     const reads: string[] = [];
     const h = await setup(['Interstellar (2014).mkv'], {
@@ -130,34 +167,28 @@ describe('movie credits detection', () => {
     expect((await h.get(`/api/movies/${h.id('Interstellar')}`)).segments).toBeNull();
   });
 
-  it('counts a movie as watched from where its credits start, otherwise at 95 %', async () => {
-    const h = await setup(['Interstellar (2014).mkv', 'Arrival (2016).mkv'], {
-      frameReader: movieReader((f) => (f.includes('Interstellar') ? CREDITS_AT : null)),
+  it('counts a movie as watched at 90 %, not where its credits start', async () => {
+    const h = await setup(['Interstellar (2014).mkv'], {
+      frameReader: movieReader(() => CREDITS_AT),
     });
     const interstellar = h.id('Interstellar');
-    const arrival = h.id('Arrival');
-    // Just before the credits: not yet.
-    expect((await h.post({ movieId: interstellar, positionSec: 5300, durationSec: DURATION })).json()).toMatchObject({ completed: false });
-    expect((await h.post({ movieId: interstellar, positionSec: 5410, durationSec: DURATION })).json()).toMatchObject({ completed: true, positionSec: 0 });
-    // No credits known: 90 % is not enough any more, 95 % is.
-    expect((await h.post({ movieId: arrival, positionSec: 5410, durationSec: DURATION })).json()).toMatchObject({ completed: false });
-    expect((await h.post({ movieId: arrival, positionSec: 5700, durationSec: DURATION })).json()).toMatchObject({ completed: true });
+    h.env.ctx.db.insert(movieSegments).values({ movieId: interstellar, status: 'analyzed', version: 1, creditsStart: 4800, creditsEnd: DURATION, creditsConfidence: 'high', creditsSource: 'chapters' }).onConflictDoUpdate({ target: movieSegments.movieId, set: { creditsStart: 4800, creditsConfidence: 'high' } }).run();
+    // Past the start of the credits but under 90 %: not yet watched.
+    expect((await h.post({ movieId: interstellar, positionSec: 5000, durationSec: DURATION })).json()).toMatchObject({ completed: false });
+    expect((await h.post({ movieId: interstellar, positionSec: DURATION * 0.9 + 1, durationSec: DURATION })).json()).toMatchObject({ completed: true, positionSec: 0 });
   });
 });
 
-describe('episodes count as watched at their credits', () => {
-  it('uses sure (or hand-set) credits, not a weak guess', async () => {
+describe('episodes count as watched at 90 %', () => {
+  it('also when sure credits start earlier', async () => {
     env = await createTestEnv();
     const admin = await setupAdmin(env.app);
     touch(path.join(env.mediaDir, 'tv', 'Breaking Bad', 'S01E01.mkv'));
-    touch(path.join(env.mediaDir, 'tv', 'Breaking Bad', 'S01E02.mkv'));
     await addLibrary(env, admin, 'shows', 'tv');
-    const [a, b] = env.ctx.db.select().from(episodes).all().sort((x, y) => x.episodeNumber - y.episodeNumber);
-    const row = { status: 'analyzed' as const, method: 'automatic' as const, version: 1, creditsStart: 2700, creditsEnd: 3000 };
-    env.ctx.db.insert(episodeSegments).values([{ ...row, episodeId: a.id, creditsConfidence: 'high' }, { ...row, episodeId: b.id, creditsConfidence: 'low' }]).run();
-    const post = (episodeId: number, positionSec: number) => env!.app.inject({ method: 'POST', url: '/api/progress', headers: { cookie: admin }, payload: { episodeId, positionSec, durationSec: 3000 } });
-    expect((await post(a.id, 2650)).json()).toMatchObject({ completed: false });
-    expect((await post(a.id, 2710)).json()).toMatchObject({ completed: true });
-    expect((await post(b.id, 2710)).json()).toMatchObject({ completed: false });
+    const [a] = env.ctx.db.select().from(episodes).all();
+    env.ctx.db.insert(episodeSegments).values({ episodeId: a.id, status: 'analyzed', method: 'automatic', version: 1, creditsStart: 2400, creditsEnd: 3000, creditsConfidence: 'high' }).run();
+    const post = (positionSec: number) => env!.app.inject({ method: 'POST', url: '/api/progress', headers: { cookie: admin }, payload: { episodeId: a.id, positionSec, durationSec: 3000 } });
+    expect((await post(2500)).json()).toMatchObject({ completed: false });
+    expect((await post(2710)).json()).toMatchObject({ completed: true });
   });
 });

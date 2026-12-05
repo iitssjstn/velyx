@@ -15,8 +15,8 @@ import { useCastStatus } from '../../../components/CastStatus';
 import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineSubtitles';
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
-import { UpNextBackdrop, UpNextPanel } from '../../../components/UpNextPanel';
-import { shrunkFrame, skipOffered, upNextButtons } from '../../../lib/upNext';
+import { MovieEndPanel, UpNextBackdrop, UpNextPanel, type MovieSuggestion } from '../../../components/UpNextPanel';
+import { movieEndButtons, shrunkFrame, skipOffered, upNextButtons } from '../../../lib/upNext';
 import { SeekPreview, useThumbnails } from '../../../components/SeekPreview';
 import { CastReceiver, RemoteKeys, type CastCommand } from '../../../../modules/vidalune-tv';
 import { TV, castRemoteOrientation, playbackOrientation, playerScreenState } from '../../../components/screen';
@@ -38,7 +38,7 @@ import { castConnectData, castGiven, castPlayerState, castSubtitleFor, castSubti
 import { choiceFor, initialSubtitle, type SubtitlePrefs } from '../../../lib/subtitles';
 import { errorMessage } from '../../../lib/connection';
 import { useSession } from '../../../lib/session';
-import { addSeek, justSkipped, SEEK_COMBINE_MS, SEEK_STEPS, skipAt, upNextStart, type DoneSkip, type EpisodeSegments, type PendingSeek, type SeekStep, type SkipMode } from '../../../lib/skip';
+import { addSeek, justSkipped, movieEndWindow, SEEK_COMBINE_MS, SEEK_STEPS, skipAt, upNextStart, type DoneSkip, type EpisodeSegments, type PendingSeek, type SeekStep, type SkipMode } from '../../../lib/skip';
 import { colors, radius } from '../../../lib/theme';
 import { tvFocus } from '../../../lib/tvFocus';
 import { AUDIO_MODES, audioMenuPick, isAudioMode, type AudioMode } from '../../../lib/audioMode';
@@ -278,6 +278,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const [ended, setEnded] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [nextDismissed, setNextDismissed] = useState(false);
+  /** Watch credits on the card at the end of a movie: the picture full size until the end. */
+  const [movieEndDismissed, setMovieEndDismissed] = useState(false);
   /** Quick taps back/forward add up ("+30"); the step is kept on this device. */
   const [seekFlash, setSeekFlash] = useState<{ side: 'back' | 'forward'; total: number; at: number } | null>(null);
   const [seekStep, setSeekStep] = useState<SeekStep>(10);
@@ -838,6 +840,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     setControls(true);
     // While casting, Vidalune's TV player counts down and starts the next episode itself.
     if (item.next && autoNext !== null && !nextDismissed && countdown === null && !castingRef.current) setCountdown(autoNext);
+    // A movie played to the end (here, not on a TV): back to its page, as on the website.
+    if (item.kind === 'movie' && !castingRef.current) router.back();
   };
 
   // Connected to a Chromecast: continue there from here (also when the next episode opens while
@@ -1222,9 +1226,29 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const showNext = Boolean(item.next && !casting && (countdown !== null || ended || (nearEnd && !nextDismissed)));
   // The end of an episode with a next one (as on the website): the picture moves into the top left
   // corner and keeps playing there, the next episode's card sits at the bottom right.
-  const postPlay = showNext && !remote;
+  // The end of a movie (as on the website): the picture moves into the corner while the credits play,
+  // with "Watch this too" at the bottom right; a scene after the credits plays full size again.
+  const movieEnd = item.kind === 'movie' ? movieEndWindow(item.segments, item.fileId, duration) : null;
+  const showMovieEnd = movieEnd !== null && !casting && !remote && !movieEndDismissed && !ended && position >= movieEnd.from && position < movieEnd.until;
+  const suggestion = useQuery({
+    queryKey: [serverUrl, 'movie-suggestion', item.id],
+    queryFn: () => api.get<{ suggestion?: MovieSuggestion | null }>(`/api/movies/${item.id}/suggestion`).then((r) => r.suggestion ?? null),
+    // Asked a minute before the card shows, so it is there in time.
+    enabled: movieEnd !== null && position >= movieEnd.from - 60,
+    staleTime: 5 * 60_000,
+  });
+  /** *Play* on the card at the end of a movie: the suggested movie (it asks to resume if it was started). */
+  const playSuggestion = () => {
+    if (suggestion.data) router.replace(`/play/movie/${suggestion.data.id}`);
+  };
+  const endCard = showNext || showMovieEnd;
+  const postPlay = endCard && !remote;
   /** Watch the credits: the picture full size again, the card away (as dismissing it before). */
   const stayForCredits = () => {
+    if (showMovieEnd) {
+      setMovieEndDismissed(true);
+      return;
+    }
     setNextDismissed(true);
     setCountdown(null);
   };
@@ -1327,9 +1351,10 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     // and for an episode last a line to report an intro or credits that is not right.
     items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, audio: qualityLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
     selected: { subtitles: subtitle ? subtitleOptions.findIndex((o) => o.key === subtitle.key) + 1 : 0, audio: Math.max(0, audioTracks.findIndex((a) => a.index === audioIndex)) },
-    skip: skipOffered(Boolean(askSkip), showNext),
-    upNext: showNext,
-    upNextButtons: upNextButtons(ended, Boolean(item.showId)),
+    skip: skipOffered(Boolean(askSkip), endCard),
+    upNext: endCard,
+    upNextButtons: showMovieEnd ? movieEndButtons(Boolean(suggestion.data)) : upNextButtons(ended, Boolean(item.showId)),
+    upNextBackLeaves: showMovieEnd,
     resumeAsk: resumeAsk !== null,
     // The language line (OK: the next language), the speed and the quality keep the menu open.
     stays: (tab, index) => (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && (index === speedLine(audioTracks.length) || index === qualityLine(audioTracks.length))),
@@ -1346,14 +1371,14 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     else if (a?.type === 'step') seekBy(a.side);
     else if (a?.type === 'seek') seekTo(position + a.by);
     else if (a?.type === 'skip') skipNow();
-    else if (a?.type === 'next') goNext();
+    else if (a?.type === 'next') {
+      if (showMovieEnd) playSuggestion();
+      else goNext();
+    } else if (a?.type === 'leave') router.back();
     else if (a?.type === 'episodes') showEpisodes?.();
     else if (a?.type === 'exit') router.back();
     else if (a?.type === 'resume') answerResume(a.fromStart);
-    else if (a?.type === 'dismissNext') {
-      setNextDismissed(true);
-      setCountdown(null);
-    } else if (a?.type === 'pick' && a.tab === 'subtitles') chooseSubtitle(a.index === 0 ? null : subtitleOptions[a.index - 1] ?? null);
+    else if (a?.type === 'dismissNext') stayForCredits(); else if (a?.type === 'pick' && a.tab === 'subtitles') chooseSubtitle(a.index === 0 ? null : subtitleOptions[a.index - 1] ?? null);
     else if (a?.type === 'pick' && a.tab === 'style') {
       const line = STYLE_LINES[a.index];
       const sync = SYNC_LINES[a.index - STYLE_LINES.length];
@@ -1414,7 +1439,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
         screenWidth.current = e.nativeEvent.layout.width;
         setScreenHeight(e.nativeEvent.layout.height);
       }}>
-      {postPlay && <UpNextBackdrop path={item.next?.stillPath ?? item.showBackdrop ?? item.artwork} />}
+      {postPlay && <UpNextBackdrop path={showMovieEnd ? (suggestion.data?.backdropPath ?? item.artwork) : (item.next?.stillPath ?? item.showBackdrop ?? item.artwork)} />}
       <View style={postPlay ? { position: 'absolute', ...small, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' } : { flex: 1 }}>
         <VideoView player={player} style={{ flex: 1 }} nativeControls={false} contentFit="contain" allowsPictureInPicture={false} />
       </View>
@@ -1494,7 +1519,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
             selected={tvContext.selected}
             marks={segmentMarks(item.segments, item.fileId, duration)}
             seekStep={seekStep}
-            skipLabel={askSkip && skipOffered(true, showNext) ? skipLabel(askSkip.kind, t) : null /* never under the next-episode card */}
+            skipLabel={askSkip && skipOffered(true, endCard) ? skipLabel(askSkip.kind, t) : null /* never under the next-episode card */}
             captions={subtitle ? captionLabel(subtitle) : null}
             resume={resumeAsk !== null ? { at: resumeAsk } : null}
             upNext={showNext && item.next && !postPlay ? { label: `${episodeCode(item.next.seasonNumber, item.next.episodeNumber)}${item.next.title ? ` · ${item.next.title}` : ''}`, countdown: countdown ?? 0, ended } : null}
@@ -1575,10 +1600,22 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
         />
       )}
       {/* Skip intro / credits: visible with or without the controls, above them. */}
-      {askSkip && !showNext && !casting && !TV && (
+      {askSkip && !endCard && !casting && !TV && (
         <View style={{ position: 'absolute', right: 24 + insets.right, bottom: (controls ? 110 : 32) + insets.bottom }}>
           <Button label={skipLabel(askSkip.kind, t)} onPress={skipNow} />
         </View>
+      )}
+      {postPlay && showMovieEnd && (
+        <MovieEndPanel
+          suggestion={suggestion.data ?? null}
+          tv={TV}
+          focus={tv.nextFocus}
+          compact={!TV && win.height < 500}
+          insets={{ right: insets.right, bottom: insets.bottom }}
+          onPlay={playSuggestion}
+          onStay={stayForCredits}
+          onLeave={() => router.back()}
+        />
       )}
       {postPlay && item.next && (
         <UpNextPanel

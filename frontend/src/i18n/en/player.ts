@@ -4,6 +4,8 @@ export const player = {
   startOver: 'Start over',
   nextEpisode: 'Next episode',
   watchCredits: 'Watch credits',
+  watchThisToo: 'Watch this too',
+  backToMovie: 'Back to the movie',
   nextStartsIn: {
     one: 'Next episode, starts in {count} second',
     other: 'Next episode, starts in {count} seconds',

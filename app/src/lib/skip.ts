@@ -94,6 +94,24 @@ export function upNextStart(segments: EpisodeSegments | null | undefined, fileId
   return fallback;
 }
 
+/** Seconds before the end of a movie without known credits when its end card appears. */
+export const MOVIE_END_FALLBACK_SEC = 12;
+
+/**
+ * When the card at the end of a movie ("Watch this too") shows, as on the website: from where its
+ * credits start (or the last seconds when they are not known) until a scene after the credits
+ * (which plays full size), or the end. Null without a length.
+ */
+export function movieEndWindow(segments: EpisodeSegments | null | undefined, fileId: number | null | undefined, duration: number): { from: number; until: number } | null {
+  if (!(duration > 0)) return null;
+  const fallback = Math.max(0, duration - MOVIE_END_FALLBACK_SEC);
+  if (segments && sameFile(segments, fileId) && segments.credits && segments.credits.start < duration) {
+    const after = segments.postCredits && segments.postCredits.start > segments.credits.start ? segments.postCredits.start : duration;
+    return { from: Math.min(segments.credits.start, fallback), until: after };
+  }
+  return { from: fallback, until: duration };
+}
+
 /** Seconds the back/forward buttons and double taps jump. */
 export const SEEK_STEPS = [5, 10, 15, 30] as const;
 export type SeekStep = (typeof SEEK_STEPS)[number];

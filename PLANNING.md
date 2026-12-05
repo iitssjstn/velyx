@@ -1505,6 +1505,42 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Eigenaar (5 dec): "Alles is geupdate" (accountservice, server en app op 0.20.21). Profielen op website, telefoon en
   tv nog te bekijken.
 
+## Versie 0.20.22 (gezien bij 90 %, aftiteling van films, "Kijk ook dit", lijnen onder de tv-menubalk)
+
+- Eigenaar (5 dec): "Ik denk dat we de outro detectie toch terug moeten zetten", daarna "We zetten het terug naar 90%, en
+  de outro detectie moet verbeterd worden want nu bij een film duurde het alsnog te lang voor de aftiteling", "En als er
+  een films klaar is wil ik dat je uit speler gaat", de kaart van de aftiteling ook voor films ("kijk ook dit rechts
+  onder"), voorbeeld goedgekeurd ("Ja ziet er goed uit"), en de lijnen onder de tv-menubalk (foto). "Ja bouw het maar".
+  Les: eerst voorstellen en vragen, pas bouwen als de eigenaar het zegt ("Je gaat te snel", "Eerst vragen voordat we
+  gaan bouwen he").
+- **Gezien bij 90 %** (`COMPLETION_THRESHOLD` 0.9, was 95 % of eerder vanaf het begin van een zekere aftiteling sinds
+  0.20.15); de aftiteling telt niet meer mee (`creditsStartOf` weg).
+- **Aftiteling van films eerder** (`creditsLeadIn` in `segments/visual.ts`, alleen films, `MOVIE_DETECTION_VERSION` 2:
+  alle films één keer opnieuw): vindt de server de rollende tekst (kaarten), dan loopt hij terug over een opgemaakt stuk
+  ervoor (namen over het beeld of over tekeningen), met hooguit 15 s beeld zonder tekst tussen de namen en hooguit 6
+  minuten; minstens 15 s, 3 beelden met tekst en 40 % tekst. Daarna de begintijd precies met 2 beelden per seconde.
+- **"Kijk ook dit" aan het einde van een film** (website, telefoon en tv; niet tijdens casten): `GET
+  /api/movies/:id/suggestion` (ingelogd, toegang tot de film; `services/suggestion.ts`): het volgende deel uit dezelfde
+  TMDB-collectie dat op de server staat en nog niet gezien is, anders de meest vergelijkbare film die nog niet gezien is
+  (`similarItems`), altijd binnen de toegang van de kijker (bibliotheken, leeftijd van een kinderprofiel). Vanaf het
+  begin van de aftiteling (of de laatste 12 s zonder bekende aftiteling, `movieEndWindow`) krimpt het beeld naar
+  linksboven en staat rechtsonder de kaart: Afspelen (nooit vanzelf), Aftiteling kijken (beeld weer groot) en ✕ (terug
+  naar de filmpagina). Een scène na de aftiteling speelt groot. Aan het einde sluit de speler en ga je terug naar de
+  filmpagina (het scherm "Afgelopen" alleen nog bij de laatste aflevering van een serie). Tv: ←/→ tussen de knoppen,
+  Terug = ✕ (`upNextBackLeaves`, knop `leave`). Website `WatchThisToo`, app `MovieEndPanel`.
+- **Tv: lijnen onder de menubalk op Home**: het verloop over de hero zat in de balk (60 hoog) en was 100 hoog; het staat
+  nu als eigen laag van 130 hoog die tot niets uitloopt, en de balk heeft geen `elevation` meer (schaduwlijn). Oorzaak
+  niet op een echte tv bevestigd; op de Chromecast te bekijken.
+- Tests: backend (90 %, opgemaakt begin van de aftiteling: faalt op de oude code, `creditsLeadIn`, voorstel: collectie,
+  vergelijkbaar, gezien overslaan, kinderprofiel, geen toegang), website (`movieEndWindow`, kaart bij de aftiteling met
+  Afspelen, Aftiteling kijken en sluiten aan het einde), app (`movieEndWindow`, `movieEndButtons`, tv-toetsen). Backend
+  742, frontend 444, cloud 242, app 457 tests; typechecks, lint (0 fouten, 4 bekende waarschuwingen), website-build en
+  de Android-bundel slagen.
+- Versie 0.20.22 in alle `package.json`'s, `app/app.json` (versionCode 20022) en beide lockfiles. App, server en website
+  veranderen. Na de release: server en app bijwerken (de accountservice levert de website mee, dus ook die).
+- Op echte apparaten te bevestigen: een film met een opgemaakt begin van de aftiteling (begint de kaart nu goed),
+  de kaart op telefoon en tv, sluiten aan het einde, en de lijnen op de tv.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

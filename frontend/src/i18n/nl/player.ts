@@ -5,6 +5,8 @@ export const player: Messages['player'] = {
   startOver: 'Opnieuw beginnen',
   nextEpisode: 'Volgende aflevering',
   watchCredits: 'Aftiteling kijken',
+  watchThisToo: 'Kijk ook dit',
+  backToMovie: 'Terug naar de film',
   nextStartsIn: {
     one: 'Volgende aflevering, start over {count} seconde',
     other: 'Volgende aflevering, start over {count} seconden',
