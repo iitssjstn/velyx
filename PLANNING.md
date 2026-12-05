@@ -1543,7 +1543,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - PR #211 aangemaakt 5 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Release
   `v0.20.21` was compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). De eigenaar merget zelf.
   Gemerged 5 dec op verzoek van de eigenaar ("Merge het maar als alles groen is"; alle checks groen). Release niet
-  gevolgd. Na de release: server en app bijwerken.
+  gevolgd. Eigenaar (5 dec): alles bijgewerkt (server, accountservice, app); de app wacht op goedkeuring van Google.
 
 ## Versie 0.19.11
 
