@@ -6,6 +6,8 @@ export const library: Messages['library'] = {
     one: '{count} onbekeken',
     other: '{count} onbekeken',
   },
+  newTitle: 'Nieuw',
+  newEpisode: 'Nieuwe aflevering',
   markWatched: 'Markeren als bekeken',
   markUnwatched: 'Markeren als onbekeken',
   seeAll: 'Alles bekijken',

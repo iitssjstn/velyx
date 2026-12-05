@@ -38,7 +38,10 @@ export interface ShowCard {
   rating: number | null;
   overview: string | null;
   genres: string[];
+  /** When the newest episode came (sorting "recently added"). */
   addedAt: number;
+  /** When the series itself came: "New" on its poster, or "New episode" when only addedAt is recent. */
+  showAddedAt: number;
   /** Regular seasons with at least one episode in the library (specials not counted). */
   seasonCount: number;
   episodeCount: number;
@@ -177,6 +180,7 @@ export class Catalog {
       overview: localized(s, lang).overview,
       genres: genreMap.get(s.id) ?? [],
       addedAt: s.lastEpisodeAddedAt,
+      showAddedAt: s.addedAt,
       seasonCount: seasonMap.get(s.id) ?? 0,
       episodeCount: countMap.get(s.id) ?? 0,
       watchedCount: watchedMap.get(s.id) ?? 0,

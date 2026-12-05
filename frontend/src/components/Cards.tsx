@@ -10,6 +10,7 @@ import { ProgressBar } from './ProgressBar';
 import { t, useT } from '../i18n';
 import { useKeepOnScreen } from '../lib/hooks';
 import { useTitlePrefetch } from '../lib/prefetch';
+import { newLabel } from '../lib/newLabel';
 
 export function PosterCard({ item, className = '' }: { item: Card; className?: string }) {
   const { t } = useT();
@@ -18,6 +19,7 @@ export function PosterCard({ item, className = '' }: { item: Card; className?: s
   const fraction = item.type === 'movie' ? (item.progress && !item.progress.completed ? progressFraction(item.progress) : 0) : 0;
   const unwatchedEpisodes = item.type === 'show' ? item.episodeCount - item.watchedCount : 0;
   const ahead = useTitlePrefetch(item.type, item.id, item);
+  const label = newLabel(item);
   return (
     <Link to={href} {...ahead} className={`group block focus-visible:outline-none ${className}`}>
       <div className="relative overflow-hidden rounded-[var(--radius-card)] ring-1 ring-white/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lift group-hover:ring-accent/60 group-focus-visible:shadow-lift group-focus-visible:ring-2 group-focus-visible:ring-accent">
@@ -30,6 +32,11 @@ export function PosterCard({ item, className = '' }: { item: Card; className?: s
         {item.type === 'show' && !watched && item.watchedCount > 0 && unwatchedEpisodes > 0 && (
           <span className="absolute top-2 right-2 z-10 rounded-full bg-button px-2 py-0.5 text-xs font-semibold text-button-ink" title={t('library.unwatchedCount', { count: unwatchedEpisodes })}>
             {unwatchedEpisodes}
+          </span>
+        )}
+        {label && (
+          <span className="absolute top-2 left-2 z-10 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg shadow">
+            {t(label === 'new' ? 'library.newTitle' : 'library.newEpisode')}
           </span>
         )}
         <CardDetails item={item} withProgress={fraction > 0} />

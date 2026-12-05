@@ -5,6 +5,8 @@ export const library = {
     one: '{count} unwatched',
     other: '{count} unwatched',
   },
+  newTitle: 'New',
+  newEpisode: 'New episode',
   markWatched: 'Mark as watched',
   markUnwatched: 'Mark as unwatched',
   seeAll: 'See all',

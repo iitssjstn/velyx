@@ -47,6 +47,25 @@ describe('PosterCard', () => {
     expect(screen.getByTitle('Watched')).toBeTruthy();
   });
 
+  it('labels what came this week: a new film, a new episode of an older series', () => {
+    const now = Date.now();
+    const { unmount } = render(
+      <MemoryRouter>
+        <PosterCard item={{ ...movie, addedAt: now - 60_000, progress: null }} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('New')).toBeTruthy();
+    unmount();
+    const show: ShowCard = { type: 'show', id: 3, title: 'Lupin', year: 2021, posterPath: null, backdropPath: null, rating: null, overview: null, genres: [], addedAt: now - 60_000, showAddedAt: now - 90 * 86_400_000, seasonCount: 4, episodeCount: 20, watchedCount: 15, favorite: false };
+    render(
+      <MemoryRouter>
+        <PosterCard item={show} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('New episode')).toBeTruthy();
+    expect(screen.queryByText('New')).toBeNull();
+  });
+
 });
 
 describe('PosterCard hover details', () => {
