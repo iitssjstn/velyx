@@ -34,6 +34,7 @@ export function visibleCollections(db: DB, scope: LibraryScope, isAdmin: boolean
       showId: collectionItems.showId,
       addedAt: collectionItems.addedAt,
       libraryId: sql<number | null>`coalesce(${movies.libraryId}, ${shows.libraryId})`,
+      minAge: sql<number | null>`coalesce(${movies.minAge}, ${shows.minAge})`,
     })
     .from(collectionItems)
     .leftJoin(movies, eq(movies.id, collectionItems.movieId))
@@ -41,8 +42,8 @@ export function visibleCollections(db: DB, scope: LibraryScope, isAdmin: boolean
     .orderBy(asc(collectionItems.addedAt), asc(collectionItems.id))
     .all();
   const byCollection = new Map<number, CollectionMember[]>();
-  for (const { libraryId, ...m } of members) {
-    if (libraryId === null || !canSee(scope, libraryId)) continue;
+  for (const { libraryId, minAge, ...m } of members) {
+    if (libraryId === null || !canSee(scope, libraryId, minAge)) continue;
     const list = byCollection.get(m.collectionId) ?? [];
     list.push(m);
     byCollection.set(m.collectionId, list);

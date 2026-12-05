@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../app.js';
 import { requireAdmin, requireUser } from '../app.js';
+import { accountOf } from '../auth/sessions.js';
 import { z } from 'zod';
 import { isPrivateNetwork, parseNetwork } from '../services/remote-access.js';
 import { isHomeLanAddress } from '../services/home-address.js';
@@ -11,7 +12,7 @@ export async function cloudRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   app.post('/api/admin/cloud/link', { preHandler: requireAdmin }, async (request) => {
     const wasOn = ctx.cloud.status().enabled;
-    const status = await ctx.cloud.link(request.user!.id);
+    const status = await ctx.cloud.link(accountOf(request.user!));
     if (!wasOn) ctx.audit.record('cloud.linking', { actor: request.user, ip: request.ip, detail: ctx.config.cloudUrl });
     return status;
   });
@@ -64,21 +65,21 @@ export async function cloudRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const appUrl = ctx.cloud.appUrl();
     if (!appUrl) return { available: false, email: null, appUrl: null };
     const members = await ctx.cloud.members().catch(() => null);
-    return { available: true, email: members?.find((m) => m.userRef === String(request.user!.id))?.email ?? null, appUrl, reachable: members !== null };
+    return { available: true, email: members?.find((m) => m.userRef === String(accountOf(request.user!)))?.email ?? null, appUrl, reachable: members !== null };
   });
 
-  app.post('/api/account/cloud/link', { preHandler: requireUser }, async (request) => ctx.cloud.memberCode(request.user!.id));
+  app.post('/api/account/cloud/link', { preHandler: requireUser }, async (request) => ctx.cloud.memberCode(accountOf(request.user!)));
 
   /** Signed in by password after the Vidalune account did not know this user: connect them now. */
   app.post('/api/account/cloud/claim', { preHandler: requireUser }, async (request) => {
     const { ticket } = z.object({ ticket: z.string().min(20).max(200) }).parse(request.body);
-    const email = await ctx.cloud.claim(ticket, request.user!.id);
+    const email = await ctx.cloud.claim(ticket, accountOf(request.user!));
     ctx.audit.record('cloud.account_linked', { actor: request.user, ip: request.ip, detail: email ?? undefined });
     return { email };
   });
 
   app.post('/api/account/cloud/unlink', { preHandler: requireUser }, async (request) => {
-    await ctx.cloud.removeMember(request.user!.id);
+    await ctx.cloud.removeMember(accountOf(request.user!));
     ctx.audit.record('cloud.account_unlinked', { actor: request.user, ip: request.ip });
     return { ok: true };
   });

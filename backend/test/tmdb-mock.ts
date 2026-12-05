@@ -42,6 +42,11 @@ export function createMockTmdb(validKey = 'test-key'): MockTmdb {
         'tv/1396': { name: 'Breaking Bad', overview: 'Een scheikundeleraar begint een drugsimperium.' },
       };
       const translations = (key: string) => ({ translations: dutch[key] ? [{ iso_639_1: 'de', iso_3166_1: 'DE', data: { overview: 'Deutsch' } }, { iso_639_1: 'nl', iso_3166_1: 'BE', data: { overview: 'Vlaams' } }, { iso_639_1: 'nl', iso_3166_1: 'NL', data: dutch[key] }] : [] });
+      // Age ratings: Interstellar 12 in the Netherlands, The Matrix only rated in the US, Breaking Bad TV-MA.
+      if (p === '/movie/157336/release_dates') return json({ results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13', type: 3 }] }, { iso_3166_1: 'NL', release_dates: [{ certification: '', type: 1 }, { certification: '12', type: 3 }] }] });
+      if (p === '/movie/603/release_dates') return json({ results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R', type: 3 }] }] });
+      if (p === '/tv/1396/content_ratings') return json({ results: [{ iso_3166_1: 'US', rating: 'TV-MA' }] });
+      if (/^\/(movie\/\d+\/release_dates|tv\/\d+\/content_ratings)$/.test(p)) return json({ results: [] });
       const onlyTranslations = /^\/(movie|tv)\/(\d+)\/translations$/.exec(p);
       if (onlyTranslations) return json(translations(`${onlyTranslations[1]}/${onlyTranslations[2]}`));
       const withTranslations = (url.searchParams.get('append_to_response') ?? '').includes('translations');

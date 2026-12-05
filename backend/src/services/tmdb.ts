@@ -1,5 +1,6 @@
 import { HttpError } from '../http-error.js';
 import { createLogger } from '../logger.js';
+import { fromContentRatings, fromReleaseDates, type CountryRating } from './ratings.js';
 import type { TmdbTranslations } from './localize.js';
 
 const log = createLogger('tmdb');
@@ -279,6 +280,11 @@ export class TmdbClient {
   /** A season; `language` overrides the metadata language (its episodes in another interface language). */
   season(showId: number, seasonNumber: number, language?: string): Promise<TmdbSeasonDetails> {
     return this.request(`/tv/${showId}/season/${seasonNumber}`, { language: language ?? this.opts.getLanguage() });
+  }
+
+  /** Every country's age rating of a movie (`release_dates`) or show (`content_ratings`). */
+  async ratings(kind: 'movie' | 'tv', id: number): Promise<CountryRating[]> {
+    return kind === 'movie' ? fromReleaseDates(await this.request(`/movie/${id}/release_dates`, {})) : fromContentRatings(await this.request(`/tv/${id}/content_ratings`, {}));
   }
 
   /** Only a movie's or show's translations (for items matched before translations were kept). */

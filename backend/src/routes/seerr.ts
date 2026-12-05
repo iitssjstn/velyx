@@ -8,7 +8,7 @@ import { HttpError, parseId } from '../http-error.js';
 import type { Download, RequestState } from '../services/seerr.js';
 import { canSee } from '../services/access.js';
 import { sameOrigin } from './arr.js';
-import type { SessionUser } from '../auth/sessions.js';
+import { accountOf, type SessionUser } from '../auth/sessions.js';
 
 const mediaType = z.enum(['movie', 'tv']);
 const tmdbId = z.coerce.number().int().positive().max(100_000_000);
@@ -72,7 +72,9 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   // ---- everyone signed in
   /** Whether this person sees Seerr: administrators always, others unless an administrator turned it off for them. */
   const seerrAllowed = (user: SessionUser) =>
-    user.role === 'admin' || (db.select({ on: users.seerrAccess }).from(users).where(eq(users.id, user.id)).get()?.on ?? false);
+    // A kids profile never sees Seerr (it can show anything); otherwise the account decides.
+    user.maxAge == null &&
+    (user.role === 'admin' || (db.select({ on: users.seerrAccess }).from(users).where(eq(users.id, accountOf(user))).get()?.on ?? false));
   const mayUseSeerr = async (request: FastifyRequest) => {
     if (!seerrAllowed(request.user!)) throw new HttpError(403, 'Seerr is turned off for your account.');
   };
@@ -91,13 +93,13 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const ids = (t: 'movie' | 'tv') => [...new Set(items.filter((i) => i.mediaType === t).map((i) => i.tmdbId))];
     const m = ids('movie');
     const s = ids('tv');
-    const byTmdb = (rows: Array<{ id: number; tmdbId: number | null; libraryId: number }>) => {
+    const byTmdb = (rows: Array<{ id: number; tmdbId: number | null; libraryId: number; minAge: number | null }>) => {
       const map = new Map<number, number>();
-      for (const r of rows) if (r.tmdbId !== null && (!scope || canSee(scope, r.libraryId)) && (!map.has(r.tmdbId) || r.id < map.get(r.tmdbId)!)) map.set(r.tmdbId, r.id);
+      for (const r of rows) if (r.tmdbId !== null && (!scope || canSee(scope, r.libraryId, r.minAge)) && (!map.has(r.tmdbId) || r.id < map.get(r.tmdbId)!)) map.set(r.tmdbId, r.id);
       return map;
     };
-    const haveMovies = byTmdb(m.length ? db.select({ id: movies.id, tmdbId: movies.tmdbId, libraryId: movies.libraryId }).from(movies).where(and(isNotNull(movies.tmdbId), inArray(movies.tmdbId, m))).all() : []);
-    const haveShows = byTmdb(s.length ? db.select({ id: shows.id, tmdbId: shows.tmdbId, libraryId: shows.libraryId }).from(shows).where(and(isNotNull(shows.tmdbId), inArray(shows.tmdbId, s))).all() : []);
+    const haveMovies = byTmdb(m.length ? db.select({ id: movies.id, tmdbId: movies.tmdbId, libraryId: movies.libraryId, minAge: movies.minAge }).from(movies).where(and(isNotNull(movies.tmdbId), inArray(movies.tmdbId, m))).all() : []);
+    const haveShows = byTmdb(s.length ? db.select({ id: shows.id, tmdbId: shows.tmdbId, libraryId: shows.libraryId, minAge: shows.minAge }).from(shows).where(and(isNotNull(shows.tmdbId), inArray(shows.tmdbId, s))).all() : []);
     return (i: { mediaType: 'movie' | 'tv'; tmdbId: number }): { type: 'movie' | 'show'; id: number } | null => {
       const id = (i.mediaType === 'movie' ? haveMovies : haveShows).get(i.tmdbId);
       return id === undefined ? null : { type: i.mediaType === 'movie' ? 'movie' : 'show', id };
@@ -114,13 +116,13 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (ids.length === 0) return map;
     const scope = user ? ctx.access.scope(user) : null;
     const rows = db
-      .selectDistinct({ tmdbId: shows.tmdbId, season: episodes.seasonNumber, libraryId: shows.libraryId })
+      .selectDistinct({ tmdbId: shows.tmdbId, season: episodes.seasonNumber, libraryId: shows.libraryId, minAge: shows.minAge })
       .from(episodes)
       .innerJoin(shows, eq(shows.id, episodes.showId))
       .innerJoin(mediaFiles, eq(mediaFiles.episodeId, episodes.id))
       .where(inArray(shows.tmdbId, ids))
       .all();
-    for (const r of rows) if (r.tmdbId !== null && (!scope || canSee(scope, r.libraryId))) map.set(r.tmdbId, (map.get(r.tmdbId) ?? new Set()).add(r.season));
+    for (const r of rows) if (r.tmdbId !== null && (!scope || canSee(scope, r.libraryId, r.minAge))) map.set(r.tmdbId, (map.get(r.tmdbId) ?? new Set()).add(r.season));
     return map;
   };
   const open = (s: RequestState | null) => s === null || s === 'declined' || s === 'failed';
@@ -263,10 +265,10 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const r = await ctx.seerr.request(body.mediaType, body.tmdbId, body.mediaType === 'tv' ? seasons : null);
     forget(body.mediaType, body.tmdbId);
     mine.push(now);
-    recent.set(user.id, mine);
+    recent.set(accountOf(user), mine);
     const row = db
       .insert(seerrRequests)
-      .values({ userId: user.id, seerrId: r.id, mediaType: body.mediaType, tmdbId: body.tmdbId, title: d.title.slice(0, 300), posterPath: d.posterPath, state: r.state, createdAt: now, updatedAt: now })
+      .values({ userId: accountOf(user), seerrId: r.id, mediaType: body.mediaType, tmdbId: body.tmdbId, title: d.title.slice(0, 300), posterPath: d.posterPath, state: r.state, createdAt: now, updatedAt: now })
       .returning()
       .get();
     ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target: `${d.title}${d.year ? ` (${d.year})` : ''}` });
@@ -312,7 +314,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   /** Your requests, with where they stand now and how far fetching them is. */
   app.get('/api/seerr/requests', seerrUser, async (request) => {
-    const rows = db.select().from(seerrRequests).where(eq(seerrRequests.userId, request.user!.id)).orderBy(desc(seerrRequests.createdAt)).limit(50).all();
+    const rows = db.select().from(seerrRequests).where(eq(seerrRequests.userId, accountOf(request.user!))).orderBy(desc(seerrRequests.createdAt)).limit(50).all();
     await follow(rows);
     return rows.map(view);
   });

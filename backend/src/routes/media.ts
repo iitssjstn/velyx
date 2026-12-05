@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
-import { describeUserAgent, type SessionUser } from '../auth/sessions.js';
+import { accountOf, describeUserAgent, type SessionUser } from '../auth/sessions.js';
 import { requireUser } from '../app.js';
 import { libraries, mediaFiles, onlineSubtitles, subtitleDelays, subtitles, users, type AudioTrackInfo } from '../db/schema.js';
 import { Catalog } from '../services/catalog.js';
@@ -21,7 +21,7 @@ import { isValidImageRequest } from '../services/images.js';
 import { languageName } from '../services/parser.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
 import { fileInfo } from './library.js';
-import { canSee } from '../services/access.js';
+import { canSeeFile } from '../services/access.js';
 import { audioModeOptions, type PlaybackDecision } from '../playback/engine.js';
 import { analyzePlayback } from '../playback/compatibility.js';
 import { clientProfile, deviceSupport, effectiveCapabilities, profileName } from '../playback/client-profile.js';
@@ -120,7 +120,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .where(eq(mediaFiles.id, id))
       .get();
     // Files in libraries the user may not see answer exactly like missing ones.
-    if (!row || !canSee(ctx.access.scope(user), row.f.libraryId)) throw notFound('Media file');
+    if (!row || !canSeeFile(db, ctx.access.scope(user), row.f.libraryId, row.f.id)) throw notFound('Media file');
     const sourcePath = resolveMediaPath(row.root, row.f.path);
     if (optimizationId !== undefined) {
       const optimization = ctx.optimizations.resolve(row.f.id, optimizationId, row.f.size, row.f.mtimeMs);
@@ -376,7 +376,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     let state = ctx.hls.preparing(key);
     // Not being read (the server restarted since the cast began): read now.
     if (state === null) {
-      void ctx.heavy.track(request.user!.id, `keyframes:${key}`, () => ctx.hls.prepare(key, abs)).catch(() => undefined);
+      void ctx.heavy.track(accountOf(request.user!), `keyframes:${key}`, () => ctx.hls.prepare(key, abs)).catch(() => undefined);
       state = ctx.hls.preparing(key) ?? 'reading';
     }
     return { state };
@@ -554,12 +554,12 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     let preparing = castNeedsKeyframes(castDecision) && !ctx.hls.ready(keyframesKey(file));
     if (preparing && wait) {
       // The TV itself asks (the next episode, another audio track): it waits for the answer.
-      await ctx.heavy.track(request.user!.id, `keyframes:${keyframesKey(file)}`, () => ctx.hls.prepare(keyframesKey(file), loaded.abs)).catch((err) => {
+      await ctx.heavy.track(accountOf(request.user!), `keyframes:${keyframesKey(file)}`, () => ctx.hls.prepare(keyframesKey(file), loaded.abs)).catch((err) => {
         if (err instanceof HttpError && err.statusCode === 429) throw err;
         throw new HttpError(409, 'This file could not be read. Scan the library again, or replace the file.');
       });
       preparing = false;
-    } else if (preparing) void ctx.heavy.track(request.user!.id, `keyframes:${keyframesKey(file)}`, () => ctx.hls.prepare(keyframesKey(file), loaded.abs)).catch(() => undefined);
+    } else if (preparing) void ctx.heavy.track(accountOf(request.user!), `keyframes:${keyframesKey(file)}`, () => ctx.hls.prepare(keyframesKey(file), loaded.abs)).catch(() => undefined);
     const expiresAt = playbackJwtExpiresAt(file.durationSec);
     const token = await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt, artwork: true, ...chain });
     const directUrl = ctx.cloud.status().directAccess?.url ?? null;
@@ -681,7 +681,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (!Number.isFinite(t) || t < 0) throw new HttpError(400, 'Invalid time.');
     const target = file.durationSec ? Math.min(t, Math.max(0, file.durationSec - 1)) : t;
     const engine = ctx.playback.get('remux') as RemuxEngine;
-    return { start: await ctx.heavy.track(request.user!.id, `seek:${file.id}:${target}`, () => engine.seekLanding(abs, target)), seek: target };
+    return { start: await ctx.heavy.track(accountOf(request.user!), `seek:${file.id}:${target}`, () => engine.seekLanding(abs, target)), seek: target };
   });
 
   /** Whether the file can still be read, so the player can tell "file gone" apart from "cannot decode". */
@@ -730,7 +730,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .innerJoin(libraries, eq(libraries.id, mediaFiles.libraryId))
       .where(eq(subtitles.id, id))
       .get();
-    if (!row || !canSee(ctx.access.scope(request.user!), row.f.libraryId)) throw notFound('Subtitle');
+    if (!row || !canSeeFile(db, ctx.access.scope(request.user!), row.f.libraryId, row.f.id)) throw notFound('Subtitle');
     const abs = resolveMediaPath(row.root, row.s.path);
     if (!abs || !fs.existsSync(abs)) throw notFound('Subtitle');
     const { shift, cache } = subtitleShift(request.query, storedDelay(db, row.f.id, `ext-${row.s.id}`));
@@ -747,7 +747,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     // The file's other text subtitles come along in the same read of the file.
     const also = (file.subtitleTracks ?? []).filter((t) => t.textBased).map((t) => t.index);
     const { shift, cache } = subtitleShift(request.query, storedDelay(db, file.id, `emb-${index}`));
-    const vtt = shiftVtt(await ctx.heavy.track(request.user!.id, `subtitles:${file.id}`, () => ctx.subtitleExtractor.extract(file.id, file.mtimeMs, abs, index, { also, sizeBytes: file.size })), shift);
+    const vtt = shiftVtt(await ctx.heavy.track(accountOf(request.user!), `subtitles:${file.id}`, () => ctx.subtitleExtractor.extract(file.id, file.mtimeMs, abs, index, { also, sizeBytes: file.size })), shift);
     return reply.type('text/vtt; charset=utf-8').header('Cache-Control', cache).send(vtt);
   });
 

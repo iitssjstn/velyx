@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { count, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
@@ -17,6 +17,7 @@ import { isHealthKey, LibraryHealth } from '../services/library-health.js';
 import { APP_VERSION } from '../version.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
 import { adminCount, publicUser, sessionIdParam } from './auth.js';
+import { accountOf } from '../auth/sessions.js';
 import { backupPath, cancelRestore, snapshotDatabase, pendingRestore, stageRestore, verifyBackup } from '../services/backup.js';
 import { createLogger } from '../logger.js';
 import { requestLanguage } from '../i18n/index.js';
@@ -176,7 +177,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
         seasons: db.select({ n: count() }).from(seasons).get()!.n,
         episodes: db.select({ n: count() }).from(episodes).get()!.n,
         files: db.select({ n: count() }).from(mediaFiles).get()!.n,
-        users: db.select({ n: count() }).from(users).get()!.n,
+        users: db.select({ n: count() }).from(users).where(isNull(users.ownerId)).get()!.n,
         needsReview:
           db.select({ n: count() }).from(movies).where(eq(movies.matchStatus, 'unmatched')).get()!.n +
           db.select({ n: count() }).from(shows).where(eq(shows.matchStatus, 'unmatched')).get()!.n,
@@ -406,7 +407,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     seerrAccess: u.seerrAccess,
   });
 
-  app.get('/api/users', { preHandler: requireAdmin }, async () => db.select().from(users).orderBy(users.username).all().map(userView));
+  app.get('/api/users', { preHandler: requireAdmin }, async () => db.select().from(users).where(isNull(users.ownerId)).orderBy(users.username).all().map(userView));
 
   app.post('/api/users', { preHandler: requireAdmin }, async (request) => {
     const body = userCreate.parse(request.body);
@@ -430,11 +431,11 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.put<{ Params: { id: string } }>('/api/users/:id', { preHandler: requireAdmin }, async (request) => {
     const id = parseId(request.params.id);
     const body = userUpdate.parse(request.body);
-    const target = db.select().from(users).where(eq(users.id, id)).get();
+    const target = db.select().from(users).where(and(eq(users.id, id), isNull(users.ownerId))).get();
     if (!target) throw notFound('User');
     const losingAdmin = target.role === 'admin' && !target.disabled && ((body.role && body.role !== 'admin') || body.disabled === true);
     if (losingAdmin) {
-      if (id === request.user!.id) throw new HttpError(400, 'You cannot remove your own administrator access or disable yourself.');
+      if (id === accountOf(request.user!)) throw new HttpError(400, 'You cannot remove your own administrator access or disable yourself.');
       if (adminCount(ctx) <= 1) throw new HttpError(400, 'Vidalune needs at least one active administrator.');
     }
     const patch: Partial<typeof users.$inferInsert> = { updatedAt: Date.now() };
@@ -449,7 +450,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     }
     const row = db.update(users).set(patch).where(eq(users.id, id)).returning().get();
     if (body.libraryIds !== undefined) ctx.access.setGrants(id, body.libraryIds);
-    if (body.disabled || body.password !== undefined) ctx.sessions.destroyAllForUser(id, id === request.user!.id ? request.sessionToken : undefined);
+    if (body.disabled || body.password !== undefined) ctx.sessions.destroyAllForUser(id, id === accountOf(request.user!) ? request.sessionToken : undefined);
     const changes = [
       body.role && body.role !== target.role ? `role ${target.role} → ${body.role}` : null,
       body.disabled !== undefined && body.disabled !== target.disabled ? (body.disabled ? 'disabled' : 'enabled') : null,
@@ -464,8 +465,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   app.delete<{ Params: { id: string } }>('/api/users/:id', { preHandler: requireAdmin }, async (request) => {
     const id = parseId(request.params.id);
-    if (id === request.user!.id) throw new HttpError(400, 'You cannot delete your own account.');
-    const target = db.select().from(users).where(eq(users.id, id)).get();
+    if (id === accountOf(request.user!)) throw new HttpError(400, 'You cannot delete your own account.');
+    const target = db.select().from(users).where(and(eq(users.id, id), isNull(users.ownerId))).get();
     if (!target) throw notFound('User');
     if (target.role === 'admin' && !target.disabled && adminCount(ctx) <= 1) throw new HttpError(400, 'Vidalune needs at least one active administrator.');
     db.delete(users).where(eq(users.id, id)).run();
@@ -476,14 +477,14 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   });
 
   const userOr404 = (idParam: string) => {
-    const u = db.select().from(users).where(eq(users.id, parseId(idParam))).get();
+    const u = db.select().from(users).where(and(eq(users.id, parseId(idParam)), isNull(users.ownerId))).get();
     if (!u) throw notFound('User');
     return u;
   };
 
   app.get<{ Params: { id: string } }>('/api/users/:id/sessions', { preHandler: requireAdmin }, async (request) => {
     const u = userOr404(request.params.id);
-    return ctx.sessions.list(u.id, u.id === request.user!.id ? request.sessionToken : undefined);
+    return ctx.sessions.list(u.id, u.id === accountOf(request.user!) ? request.sessionToken : undefined);
   });
 
   app.delete<{ Params: { id: string; sid: string } }>('/api/users/:id/sessions/:sid', { preHandler: requireAdmin }, async (request) => {
@@ -496,7 +497,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   /** Signs the user out everywhere (for your own account: everywhere except this browser). */
   app.delete<{ Params: { id: string } }>('/api/users/:id/sessions', { preHandler: requireAdmin }, async (request) => {
     const u = userOr404(request.params.id);
-    const n = ctx.sessions.destroyAllForUser(u.id, u.id === request.user!.id ? request.sessionToken : undefined);
+    const n = ctx.sessions.destroyAllForUser(u.id, u.id === accountOf(request.user!) ? request.sessionToken : undefined);
     ctx.audit.record('session.revoked_all', { actor: request.user, ip: request.ip, target: u.username, detail: `${n} session(s)` });
     return { ok: true, revoked: n };
   });
