@@ -1709,6 +1709,12 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Tv: meer schaduw onder de menubalk op Home** (eigenaar 5 dec, foto van Jack Ryan op 0.20.22: "Menu boven aan is goed
+  nu, misschien in de volgende update iets meer schaduw zodat een meer belichte foto ook goed bedekt wordt"; de lijnen
+  zijn dus weg). Nu: verloop over de hero `opacity` 0,85 en 130 hoog (`TV_TOP_BAR` + `SHADE_BELOW` 70, `TvTopBar.tsx`).
+  Voorstel: volle dekking (1) en ongeveer 110 onder de balk, zodat een lichte foto bovenin donkerder wordt; de foto zelf
+  blijft 0,9. Alleen de tv; meenemen in de volgende update als de eigenaar het zegt.
+
 - **Quick Setup, profielen en adaptieve kwaliteit** (vraag eigenaar 5 dec: "kan dat in 1 update?"; nog niet bouwen tot
   hij het zegt). Advies: drie aparte versies, in deze volgorde. (1) Quick Setup (server en website: herkennen wat al
   staat, stappen overslaan en later verder, Docker en `.deb`); middelgroot. (2) Profielen: groot, raakt bijna alles
