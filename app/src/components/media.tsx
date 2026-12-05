@@ -41,12 +41,12 @@ export function openCard(card: Pick<Card, 'type' | 'id'> & Partial<Pick<Card, 't
   router.push(card.type === 'movie' ? `/movie/${card.id}` : `/show/${card.id}`);
 }
 
-export function PosterCard({ card, width }: { card: Card; width?: number }) {
+export function PosterCard({ card, width, onFocus }: { card: Card; width?: number; onFocus?: () => void }) {
   const wide = useWide();
   width = width ?? (wide ? 150 : 120);
   const progress = card.type === 'movie' ? progressFraction(card.progress) : 0;
   return (
-    <FocusPressable accessibilityRole="button" accessibilityLabel={card.title} onPress={() => openCard(card)} style={{ width }}>
+    <FocusPressable accessibilityRole="button" accessibilityLabel={card.title} onPress={() => openCard(card)} onFocus={onFocus} style={{ width }}>
       {(focused) => (
         <>
           <Lift focused={focused}>
@@ -98,8 +98,8 @@ export function useGrid() {
 }
 
 export const renderPoster =
-  (width: number): ListRenderItem<Card> =>
-  ({ item }) => <PosterCard card={item} width={width} />;
+  (width: number, onFocus?: () => void): ListRenderItem<Card> =>
+  ({ item }) => <PosterCard card={item} width={width} onFocus={onFocus} />;
 
 /** Tablets and phones in landscape: layouts use the width instead of stretching the phone layout. */
 export function useWide(): boolean {

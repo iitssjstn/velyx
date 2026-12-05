@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, LayoutAnimation, Platform, ScrollView, Text, View } from 'react-native';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DiscoverCard, useOpenDiscover } from './Discover';
 import { renderPoster, useGrid } from './media';
 import { ErrorState, FocusPressable, Heading, styles } from './ui';
+import { genreHeaderFolded, genreHeaderLine, type GenreHeaderEvent } from '../lib/genreHeader';
 import { DISCOVER_ROWS, discoverPath, mergePages, type DiscoverPage, type DiscoverRow } from '../lib/discover';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
@@ -25,6 +26,14 @@ export function GenreBrowser() {
   const [kind, setKind] = useState<Kind>(params.kind === 'shows' ? 'shows' : 'movies');
   const [selectedGenre, setSelectedGenre] = useState<number | null>(null);
   const { open: openDiscover } = useOpenDiscover();
+  const [folded, setFolded] = useState(false);
+  const fold = (event: GenreHeaderEvent) => {
+    const next = genreHeaderFolded(folded, event, Platform.isTV, selectedGenre !== null);
+    if (next === folded) return;
+    LayoutAnimation.configureNext(LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    setFolded(next);
+  };
+  useEffect(() => setFolded(false), [scope, kind, selectedGenre]);
   const row = kind === 'movies' ? 'movies' : 'tv';
 
   useEffect(() => {
@@ -90,35 +99,51 @@ export function GenreBrowser() {
     else setKind(next as Kind);
   };
   const sourceButton = (value: Scope, label: string) => (
-    <FocusPressable key={value} accessibilityRole="button" accessibilityState={{ selected: scope === value }} onPress={() => toggle(value, 'scope')} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: scope === value ? colors.button : colors.raised }}>
+    <FocusPressable key={value} accessibilityRole="button" accessibilityState={{ selected: scope === value }} onPress={() => toggle(value, 'scope')} onFocus={() => fold('filters')} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: scope === value ? colors.button : colors.raised }}>
       <Text style={{ color: scope === value ? colors.buttonInk : colors.ink, fontWeight: '600' }}>{label}</Text>
     </FocusPressable>
   );
   const kindButton = (value: Kind, label: string) => (
-    <FocusPressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => toggle(value, 'kind')} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: kind === value ? colors.button : colors.raised }}>
+    <FocusPressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => toggle(value, 'kind')} onFocus={() => fold('filters')} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: kind === value ? colors.button : colors.raised }}>
       <Text style={{ color: kind === value ? colors.buttonInk : colors.ink, fontWeight: '600' }}>{label}</Text>
     </FocusPressable>
   );
 
+  // On a TV the filters fold into one line once a title has the focus (more rows fit); ↑ back to
+  // "All genres" unfolds them. The parts keep their place in the tree, so that button keeps the focus.
   const header = (
-    <View style={{ paddingHorizontal: Platform.isTV ? side - 16 : 16, paddingTop: 12, paddingBottom: 16, gap: 12 }}>
-      <Heading>{selectedName ?? t('genres.title')}</Heading>
-      <Text style={[styles.muted, { paddingHorizontal: 16 }]}>{t('genres.intro')}</Text>
-      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
-        {sourceButton('library', t('genres.library'))}
-        {sourceButton('seerr', t('genres.catalog'))}
-      </View>
-      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
-        {kindButton('movies', t('genres.movies'))}
-        {kindButton('shows', t('genres.shows'))}
-      </View>
+    <View style={{ paddingHorizontal: Platform.isTV ? side - 16 : 16, paddingTop: 12, paddingBottom: folded ? 6 : 16, gap: folded ? 0 : 12 }}>
+      {!folded && <Heading>{selectedName ?? t('genres.title')}</Heading>}
+      {!folded && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>{t('genres.intro')}</Text>}
+      {!folded && (
+        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
+          {sourceButton('library', t('genres.library'))}
+          {sourceButton('seerr', t('genres.catalog'))}
+        </View>
+      )}
+      {!folded && (
+        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
+          {kindButton('movies', t('genres.movies'))}
+          {kindButton('shows', t('genres.shows'))}
+        </View>
+      )}
       {selectedGenre !== null && (
-        <FocusPressable accessibilityRole="button" onPress={() => setSelectedGenre(null)} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.sm }}>
-          <Text style={{ color: colors.accent, fontWeight: '600' }}>‹ {t('genres.all')}</Text>
-        </FocusPressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <FocusPressable accessibilityRole="button" onPress={() => setSelectedGenre(null)} onFocus={() => fold('filters')} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.sm }}>
+            <Text style={{ color: colors.accent, fontWeight: '600' }}>‹ {t('genres.all')}</Text>
+          </FocusPressable>
+          {folded && (
+            <Text numberOfLines={1} style={{ color: colors.ink, fontWeight: '700', fontSize: 18, flexShrink: 1 }}>
+              {genreHeaderLine([selectedName, scope === 'library' ? t('genres.library') : t('genres.catalog'), kind === 'movies' ? t('genres.movies') : t('genres.shows')])}
+            </Text>
+          )}
+        </View>
       )}
     </View>
   );
+  // Phones: the filters scroll away with the titles instead of staying put.
+  const listHeader = Platform.isTV ? undefined : <View style={{ marginHorizontal: -side }}>{header}</View>;
+  const fixedHeader = Platform.isTV ? header : null;
 
   if (scope === 'seerr' && (seerrStatus.error || (seerrStatus.data && !seerrStatus.data.enabled))) {
     return <SafeAreaView edges={['top']} style={styles.screen}>{header}<ErrorState error={seerrStatus.error ?? new Error(t('genres.catalogOff'))} onRetry={() => void seerrStatus.refetch()} /></SafeAreaView>;
@@ -151,8 +176,8 @@ export function GenreBrowser() {
     if (localResults.error) return <SafeAreaView edges={['top']} style={styles.screen}>{header}<ErrorState error={localResults.error} onRetry={() => void localResults.refetch()} /></SafeAreaView>;
     return (
       <SafeAreaView edges={['top']} style={styles.screen}>
-        {header}
-        <FlatList key={columns} data={localItems} numColumns={columns} keyExtractor={(item) => `${item.type}-${item.id}`} renderItem={renderPoster(itemWidth)} columnWrapperStyle={{ gap }} contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 24, gap: gap + 4 }} onEndReached={() => localResults.hasNextPage && !localResults.isFetchingNextPage && void localResults.fetchNextPage()} onEndReachedThreshold={0.6} ListEmptyComponent={<Text style={styles.muted}>{t('genres.none')}</Text>} />
+        {fixedHeader}
+        <FlatList key={columns} data={localItems} numColumns={columns} keyExtractor={(item) => `${item.type}-${item.id}`} ListHeaderComponent={listHeader} renderItem={renderPoster(itemWidth, () => fold('title'))} columnWrapperStyle={{ gap }} contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 24, gap: gap + 4 }} onEndReached={() => localResults.hasNextPage && !localResults.isFetchingNextPage && void localResults.fetchNextPage()} onEndReachedThreshold={0.6} ListEmptyComponent={<Text style={styles.muted}>{t('genres.none')}</Text>} />
       </SafeAreaView>
     );
   }
@@ -161,8 +186,8 @@ export function GenreBrowser() {
   if (catalogResults.error) return <SafeAreaView edges={['top']} style={styles.screen}>{header}<ErrorState error={catalogResults.error} onRetry={() => void catalogResults.refetch()} /></SafeAreaView>;
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      {header}
-      <FlatList key={columns} data={catalogItems} numColumns={columns} keyExtractor={(item) => `${item.mediaType}-${item.tmdbId}`} renderItem={({ item }) => <DiscoverCard item={item} width={itemWidth} onPress={() => void openDiscover(item)} />} columnWrapperStyle={{ gap }} contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 24, gap: gap + 4 }} onEndReached={() => catalogResults.hasNextPage && !catalogResults.isFetchingNextPage && void catalogResults.fetchNextPage()} onEndReachedThreshold={0.6} ListEmptyComponent={<Text style={styles.muted}>{t('genres.none')}</Text>} />
+      {fixedHeader}
+      <FlatList key={columns} data={catalogItems} numColumns={columns} keyExtractor={(item) => `${item.mediaType}-${item.tmdbId}`} ListHeaderComponent={listHeader} renderItem={({ item }) => <DiscoverCard item={item} width={itemWidth} onPress={() => void openDiscover(item)} onFocus={() => fold('title')} />} columnWrapperStyle={{ gap }} contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 24, gap: gap + 4 }} onEndReached={() => catalogResults.hasNextPage && !catalogResults.isFetchingNextPage && void catalogResults.fetchNextPage()} onEndReachedThreshold={0.6} ListEmptyComponent={<Text style={styles.muted}>{t('genres.none')}</Text>} />
     </SafeAreaView>
   );
 }

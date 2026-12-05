@@ -67,10 +67,10 @@ export function CatalogBoundary({ side = 16 }: { side?: number }) {
   );
 }
 
-export function DiscoverCard({ item, onPress, width }: { item: SeerrResult; onPress: () => void; width: number }) {
+export function DiscoverCard({ item, onPress, width, onFocus }: { item: SeerrResult; onPress: () => void; width: number; onFocus?: () => void }) {
   const { t } = useSession();
   return (
-    <FocusPressable accessibilityRole="button" accessibilityLabel={item.inLibrary ? `${item.title}, ${t('discover.inLibrary')}` : item.title} onPress={onPress} style={{ width }}>
+    <FocusPressable accessibilityRole="button" accessibilityLabel={item.inLibrary ? `${item.title}, ${t('discover.inLibrary')}` : item.title} onPress={onPress} onFocus={onFocus} style={{ width }}>
       {(focused) => (
         <>
           <Lift focused={focused}>
