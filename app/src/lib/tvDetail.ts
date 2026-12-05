@@ -56,3 +56,9 @@ export function initials(name: string): string {
     .slice(0, 2)
     .join('');
 }
+
+/** The button under the TV episode row (reached with ↓): marks the chosen episode watched or not. */
+export function episodeWatchButton(e: EpisodeSummary, t: Translate, watched = Boolean(e.progress?.completed)): { watched: boolean; text: string } {
+  const code = episodeCode(e.seasonNumber, e.episodeNumber);
+  return { watched, text: t(watched ? 'actions.episodeUnwatched' : 'actions.episodeWatched', { code }) };
+}

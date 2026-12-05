@@ -1545,6 +1545,37 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Gemerged 5 dec op verzoek van de eigenaar ("Merge het maar als alles groen is"; alle checks groen). Release niet
   gevolgd. Eigenaar (5 dec): alles bijgewerkt (server, accountservice, app); de app wacht op goedkeuring van Google.
 
+## Versie 0.20.23 (tv: meer schaduw, filters inklappen, gezien per aflevering; labels "Nieuw")
+
+- Eigenaar (5 dec): schaduw goedgekeurd ("Ja dat is goed"), filters op de genrepagina inklappen, en "Maak het maar en neem
+  iets van de planning mee zodat we fixes en verbetering en nieuwe features tegelijkertijd doen" (gekozen: de haperende
+  servertest, labels op posters; daarna "per aflevering aangeven dat je die bekeken hebt", op de tv met een knop onder de
+  afleveringen: "doe maar gewoon een optie om naar beneden te doen"). AirPlay laten liggen (zie "Casten kan niet op een
+  iPhone").
+- **Meer schaduw onder de tv-menubalk op Home**: verloop volledig dekkend en 110 onder de balk (`SHADE_BELOW`,
+  `TvTopBar.tsx`).
+- **Filters op de genrepagina inklappen** (tv): zodra een poster de focus krijgt, klappen titel, uitleg en filters in tot
+  één regel ("‹ Alle genres" met genre · bron · soort), vloeiend (`LayoutAnimation`); de focus op die regel klapt ze weer
+  uit (`genreHeaderFolded`/`genreHeaderLine` in `lib/genreHeader.ts`). Telefoon: het blok schuift mee met de lijst
+  (`ListHeaderComponent`).
+- **Haperende servertest** (`hls.test.ts`, "frees the conversion of a title the viewer moved on from"): eigen testfilm van
+  300 s en 30 s vooruit omzetten, zodat de omzetting nog loopt als de test telt; niet meer afhankelijk van de snelheid van
+  de runner.
+- **Labels "Nieuw" en "Nieuwe aflevering"** op posters (website, telefoon en tv): film of serie in de laatste week
+  toegevoegd: "Nieuw" (weg als de film gezien is); een serie met een nieuwe aflevering in de laatste week: "Nieuwe
+  aflevering" (weg als alles gezien is). `newLabel` in `lib/newLabel.ts` (zelfde bestand in `frontend/` en `app/`); de
+  server geeft bij een serie nu ook `showAddedAt` (wanneer de serie zelf kwam). Op de tv niet op de poster met de focus
+  (daar staan de details).
+- **Gezien per aflevering op de tv**: één stap omlaag onder de rij afleveringen een knop "S01E05 markeren als gezien" (of
+  "niet gezien") voor de gekozen aflevering (`EpisodeWatchButton` in `TvDetail.tsx`, `episodeWatchButton` in
+  `lib/tvDetail.ts`); verandert meteen, terug als de server weigert. Telefoon en website hadden al een vinkje per
+  aflevering.
+- Tests: `genreHeader.test.ts`, `newLabel.test.ts` (website en app), `tvHome.test.ts`, `tvDetail.test.ts`,
+  `components.test.tsx`, `hls.test.ts`. Backend 742, frontend 448, cloud 242, app 467 tests; typechecks en lint (0 fouten,
+  4 bekende waarschuwingen; `.claude/worktrees` overgeslagen) slagen. Op de tv te bekijken.
+- Versie 0.20.23 in alle `package.json`'s, `app/app.json` (versionCode 20023) en beide lockfiles. App, server en website
+  veranderen. Na de release: server, accountservice (website) en app bijwerken.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
