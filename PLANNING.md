@@ -2121,6 +2121,8 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   TV; (2) AirPlay-knop in de webspeler op iPhone (Apple TV en tv's met AirPlay, niet Chromecast); (3) iOS-app met
   Google Cast (zelfde Expo-code, `react-native-google-cast` kan iOS; nodig: Apple Developer Program, macOS-builds,
   App Store-beoordeling). Nog niet bouwen tot de eigenaar kiest.
+  Besluit eigenaar (5 dec): AirPlay en Apple laten liggen; "ik ben het tot nu toe nog steeds voor mijzelf aan het maken",
+  pas bekijken als er meer gebruikers komen.
 
 - **Foutcode 2100 bij wisselen tijdens casten bestaat nog** (eigenaar 22 okt, na 0.19.90: vanuit de app casten, een
   serie afspelen, tijdens het afspelen een andere serie kiezen → "Media control channel status code 2100" in de app).
