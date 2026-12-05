@@ -16,6 +16,7 @@ import { toast } from '../components/Toast';
 import { SessionList } from '../components/SessionList';
 import { VidaluneAccount } from '../components/VidaluneAccount';
 import { HistoryRow } from '../components/ActiveStreams';
+import { ProfileSettings } from '../components/ProfileSettings';
 import { LANGUAGES, languageLabel, setLanguage, useT, type Language, type MessageKey } from '../i18n';
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -545,6 +546,7 @@ export function SettingsPage() {
     { to: 'account', label: t('settings.tabs.account') },
     { to: 'playback', label: t('settings.tabs.playback') },
     { to: 'history', label: t('settings.tabs.history') },
+    { to: 'profiles', label: t('profiles.tab') },
     // Administrators find the server and its libraries under Admin; others see what this server is.
     ...(isAdmin ? [] : [{ to: 'server', label: t('settings.tabs.server') }]),
   ];
@@ -568,6 +570,7 @@ export function SettingsPage() {
         <Route path="account" element={<AccountSettings />} />
         <Route path="playback" element={<PlaybackSettings />} />
         <Route path="history" element={<WatchHistory />} />
+        <Route path="profiles" element={<ProfileSettings />} />
         <Route path="server" element={isAdmin ? <Navigate to="/admin/server" replace /> : <ServerInfoPanel />} />
         <Route path="libraries" element={<Navigate to={isAdmin ? '/admin/libraries' : '/account/account'} replace />} />
         <Route path="*" element={<Navigate to="/account/account" replace />} />

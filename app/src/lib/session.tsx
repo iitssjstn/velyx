@@ -50,6 +50,8 @@ interface SessionValue {
   signIn(token: string, user: User): Promise<void>;
   /** The account after a change (name, language) — kept on the device too. */
   updateUser(user: User): Promise<void>;
+  /** Watches as another profile of this account (its PIN when it has one); everything loads again. */
+  switchProfile(id: number, pin?: string): Promise<void>;
   /** The server stopped accepting this device's sign-in (signed out elsewhere, password changed, account disabled). */
   sessionEnded: boolean;
   /** Whether the device is online and the server answers (for the connection banner). */
@@ -140,8 +142,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!signedIn) return;
     let alive = true;
     api
-      .get<{ user: User }>('/api/auth/me')
-      .then(({ user }) => {
+      .get<{ user: User; profile?: User['profile'] }>('/api/auth/me')
+      .then((me) => {
+        const user: User = { ...me.user, profile: me.profile ?? null };
         if (alive && stored && JSON.stringify(user) !== JSON.stringify(stored.user)) void store.change((s) => ({ ...s, user }));
       })
       .catch(() => undefined);
@@ -242,6 +245,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return store.change((s) => ({ ...s, token, user }));
     },
     updateUser: (user) => store.change((s) => ({ ...s, user })),
+    switchProfile: async (id, pin) => {
+      const r = await api.post<{ user: User; profile: NonNullable<User['profile']> }>('/api/profiles/select', pin ? { id, pin } : { id });
+      const count = stored?.user?.profile?.count;
+      // Everything loaded so far belongs to the other profile (progress, lists, Home).
+      queryClient.clear();
+      await store.change((s) => ({ ...s, user: { ...r.user, profile: { ...r.profile, count } } }));
+    },
     signOut: async () => {
       try {
         await api.post('/api/auth/logout');

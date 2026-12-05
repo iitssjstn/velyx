@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { collectionItems, collections, credits, episodes, genres, mediaFiles, movieGenres, movies, people, seasons, showGenres, shows } from '../db/schema.js';
 import { createLogger } from '../logger.js';
@@ -6,6 +6,7 @@ import { pickBest, rankCandidates, type ScoredCandidate } from './matcher.js';
 import { sortTitle } from './parser.js';
 import type { ImageCache } from './images.js';
 import { fromTmdb, mergeTranslations, parseTranslations, UI_LANGUAGES, uiLanguageOf, type Translations } from './localize.js';
+import { pickRating } from './ratings.js';
 import { TmdbClient, TmdbError, yearOf, type TmdbCast, type TmdbCrew, type TmdbGenre, type TmdbMovieDetails } from './tmdb.js';
 
 const log = createLogger('metadata');
@@ -128,6 +129,7 @@ export class MetadataService {
       ['w342', d.belongs_to_collection?.poster_path ?? null],
       ['w1280', d.belongs_to_collection?.backdrop_path ?? null],
     ]);
+    await this.rate('movie', targetId, tmdbId);
     log.info(`Metadata updated for movie "${d.title}"`);
     return targetId;
   }
@@ -230,6 +232,7 @@ export class MetadataService {
     ]);
     const localSeasons = this.db.select({ n: seasons.seasonNumber }).from(seasons).where(eq(seasons.showId, showId)).all();
     await this.updateSeasons(showId, tmdbId, localSeasons.map((s) => s.n), d.episode_run_time?.[0] ?? null);
+    await this.rate('show', showId, tmdbId);
     log.info(`Metadata updated for show "${d.name}"`);
   }
 
@@ -336,6 +339,53 @@ export class MetadataService {
       log.warn('Looking up translations stopped — TMDB is unreachable; will try again later', err);
     }
     if (done) log.info(`Translations looked up for ${done} item${done === 1 ? '' : 's'}`);
+    return done;
+  }
+
+  /**
+   * The age rating of a movie or show (for kids profiles). A title TMDB has no rating for (yet) is
+   * noted as checked without an age. Returns false when the lookup failed (left for later).
+   */
+  async rate(kind: 'movie' | 'show', id: number, tmdbId: number): Promise<boolean> {
+    let rating;
+    try {
+      rating = pickRating(await this.tmdb.ratings(kind === 'movie' ? 'movie' : 'tv', tmdbId));
+    } catch (err) {
+      // Removed from TMDB: no rating. Anything else (unreachable, or vidalune.com not passing these
+      // lookups on yet) is tried again later.
+      if (!(err instanceof TmdbError && err.status === 404)) return false;
+      rating = { certification: null, minAge: null };
+    }
+    const table = kind === 'movie' ? movies : shows;
+    this.db.update(table).set({ certification: rating.certification, minAge: rating.minAge, ratingCheckedAt: Date.now() }).where(eq(table.id, id)).run();
+    return true;
+  }
+
+  /**
+   * Titles without an age rating yet: never looked up, or looked up over a week ago without one (a
+   * new release gets its rating later). A few hundred at a time, at TMDB's pace. Returns how many.
+   */
+  async backfillRatings(limit = 300, now = Date.now()): Promise<number> {
+    if (!this.enabled) return 0;
+    let done = 0;
+    const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+    for (const kind of ['movie', 'show'] as const) {
+      const table = kind === 'movie' ? movies : shows;
+      const rows = this.db
+        .select({ id: table.id, tmdbId: table.tmdbId })
+        .from(table)
+        .where(and(isNotNull(table.tmdbId), inArray(table.matchStatus, ['matched', 'manual']), or(isNull(table.ratingCheckedAt), and(isNull(table.minAge), lt(table.ratingCheckedAt, weekAgo)))))
+        .limit(Math.max(0, limit - done))
+        .all();
+      for (const r of rows) {
+        if (!(await this.rate(kind, r.id, r.tmdbId!))) {
+          log.warn('Looking up age ratings stopped — TMDB could not be asked; will try again later');
+          return done;
+        }
+        done++;
+      }
+    }
+    if (done) log.info(`Age ratings looked up for ${done} item${done === 1 ? '' : 's'}`);
     return done;
   }
 

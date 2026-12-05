@@ -15,6 +15,9 @@ export type AuditAction =
   | 'user.updated'
   | 'user.deleted'
   | 'user.password_reset'
+  | 'user.profile_created'
+  | 'user.profile_updated'
+  | 'user.profile_deleted'
   | 'account.password_changed'
   | 'device.linked'
   | 'session.revoked'
@@ -69,6 +72,8 @@ export type AuditAction =
 
 export interface AuditActor {
   id: number;
+  /** A profile's account (the log names the account, never a profile). */
+  accountId?: number;
   username: string;
 }
 
@@ -87,7 +92,8 @@ export class AuditLog {
         .insert(auditLog)
         .values({
           action,
-          actorId: opts.actor?.id ?? null,
+          // A profile acts for its account: the log names the account.
+          actorId: opts.actor ? (opts.actor.accountId ?? opts.actor.id) : null,
           actorName: opts.actor?.username ?? opts.actorName?.slice(0, 64) ?? null,
           target: opts.target?.slice(0, 200) ?? null,
           detail: opts.detail?.slice(0, 500) ?? null,

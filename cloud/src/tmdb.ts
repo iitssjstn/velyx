@@ -53,6 +53,9 @@ const ALLOWED: Array<{ path: RegExp; params: z.ZodType<Record<string, unknown>> 
   { path: /^\/(movie|tv)\/\d{1,10}$/, params: details },
   { path: /^\/tv\/\d{1,10}\/season\/\d{1,4}$/, params: onlyLanguage },
   { path: /^\/(movie|tv)\/\d{1,10}\/translations$/, params: nothing },
+  // Age ratings (kids profiles): a movie's release dates per country, a show's content ratings.
+  { path: /^\/movie\/\d{1,10}\/release_dates$/, params: nothing },
+  { path: /^\/tv\/\d{1,10}\/content_ratings$/, params: nothing },
   { path: /^\/(movie|tv)\/\d{1,10}\/videos$/, params: videos },
   { path: /^\/person\/\d{1,10}$/, params: person },
 ];

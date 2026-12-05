@@ -1,7 +1,10 @@
 import type { User } from '../lib/types';
 import { displayName } from '../lib/auth';
+import { ProfileAvatar } from './ProfileAvatar';
 
-export function Avatar({ user, size = 36 }: { user: Pick<User, 'username' | 'displayName' | 'avatarUrl'>; size?: number }) {
+export function Avatar({ user, size = 36 }: { user: Pick<User, 'username' | 'displayName' | 'avatarUrl' | 'profile'>; size?: number }) {
+  // An account with profiles: the picture of the one watching, in its colour.
+  if (user.profile && (user.profile.count ?? 1) > 1) return <ProfileAvatar profile={user.profile} size={size} />;
   const name = displayName(user);
   if (user.avatarUrl) {
     return <img src={user.avatarUrl} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;

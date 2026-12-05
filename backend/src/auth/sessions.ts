@@ -19,12 +19,55 @@ export function sessionCookieOptions(cookieSecure: 'auto' | boolean, protocol: s
 }
 
 export interface SessionUser {
+  /** Who is watching: the profile's own row (its progress, lists and preferences); the account itself for its main profile. */
   id: number;
+  /** The signed-in account (role, libraries, Seerr, password, sign-ins); missing = the same as `id`. */
+  accountId?: number;
+  /** The account's user name. */
   username: string;
+  /** The profile's name (the account's display name for its main profile). */
   displayName: string | null;
+  /** The account's role. */
   role: 'admin' | 'user';
   avatarFile: string | null;
   language: Language;
+  /** A children's profile: only titles rated for this age or younger. */
+  maxAge?: number | null;
+}
+
+/** The signed-in account behind a viewer (a profile's owner). */
+export function accountOf(user: Pick<SessionUser, 'id' | 'accountId'>): number {
+  return user.accountId ?? user.id;
+}
+
+type UserRow = typeof users.$inferSelect;
+
+/** The request's user for an account watching as one of its profiles (or as itself). */
+export function viewerUser(account: Pick<UserRow, 'id' | 'username' | 'displayName' | 'role' | 'avatarFile' | 'language'>, profile?: Pick<UserRow, 'id' | 'displayName' | 'avatarFile' | 'language' | 'maxAge'> | null): SessionUser {
+  const viewer = profile ?? account;
+  return {
+    id: viewer.id,
+    accountId: account.id,
+    username: account.username,
+    displayName: viewer.displayName,
+    // A kids profile is never an administrator, also on an administrator's account.
+    role: profile?.maxAge != null ? 'user' : account.role,
+    avatarFile: viewer.avatarFile,
+    language: isLanguage(viewer.language) ? viewer.language : DEFAULT_LANGUAGE,
+    maxAge: profile?.maxAge ?? null,
+  };
+}
+
+/**
+ * Resolves who a viewer id is: the account and, when it is one of its profiles, that profile. Null when
+ * either is gone or the account is disabled.
+ */
+export function resolveViewer(db: DB, viewerId: number): SessionUser | null {
+  const row = db.select().from(users).where(eq(users.id, viewerId)).get();
+  if (!row) return null;
+  const account = row.ownerId === null ? row : db.select().from(users).where(eq(users.id, row.ownerId)).get();
+  if (!account || account.disabled || account.ownerId !== null) return null;
+  return viewerUser(account, row.ownerId === null ? null : row);
 }
 
 function hashToken(token: string): string {
@@ -185,12 +228,15 @@ export class SessionService {
         avatarFile: users.avatarFile,
         language: users.language,
         disabled: users.disabled,
+        ownerId: users.ownerId,
+        profileId: sessions.profileId,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(and(eq(sessions.id, id), gt(sessions.expiresAt, now)))
       .get();
-    if (!row || row.disabled) return null;
+    // A profile never signs in: a sign-in always belongs to an account.
+    if (!row || row.disabled || row.ownerId !== null) return null;
     const extended = now - row.lastSeenAt > 60 * 60 * 1000;
     if (extended) {
       this.db
@@ -199,8 +245,19 @@ export class SessionService {
         .where(eq(sessions.id, id))
         .run();
     }
-    const user = { id: row.id, username: row.username, displayName: row.displayName, role: row.role, avatarFile: row.avatarFile, language: isLanguage(row.language) ? row.language : DEFAULT_LANGUAGE };
+    const profile = row.profileId === null ? null : (this.db.select().from(users).where(and(eq(users.id, row.profileId), eq(users.ownerId, row.id))).get() ?? null);
+    const user = viewerUser(row, profile);
     return { user, extended, client: row.client, deviceName: row.deviceName };
+  }
+
+  /** Makes a sign-in watch as one of its account's profiles (null: the main profile). */
+  setProfile(token: string, profileId: number | null): void {
+    this.db.update(sessions).set({ profileId }).where(eq(sessions.id, hashToken(token))).run();
+  }
+
+  /** The profile a sign-in watches as (null: the main profile), by its token. */
+  profileOf(token: string): number | null {
+    return this.db.select({ p: sessions.profileId }).from(sessions).where(eq(sessions.id, hashToken(token))).get()?.p ?? null;
   }
 
   destroy(token: string | undefined): void {

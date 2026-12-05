@@ -133,7 +133,7 @@ export const settings = {
     empty: 'Nothing watched yet.',
   },
   tabs: {
-    account: 'Profile',
+    account: 'Account',
     playback: 'Playback',
     history: 'History',
     server: 'Server',

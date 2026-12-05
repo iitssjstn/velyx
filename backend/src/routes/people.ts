@@ -13,6 +13,7 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppContext): Promi
     if (!parsed.success) throw notFound('Person');
     const person = await ctx.people.get(parsed.data.tmdbId, ctx.access.scope(request.user!));
     if (!person) throw notFound('Person');
-    return person;
+    // A kids profile sees only what is on the server for its age, not everything else they played in.
+    return request.user!.maxAge != null ? { ...person, other: [] } : person;
   });
 }

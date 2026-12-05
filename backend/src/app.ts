@@ -10,7 +10,7 @@ import fastifyStatic from '@fastify/static';
 import { ZodError } from 'zod';
 import type { AppConfig } from './config.js';
 import type { DB } from './db/client.js';
-import { SESSION_COOKIE, SessionService, sessionCookieOptions, type SessionUser } from './auth/sessions.js';
+import { SESSION_COOKIE, SessionService, accountOf, resolveViewer, sessionCookieOptions, type SessionUser } from './auth/sessions.js';
 import { SettingsService } from './services/settings.js';
 import { TmdbClient, type FetchLike } from './services/tmdb.js';
 import { PeopleLookup } from './services/people.js';
@@ -48,7 +48,7 @@ import { RemuxEngine } from './playback/remux.js';
 import { TranscodeEngine, TranscodingService, type EncoderSupport } from './playback/transcode.js';
 import { createLogger } from './logger.js';
 import { HttpError } from './http-error.js';
-import { DEFAULT_LANGUAGE, hasTranslation, isLanguage, requestLanguage, tr } from './i18n/index.js';
+import { hasTranslation, requestLanguage, tr } from './i18n/index.js';
 import { registerRoutes } from './routes/index.js';
 import { NotificationService } from './services/notifications.js';
 import { CleanupScheduler } from './services/cleanup-scheduler.js';
@@ -57,7 +57,7 @@ import { SeerrService } from './services/seerr.js';
 import { ArrService } from './services/arr.js';
 import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
-import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows, users } from './db/schema.js';
+import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
 import { castPath, verifyPlaybackJwt } from './services/cast.js';
 
 const log = createLogger('http');
@@ -415,12 +415,13 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'subtitles' && ctx.db.select({ file: subtitleRows.mediaFileId }).from(subtitleRows).where(eq(subtitleRows.id, target.subtitleId)).get()?.file === claims.fileId) ||
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'online' && ctx.db.select({ file: onlineSubtitleRows.mediaFileId }).from(onlineSubtitleRows).where(eq(onlineSubtitleRows.id, target.subtitleId)).get()?.file === claims.fileId);
       if (!allowed) return;
-      const u = ctx.db.select().from(users).where(eq(users.id, claims.userId)).get();
-      if (!u || u.disabled) return;
+      // Who cast it: the profile watching (its progress), under its account (its libraries).
+      const viewer = resolveViewer(ctx.db, claims.userId);
+      if (!viewer) return;
       // Signed out (or signed out everywhere, a new password): the TV's token stops working too.
-      if (!ctx.sessions.alive(u.id, claims.sid)) return;
+      if (!ctx.sessions.alive(accountOf(viewer), claims.sid)) return;
       request.castChain = { sid: claims.sid, root: claims.root };
-      request.user = { id: u.id, username: u.username, displayName: u.displayName, role: u.role, avatarFile: u.avatarFile, language: isLanguage(u.language) ? u.language : DEFAULT_LANGUAGE };
+      request.user = viewer;
       request.castFile = claims.fileId;
       request.appDevice = claims.artwork === false ? null : 'Chromecast';
       return;

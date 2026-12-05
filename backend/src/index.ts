@@ -62,6 +62,12 @@ async function main(): Promise<void> {
     if (ctx.tmdb.configured && !ctx.scans.active) void ctx.metadata.backfillTranslations();
   };
   setTimeout(translate, 5 * 60 * 1000).unref();
+  // Age ratings for kids profiles (titles matched before 0.20.21, and new releases still without one).
+  const rate = () => {
+    if (ctx.tmdb.configured && !ctx.scans.active) void ctx.metadata.backfillRatings();
+  };
+  setTimeout(rate, 2 * 60 * 1000).unref();
+  setInterval(rate, 60 * 60 * 1000).unref();
   setInterval(translate, 30 * 60 * 1000).unref();
   // Episodes added while Vidalune was off (or never analysed) get their intros/credits found later on.
   setTimeout(() => ctx.segments.enqueuePending(), 3 * 60 * 1000).unref();

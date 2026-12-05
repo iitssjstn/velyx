@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { ArrowLeftRight, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Search, Server, CircleUser, ShieldCheck, Tags, Tv, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Search, Server, CircleUser, ShieldCheck, Tags, Tv, Users, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { displayName, useAuth } from '../lib/auth';
 import { Logo } from './Logo';
@@ -217,6 +217,11 @@ function UserBox() {
         <p className="truncate text-sm font-medium">{displayName(user)}</p>
         <p className="text-xs text-faint">{user.role === 'admin' ? t('roles.admin') : t('roles.user')}</p>
       </div>
+      {(user.profile?.count ?? 1) > 1 && (
+        <NavLink to="/profiles" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink" aria-label={t('profiles.switch')} title={t('profiles.switch')}>
+          <Users className="size-4" />
+        </NavLink>
+      )}
       <button
         type="button"
         onClick={async () => {
@@ -251,6 +256,7 @@ function AccountMenu() {
           <p className="text-xs text-faint">{user.role === 'admin' ? t('roles.admin') : t('roles.user')}</p>
         </div>
         <NavLink to="/account" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink"><CircleUser className="size-4" />{t('nav.account')}</NavLink>
+        <NavLink to={(user.profile?.count ?? 1) > 1 ? '/profiles' : '/account/profiles'} onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink"><Users className="size-4" />{(user.profile?.count ?? 1) > 1 ? t('profiles.switch') : t('profiles.tab')}</NavLink>
         <NavLink to="/watchlist" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink"><Bookmark className="size-4" />{t('nav.watchlist')}</NavLink>
         <NavLink to="/favorites" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink"><Heart className="size-4" />{t('nav.favorites')}</NavLink>
         <InstallApp />

@@ -10,6 +10,31 @@ export interface User {
   avatarUrl: string | null;
   /** Interface language (en, nl). */
   language: string;
+  /** Who is watching on this account (from /api/auth/me). */
+  profile?: Profile | null;
+}
+
+/** A profile of an account: its own progress, lists and preferences. */
+export interface Profile {
+  id: number;
+  name: string;
+  color: string;
+  /** A kids profile: titles rated for this age or younger. */
+  maxAge: number | null;
+  hasPin: boolean;
+  main: boolean;
+  avatarUrl: string | null;
+  /** How many profiles the account has (only on the current one). */
+  count?: number;
+}
+
+export interface ProfileList {
+  current: number;
+  canManage: boolean;
+  max: number;
+  colors: string[];
+  ages: number[];
+  profiles: Profile[];
 }
 
 export interface ServerInfo {

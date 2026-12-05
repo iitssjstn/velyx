@@ -33,6 +33,7 @@ export const users: Messages['users'] = {
   },
   disabled: 'Uitgeschakeld',
   sessionsOf: 'Sessies van {name}',
+  profilesOf: 'Profielen van {name}',
   edit: 'Gebruiker bewerken',
   delete: 'Gebruiker verwijderen',
   sessionsTitle: 'Sessies — {name}',

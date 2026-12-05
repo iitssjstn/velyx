@@ -157,6 +157,9 @@ describe('metadata through vidalune.com', () => {
       { path: '/../movie/603', params: {} },
       { path: '/person/31', params: { append_to_response: 'images' } },
       { path: '/person/31/images', params: {} },
+      { path: '/tv/1396/release_dates', params: {} },
+      { path: '/movie/603/content_ratings', params: {} },
+      { path: '/movie/603/release_dates', params: { language: 'nl-NL' } },
     ]) expect((await ask(bad)).statusCode, JSON.stringify(bad)).toBe(400);
     expect(tmdb.asked).toEqual([]);
     const ok = await ask({ path: '/search/movie', params: { query: 'The Matrix', year: 1999, language: 'nl-NL' } });
@@ -164,6 +167,11 @@ describe('metadata through vidalune.com', () => {
     // A person from a cast (person page), with their accounts and what they were in.
     await ask({ path: '/person/31', params: { append_to_response: 'external_ids,combined_credits', language: 'nl-NL' } });
     expect(tmdb.asked.some((a) => a.startsWith('/person/31?'))).toBe(true);
+    // Age ratings for kids profiles.
+    expect((await ask({ path: '/movie/603/release_dates', params: {} })).statusCode).toBe(200);
+    expect((await ask({ path: '/tv/1396/content_ratings', params: {} })).statusCode).toBe(200);
+    expect(tmdb.asked.some((a) => a.startsWith('/movie/603/release_dates'))).toBe(true);
+    expect(tmdb.asked.some((a) => a.startsWith('/tv/1396/content_ratings'))).toBe(true);
   });
 
   it('keeps the same cache key for the same question, whatever order its parameters come in', () => {

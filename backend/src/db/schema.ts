@@ -8,6 +8,7 @@ import {
   index,
   uniqueIndex,
   primaryKey,
+  type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 
 const now = sql`(unixepoch() * 1000)`;
@@ -46,6 +47,17 @@ export const users = sqliteTable('users', {
   createdAt: integer('created_at').notNull().default(now),
   updatedAt: integer('updated_at').notNull().default(now),
   lastLoginAt: integer('last_login_at'),
+  /**
+   * Profiles: a profile is a row of its own (so its progress, lists and preferences are its own), owned by
+   * the account it belongs to. Null for an account itself (its main profile). A profile never signs in.
+   */
+  ownerId: integer('owner_id').references((): AnySQLiteColumn => users.id, { onDelete: 'cascade' }),
+  /** argon2 hash of the profile's PIN (4 digits); null = no PIN. */
+  pinHash: text('pin_hash'),
+  /** A children's profile: only titles rated for this age or younger (never unrated ones). Null = no limit. */
+  maxAge: integer('max_age'),
+  /** The profile's colour (one of the fixed avatar colours). */
+  color: text('color'),
 });
 
 export const sessions = sqliteTable(
@@ -65,6 +77,8 @@ export const sessions = sqliteTable(
     client: text('client', { enum: ['web', 'app'] }).notNull().default('web'),
     /** The name an app gave its device ("Pixel 8"), shown in the session list. */
     deviceName: text('device_name'),
+    /** The profile this sign-in watches as; null = the account's main profile. Removing the profile signs it out. */
+    profileId: integer('profile_id').references(() => users.id, { onDelete: 'cascade' }),
   },
   (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
 );
@@ -133,6 +147,11 @@ export const movies = sqliteTable(
       .default('pending'),
     matchConfidence: real('match_confidence'),
     metadataUpdatedAt: integer('metadata_updated_at'),
+    /** Age rating from TMDB (e.g. "12", "PG-13") and the youngest age it allows; null = not known (yet). */
+    certification: text('certification'),
+    minAge: integer('min_age'),
+    /** When the rating was last asked of TMDB (null = never; asked again after a while when unknown). */
+    ratingCheckedAt: integer('rating_checked_at'),
     addedAt: integer('added_at').notNull().default(now),
   },
   (t) => [
@@ -177,6 +196,9 @@ export const shows = sqliteTable(
       .default('pending'),
     matchConfidence: real('match_confidence'),
     metadataUpdatedAt: integer('metadata_updated_at'),
+    certification: text('certification'),
+    minAge: integer('min_age'),
+    ratingCheckedAt: integer('rating_checked_at'),
     addedAt: integer('added_at').notNull().default(now),
     lastEpisodeAddedAt: integer('last_episode_added_at').notNull().default(now),
   },

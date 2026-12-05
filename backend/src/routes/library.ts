@@ -170,12 +170,12 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       const progress = { positionSec: p.positionSec, durationSec: p.durationSec };
       if (p.movieId) {
         const m = movieRows.get(p.movieId);
-        if (m && canSee(scope, m.libraryId))
+        if (m && canSee(scope, m.libraryId, m.minAge))
           cw.push({ type: 'movie', id: m.id, title: m.title, subtitle: m.year ? String(m.year) : null, imagePath: m.backdropPath, posterPath: m.posterPath, showId: null, seasonNumber: null, episodeNumber: null, episodeTitle: null, upNext: false, progress, percent: percent(progress), updatedAt: p.updatedAt });
       } else if (p.episodeId) {
         const row = episodeRows.get(p.episodeId);
         // One entry per show: its most recently watched episode.
-        if (row && canSee(scope, row.s.libraryId) && !showsInProgress.has(row.s.id)) {
+        if (row && canSee(scope, row.s.libraryId, row.s.minAge) && !showsInProgress.has(row.s.id)) {
           showsInProgress.add(row.s.id);
           cw.push(episodeItem(row, progress, false, p.updatedAt));
         }
@@ -196,7 +196,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
     for (const { c, next } of nexts) {
       const existing = nextProgress.get(next.id);
       const row = nextRows.get(next.id);
-      if (existing?.completed || !row || !canSee(scope, row.s.libraryId) || showsInProgress.has(row.s.id)) continue;
+      if (existing?.completed || !row || !canSee(scope, row.s.libraryId, row.s.minAge) || showsInProgress.has(row.s.id)) continue;
       showsInProgress.add(row.s.id);
       cw.push(episodeItem(row, existing && existing.positionSec > 0 ? { positionSec: existing.positionSec, durationSec: existing.durationSec } : null, true, c.updatedAt));
     }

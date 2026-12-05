@@ -6,6 +6,7 @@ import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
 import { invites, users } from '../db/schema.js';
 import { hashPassword } from '../auth/password.js';
+import { accountOf } from '../auth/sessions.js';
 import { notFound } from '../http-error.js';
 import { createLogger } from '../logger.js';
 
@@ -67,7 +68,7 @@ export async function inviteRoutes(app: FastifyInstance, ctx: AppContext): Promi
     const { url, expiresAt } = await ctx.cloud.createInvite(id);
     const row = ctx.db
       .insert(invites)
-      .values({ id, label: body.label || null, libraryIds: body.libraryIds ? JSON.stringify([...new Set(body.libraryIds)]) : null, url, expiresAt, createdBy: request.user!.id })
+      .values({ id, label: body.label || null, libraryIds: body.libraryIds ? JSON.stringify([...new Set(body.libraryIds)]) : null, url, expiresAt, createdBy: accountOf(request.user!) })
       .returning()
       .get();
     ctx.audit.record('invite.created', { actor: request.user, ip: request.ip, detail: body.label || undefined });

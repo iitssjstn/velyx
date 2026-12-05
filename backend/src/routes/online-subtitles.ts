@@ -8,7 +8,7 @@ import type { AppContext } from '../app.js';
 import { requireAdmin, requireUser } from '../app.js';
 import { episodes, libraries, mediaFiles, movies, onlineSubtitles, shows } from '../db/schema.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
-import { canSee } from '../services/access.js';
+import { canSeeFile } from '../services/access.js';
 import { isHomeRequest } from '../services/remote-access.js';
 import { resolveMediaPath } from '../services/paths.js';
 import { decodeSubtitle, shiftVtt, srtToVtt } from '../services/subtitles.js';
@@ -39,7 +39,7 @@ async function requireRemotePlayback(request: import('fastify').FastifyRequest, 
   if (access === 'allowed') return;
   throw new HttpError(402, access === 'not_linked'
     ? 'Playing away from home needs Vidalune remote access. The administrator links this server to a Vidalune account with remote access (Admin → Vidalune account).'
-    : 'Playing away from home needs Vidalune remote access. The owner of this server does not have it; you can take it for yourself on vidalune.com with your Vidalune account (Account → Profile). At home everything keeps working.');
+    : 'Playing away from home needs Vidalune remote access. The owner of this server does not have it; you can take it for yourself on vidalune.com with your Vidalune account (Account → Account). At home everything keeps working.');
 }
 
 type OnlineRow = typeof onlineSubtitles.$inferSelect;
@@ -127,7 +127,7 @@ export async function onlineSubtitleRoutes(app: FastifyInstance, ctx: AppContext
       .innerJoin(libraries, eq(libraries.id, mediaFiles.libraryId))
       .where(eq(mediaFiles.id, parseId(idParam)))
       .get();
-    if (!row || !canSee(ctx.access.scope(user), row.f.libraryId)) throw notFound('Media file');
+    if (!row || !canSeeFile(db, ctx.access.scope(user), row.f.libraryId, row.f.id)) throw notFound('Media file');
     return row;
   }
 
@@ -235,7 +235,7 @@ export async function onlineSubtitleRoutes(app: FastifyInstance, ctx: AppContext
       .innerJoin(mediaFiles, eq(mediaFiles.id, onlineSubtitles.mediaFileId))
       .where(eq(onlineSubtitles.id, parseId(request.params.id)))
       .get();
-    if (!row || !canSee(ctx.access.scope(request.user!), row.libraryId)) throw notFound('Subtitle');
+    if (!row || !canSeeFile(db, ctx.access.scope(request.user!), row.libraryId, row.s.mediaFileId)) throw notFound('Subtitle');
     let vtt: string;
     try {
       vtt = await fsp.readFile(path.join(dir, row.s.fileName), 'utf8');
@@ -262,7 +262,7 @@ export async function onlineSubtitleRoutes(app: FastifyInstance, ctx: AppContext
       .innerJoin(mediaFiles, eq(mediaFiles.id, onlineSubtitles.mediaFileId))
       .where(eq(onlineSubtitles.id, parseId(request.params.id)))
       .get();
-    if (!row || !canSee(ctx.access.scope(request.user!), row.libraryId)) throw notFound('Subtitle');
+    if (!row || !canSeeFile(db, ctx.access.scope(request.user!), row.libraryId, row.s.mediaFileId)) throw notFound('Subtitle');
     db.update(onlineSubtitles).set({ delaySec: delay }).where(eq(onlineSubtitles.id, row.s.id)).run();
     return { delay };
   });
@@ -274,7 +274,7 @@ export async function onlineSubtitleRoutes(app: FastifyInstance, ctx: AppContext
       .innerJoin(mediaFiles, eq(mediaFiles.id, onlineSubtitles.mediaFileId))
       .where(eq(onlineSubtitles.id, parseId(request.params.id)))
       .get();
-    if (!row || !canSee(ctx.access.scope(request.user!), row.libraryId)) throw notFound('Subtitle');
+    if (!row || !canSeeFile(db, ctx.access.scope(request.user!), row.libraryId, row.s.mediaFileId)) throw notFound('Subtitle');
     if (request.user!.role !== 'admin' && row.s.createdBy !== request.user!.id) throw new HttpError(403, 'Only the person who fetched this subtitle or an administrator can remove it.');
     db.delete(onlineSubtitles).where(eq(onlineSubtitles.id, row.s.id)).run();
     await fsp.rm(path.join(dir, row.s.fileName), { force: true });

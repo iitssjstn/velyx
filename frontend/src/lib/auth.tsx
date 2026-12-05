@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, onUnauthorized } from './api';
-import type { ServerInfo, User } from './types';
+import type { Profile, ServerInfo, User } from './types';
+import { markProfileChosen } from './profiles';
 import { currentLanguage, isLanguage, setLanguage } from '../i18n';
 import { markSignedOut } from './vidalune';
 import { syncSubtitlePrefs } from './prefs';
@@ -18,6 +19,8 @@ interface AuthState {
   error: unknown;
   setUser: (user: User | null) => void;
   logout: () => Promise<void>;
+  /** Watches as another profile of this account (its PIN when it has one); reloads everything. */
+  switchProfile: (id: number, pin?: string) => Promise<void>;
   refetchServer: () => void;
 }
 
@@ -31,7 +34,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     enabled: server.data !== undefined && !server.data.setupRequired,
     queryFn: async () => {
       try {
-        const user = (await api.get<{ user: User }>('/api/auth/me')).user;
+        const me = await api.get<{ user: User; profile?: User['profile'] }>('/api/auth/me');
+        const user: User = { ...me.user, profile: me.profile ?? null };
         // Show the app in the user's own language from the first screen (loads it before rendering).
         await applyLanguage(user);
         return user;
@@ -74,6 +78,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [setUser]);
 
+  const switchProfile = useCallback(
+    async (id: number, pin?: string) => {
+      const r = await api.post<{ user: User; profile: Profile }>('/api/profiles/select', pin ? { id, pin } : { id });
+      const count = qc.getQueryData<User | null>(['me'])?.profile?.count;
+      // Everything shown so far belongs to the other profile (progress, lists, Home).
+      qc.removeQueries({ predicate: (q) => !['me', 'server-info'].includes(q.queryKey[0] as string) });
+      const user: User = { ...r.user, profile: { ...r.profile, count } };
+      qc.setQueryData(['me'], user);
+      void applyLanguage(user);
+      markProfileChosen();
+    },
+    [qc],
+  );
+
   const value = useMemo<AuthState>(
     () => ({
       server: server.data,
@@ -82,9 +100,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error: server.error ?? me.error,
       setUser,
       logout,
+      switchProfile,
       refetchServer: () => void server.refetch(),
     }),
-    [server, me.data, me.isLoading, me.error, setUser, logout],
+    [server, me.data, me.isLoading, me.error, setUser, logout, switchProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

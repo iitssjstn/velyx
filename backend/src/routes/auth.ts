@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireUser } from '../app.js';
 import { users } from '../db/schema.js';
-import { SESSION_COOKIE, describeUserAgent, sessionCookieOptions } from '../auth/sessions.js';
+import { profileView } from './profiles.js';
+import { SESSION_COOKIE, accountOf, describeUserAgent, sessionCookieOptions } from '../auth/sessions.js';
 import { addressKey, ProgressiveLimiter } from '../auth/rate-limit.js';
 
 /** Version of the API the Vidalune app talks to. */
@@ -52,9 +53,10 @@ export function adminCount(ctx: AppContext): number {
  * "justin": phone keyboards often capitalise the first letter), unless two accounts differ only by case.
  */
 export function findUserByName(ctx: AppContext, username: string) {
-  const exact = ctx.db.select().from(users).where(eq(users.username, username)).get();
+  // A profile never signs in by itself: only accounts (rows without an owner) are matched.
+  const exact = ctx.db.select().from(users).where(and(eq(users.username, username), isNull(users.ownerId))).get();
   if (exact) return exact;
-  const matches = ctx.db.select().from(users).where(sql`lower(${users.username}) = lower(${username})`).limit(2).all();
+  const matches = ctx.db.select().from(users).where(and(sql`lower(${users.username}) = lower(${username})`, isNull(users.ownerId))).limit(2).all();
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -309,7 +311,13 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     return { ok: true };
   });
 
-  app.get('/api/auth/me', { preHandler: requireUser }, async (request) => ({ user: publicUser(request.user!) }));
+  app.get('/api/auth/me', { preHandler: requireUser }, async (request) => {
+    // Who is watching, and how many profiles the account has (more than one: the apps offer a choice).
+    const account = accountOf(request.user!);
+    const row = ctx.db.select().from(users).where(eq(users.id, request.user!.id)).get();
+    const profiles = ctx.db.select({ n: count() }).from(users).where(eq(users.ownerId, account)).get()!.n + 1;
+    return { user: publicUser(request.user!), profile: row ? { ...profileView(row, account), count: profiles } : null };
+  });
 
   // ---- account
   app.put('/api/account/profile', { preHandler: requireUser }, async (request) => {
@@ -325,7 +333,8 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
 
   app.post('/api/account/password', { preHandler: requireUser }, async (request) => {
     const body = passwordBody.parse(request.body);
-    const user = ctx.db.select().from(users).where(eq(users.id, request.user!.id)).get()!;
+    // The password belongs to the account, also when a profile of it is watching.
+    const user = ctx.db.select().from(users).where(eq(users.id, accountOf(request.user!))).get()!;
     if (!(await verifyPassword(user.passwordHash, body.currentPassword))) throw new HttpError(400, 'Current password is incorrect.');
     const pErr = validatePassword(body.newPassword);
     if (pErr) throw new HttpError(400, pErr);
@@ -376,17 +385,17 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
   });
 
   // ---- own sessions
-  app.get('/api/account/sessions', { preHandler: requireUser }, async (request) => ctx.sessions.list(request.user!.id, request.sessionToken));
+  app.get('/api/account/sessions', { preHandler: requireUser }, async (request) => ctx.sessions.list(accountOf(request.user!), request.sessionToken));
 
   app.delete<{ Params: { id: string } }>('/api/account/sessions/:id', { preHandler: requireUser }, async (request) => {
     const id = sessionIdParam.parse(request.params.id);
-    if (!ctx.sessions.revoke(request.user!.id, id)) throw new HttpError(404, 'Session not found.');
+    if (!ctx.sessions.revoke(accountOf(request.user!), id)) throw new HttpError(404, 'Session not found.');
     ctx.audit.record('session.revoked', { actor: request.user, ip: request.ip, target: request.user!.username });
     return { ok: true };
   });
 
   app.post('/api/account/sessions/revoke-others', { preHandler: requireUser }, async (request) => {
-    const n = ctx.sessions.destroyAllForUser(request.user!.id, request.sessionToken);
+    const n = ctx.sessions.destroyAllForUser(accountOf(request.user!), request.sessionToken);
     ctx.audit.record('session.revoked_all', { actor: request.user, ip: request.ip, target: request.user!.username, detail: `${n} session(s)` });
     return { ok: true, revoked: n };
   });
