@@ -47,6 +47,7 @@ export type AuditAction =
   | 'cleanup.kept'
   | 'cleanup.deleted'
   | 'cleanup.rules'
+  | 'title.deleted'
   | 'notifications.settings'
   | 'cloud.linking'
   | 'cloud.unlinked'

@@ -1574,8 +1574,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   terwijl er nog niets gekeken was). De app (telefoon en tv) heeft nu dezelfde teksten als de website (`seriesAction` in
   `lib/series.ts`, getest): "S01E01 afspelen", "S01E03 hervatten" met "Vanaf begin" ernaast, "Volgende afspelen: S01E04"
   of "Opnieuw kijken vanaf S01E01".
-- Nog te bespreken (eigenaar 5 dec): film/serie verwijderen vanaf de tv (alleen beheerders); voorstel gedaan, wacht op
-  antwoord (schakelaar van Opschonen, welke versie).
+- **Film of serie verwijderen** (eigenaar 5 dec: "Het verwijderen van een film of serie kan ik nog niet via de tv doen
+  [...] alleen de beheerders"; "Een beheerder moet altijd de mogelijkheid hebben om iets te kunnen verwijderen, zet het bij
+  de 3 puntjes menu"; "Het verwijderen moet altijd bij radarr en sonarr gebeuren, maar verwijder ook de request in
+  vidalune zodat het altijd mogelijk is om het opnieuw op te vragen"). In het ⋯-menu op film- en seriepagina (website,
+  telefoon en tv), alleen beheerders, altijd (ook met verwijderen uit in Opschonen): de film, de hele serie of één seizoen,
+  na een vraag. Server `POST /api/admin/titles/delete` (`routes/titles.ts`, Zod strikt, `confirm: true`): eerst
+  Radarr/Sonarr (titel weg met bestanden, `deleteFiles=true`; bij een seizoen zet Sonarr die afleveringen op niet
+  zoeken, `episode/monitor`); mislukt dat, dan wordt niets verwijderd. Gekoppeld via TMDB-/TVDB-id (`findItem`). Daarna
+  de rest van de bestanden zelf (`deleteFiles` zonder opschoonlijst), de aanvraag weg in Seerr (`forgetDeleted`: alle
+  aanvragen geannuleerd en Seerr vergeet de titel, ook als hij beschikbaar was) en in Vidalune's eigen lijst; niet als
+  iemand het nu kijkt (409). Daarna een scan; kijkgeschiedenis 90 dagen bewaard. Auditlog `title.deleted`. Website
+  `AdminItemMenu` (keuze seizoen in een lijst), app `DeleteTitle` in `AdminTitleMenu` (keuzes als rijen, op de tv met de
+  pijltjes). Niet: losse aflevering verwijderen. Tests: backend `title-delete.test.ts` (8), website
+  `AdminItemMenu.test.tsx` en `deleteTitle.test.ts`, app `adminItem.test.ts`.
 - Tests: `genreHeader.test.ts`, `newLabel.test.ts` (website en app), `tvHome.test.ts`, `tvDetail.test.ts`,
   `components.test.tsx`, `hls.test.ts`. Backend 742, frontend 448, cloud 242, app 467 tests; typechecks en lint (0 fouten,
   4 bekende waarschuwingen; `.claude/worktrees` overgeslagen) slagen. Op de tv te bekijken.

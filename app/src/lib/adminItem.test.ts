@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { translator } from './i18n';
 import {
   candidateLine,
   collectionRequest,
+  deleteChoices,
+  deleteNotice,
+  deleteRequest,
   managesTitles,
   manualIds,
   matchRequest,
@@ -52,5 +56,26 @@ describe('admin actions on a title', () => {
   it('describe a candidate', () => {
     expect(candidateLine({ title: 'Lupin', originalTitle: 'Lupin', year: 2021, confidence: 0.934 })).toBe('2021 · 93%');
     expect(candidateLine({ title: 'Money Heist', originalTitle: 'La casa de papel', year: null, confidence: 1.2 })).toBe('La casa de papel · 100%');
+  });
+});
+
+describe('deleting a title', () => {
+  const nl = translator('nl');
+  it('asks for a movie, a whole show or one season', () => {
+    expect(deleteRequest('movie', 3, 'all')).toEqual({ path: '/api/admin/titles/delete', body: { type: 'movie', id: 3, confirm: true } });
+    expect(deleteRequest('show', 4, 'all').body).toEqual({ type: 'show', id: 4, confirm: true });
+    expect(deleteRequest('show', 4, 2).body).toEqual({ type: 'show', id: 4, season: 2, confirm: true });
+  });
+  it('offers the whole show first, then each season', () => {
+    expect(deleteChoices('movie', [], nl)).toEqual([]);
+    expect(deleteChoices('show', [{ seasonNumber: 1, name: 'Seizoen 1' }, { seasonNumber: 2, name: '' }], nl)).toEqual([
+      { value: 'all', label: 'De hele serie' },
+      { value: 1, label: 'Seizoen 1' },
+      { value: 2, label: 'Seizoen 2' },
+    ]);
+  });
+  it('says what happened', () => {
+    expect(deleteNotice({ deleted: 1, failed: [], via: 'radarr', request: 'cleared' }, 'Heat', nl)).toBe('“Heat” verwijderd.');
+    expect(deleteNotice({ deleted: 1, failed: [{ path: 'a.mkv', error: 'Alleen-lezen' }], via: null, request: null }, 'Heat', nl)).toBe('1 bestand(en) verwijderd; 1 konden niet verwijderd worden: Alleen-lezen');
   });
 });

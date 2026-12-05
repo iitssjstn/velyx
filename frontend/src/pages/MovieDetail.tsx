@@ -124,7 +124,7 @@ function MovieScreen({ id }: { id: number }) {
             {m.progress?.completed ? <Check className="size-5" /> : <Eye className="size-5" />}
           </button>
           {user?.role === 'admin' && (
-            <AdminItemMenu type="movie" id={m.id} collections={m.collections} query={m.match.parsedTitle} year={m.match.parsedYear} onMatched={(newId) => newId !== m.id && navigate(`/movies/${newId}`, { replace: true })} />
+            <AdminItemMenu type="movie" id={m.id} title={m.title} collections={m.collections} query={m.match.parsedTitle} year={m.match.parsedYear} onMatched={(newId) => newId !== m.id && navigate(`/movies/${newId}`, { replace: true })} />
           )}
         </div>
         {resume && <ProgressBar value={progressFraction(resume)} className="mt-4 max-w-sm" />}

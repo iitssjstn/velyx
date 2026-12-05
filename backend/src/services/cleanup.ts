@@ -313,7 +313,8 @@ export interface DeleteResult {
  * folder, only regular files, and only when the folder is writable. Callers check the setting and
  * the explicit confirmation first. Returns a result per file; nothing else is touched.
  */
-export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number>, lang: Language = 'en'): DeleteResult[] {
+/** Deletes files from disk. `candidates`: only these may go (clean-up); null for a title an administrator deletes. */
+export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> | null, lang: Language = 'en'): DeleteResult[] {
   const results: DeleteResult[] = [];
   for (const id of [...new Set(fileIds)]) {
     const row = db.select({ f: mediaFiles, root: libraries.path }).from(mediaFiles).innerJoin(libraries, eq(libraries.id, mediaFiles.libraryId)).where(eq(mediaFiles.id, id)).get();
@@ -322,7 +323,7 @@ export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number>, 
       fail('This file is no longer in the library.');
       continue;
     }
-    if (!candidates.has(id)) {
+    if (candidates && !candidates.has(id)) {
       fail('This file is not a clean-up suggestion (any more).');
       continue;
     }

@@ -14,6 +14,9 @@ import type { CollectionSummary } from '../lib/collections';
 import {
   candidateLine,
   collectionRequest,
+  deleteChoices,
+  deleteNotice,
+  deleteRequest,
   managesTitles,
   manualIds,
   matchRequest,
@@ -23,19 +26,22 @@ import {
   refreshPath,
   yearInput,
   type CollectionRef,
+  type DeleteChoice,
+  type DeleteResult,
   type MatchCandidate,
   type MatchInfo,
   type TitleType,
 } from '../lib/adminItem';
 
 const TV = Platform.isTV;
-type Shown = 'menu' | 'match' | 'collections' | null;
+type Shown = 'menu' | 'match' | 'collections' | 'delete' | null;
 
 /**
  * The administrator's ⋯ next to a movie's or show's buttons (as on the website): refresh its
- * metadata, fix the match, add it to a collection. Nothing for other viewers; phone and TV alike.
+ * metadata, fix the match, add it to a collection, delete it (or a season of a show). Nothing for
+ * other viewers; phone and TV alike.
  */
-export function AdminTitleMenu({ type, id, title, year, match, collections }: { type: TitleType; id: number; title: string; year: number | null; match?: MatchInfo; collections?: CollectionRef[] }) {
+export function AdminTitleMenu({ type, id, title, year, match, collections, seasons = [] }: { type: TitleType; id: number; title: string; year: number | null; match?: MatchInfo; collections?: CollectionRef[]; seasons?: { seasonNumber: number; name: string }[] }) {
   const { api, t, serverUrl, user } = useSession();
   const qc = useQueryClient();
   const [shown, setShown] = useState<Shown>(null);
@@ -72,12 +78,14 @@ export function AdminTitleMenu({ type, id, title, year, match, collections }: { 
           <MenuRow first icon="layers" label={t('adminItem.addToCollection')} onPress={() => pick('collections')} />
           <MenuRow icon="search" label={t('adminItem.fixMatch')} onPress={() => pick('match')} />
           <MenuRow icon="refresh-cw" label={t('adminItem.refreshMetadata')} onPress={() => pick(null, () => refresh.mutate())} />
+          <MenuRow icon="trash-2" danger label={t('adminItem.delete')} onPress={() => pick('delete')} />
           <View style={{ alignItems: 'flex-end', marginTop: 4 }}>
             <Button label={t('common.cancel')} variant="ghost" onPress={() => setShown(null)} />
           </View>
         </Sheet>
       )}
       {shown === 'match' && <FixMatch type={type} id={id} query={match?.parsedTitle || title} year={match?.parsedYear ?? year} onClose={() => setShown(null)} />}
+      {shown === 'delete' && <DeleteTitle type={type} id={id} title={title} seasons={seasons} onClose={() => setShown(null)} />}
       {shown === 'collections' && <Collections type={type} id={id} current={collections} onClose={() => setShown(null)} />}
     </>
   );
@@ -97,7 +105,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function MenuRow({ icon, label, onPress, first }: { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void; first?: boolean }) {
+function MenuRow({ icon, label, onPress, first, danger }: { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void; first?: boolean; danger?: boolean }) {
   return (
     <FocusPressable
       accessibilityRole="button"
@@ -105,8 +113,8 @@ function MenuRow({ icon, label, onPress, first }: { icon: keyof typeof Feather.g
       onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 })}
     >
-      <Feather name={icon} size={18} color={colors.muted} />
-      <Text style={styles.body}>{label}</Text>
+      <Feather name={icon} size={18} color={danger ? colors.danger : colors.muted} />
+      <Text style={[styles.body, danger && { color: colors.danger }]}>{label}</Text>
     </FocusPressable>
   );
 }
@@ -238,6 +246,58 @@ function Collections({ type, id, current, onClose }: { type: TitleType; id: numb
       </ScrollView>
       <View style={{ alignItems: 'flex-end' }}>
         <Button label={t('common.close')} variant="ghost" onPress={onClose} />
+      </View>
+    </Sheet>
+  );
+}
+
+/**
+ * Deletes the title (or a season of a show) after a question: in Radarr/Sonarr too, and its request,
+ * so it can be requested again. A deleted title's page closes.
+ */
+function DeleteTitle({ type, id, title, seasons, onClose }: { type: TitleType; id: number; title: string; seasons: { seasonNumber: number; name: string }[]; onClose: () => void }) {
+  const { api, t, serverUrl } = useSession();
+  const qc = useQueryClient();
+  const choices = deleteChoices(type, seasons, t);
+  const [choice, setChoice] = useState<DeleteChoice>('all');
+  const remove = useMutation({
+    mutationFn: () => {
+      const r = deleteRequest(type, id, choice);
+      return api.post<DeleteResult>(r.path, r.body);
+    },
+    onSuccess: (r) => {
+      onClose();
+      void qc.invalidateQueries({ queryKey: [serverUrl] });
+      const label = choice === 'all' ? title : `${title} · ${choices.find((c) => c.value === choice)?.label ?? ''}`;
+      dialog.alert('Vidalune', deleteNotice(r, label, t));
+      if (choice === 'all' && r.deleted > 0 && router.canGoBack()) router.back();
+    },
+    onError: (err) => dialog.alert(t('common.error'), errorMessage(err, t)),
+  });
+  return (
+    <Sheet title={t('adminItem.deleteTitle', { title })} onClose={onClose}>
+      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+        {choices.map((c, i) => {
+          const on = c.value === choice;
+          return (
+            <FocusPressable
+              key={String(c.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              hasTVPreferredFocus={i === 0}
+              onPress={() => setChoice(c.value)}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 })}
+            >
+              <Feather name={on ? 'check-circle' : 'circle'} size={18} color={on ? colors.accent : colors.muted} />
+              <Text style={styles.body}>{c.label}</Text>
+            </FocusPressable>
+          );
+        })}
+      </ScrollView>
+      <Text style={[styles.body, { color: colors.muted }]}>{t('adminItem.deleteBody')}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+        <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
+        <Button label={t('adminItem.deleteConfirm')} busy={remove.isPending} onPress={() => !remove.isPending && remove.mutate()} />
       </View>
     </Sheet>
   );

@@ -211,7 +211,7 @@ function ShowScreen({ id }: { id: number }) {
             </button>
           )}
           <WatchedMenu watchedCount={s.watchedCount} total={s.episodeCount} onMark={(value) => watched.mutate({ showId: s.id, watched: value })} />
-          {user?.role === 'admin' && <AdminItemMenu type="show" id={s.id} collections={s.collections} query={s.match.parsedTitle} year={s.match.parsedYear} />}
+          {user?.role === 'admin' && <AdminItemMenu type="show" id={s.id} title={s.title} seasons={seasons} collections={s.collections} query={s.match.parsedTitle} year={s.match.parsedYear} />}
         </div>
         <div className="mt-3 empty:hidden">
           <TitleDownload type="tv" tmdbId={s.tmdbId} title={s.title} />

@@ -5,7 +5,7 @@
  */
 
 import type { ApiRequest } from './lists';
-import type { MessageKey } from './i18n';
+import type { MessageKey, Translate } from './i18n';
 
 export type TitleType = 'movie' | 'show';
 
@@ -95,4 +95,32 @@ export function candidateLine(c: Pick<MatchCandidate, 'title' | 'originalTitle' 
   if (c.originalTitle && c.originalTitle !== c.title) parts.push(c.originalTitle);
   parts.push(`${Math.round(Math.max(0, Math.min(1, c.confidence)) * 100)}%`);
   return parts.join(' · ');
+}
+
+/** What an administrator deletes from a title's page: the movie, the whole show, or one season. */
+export type DeleteChoice = 'all' | number;
+
+export interface DeleteResult {
+  deleted: number;
+  failed: { path: string | null; error: string | null }[];
+  via: 'radarr' | 'sonarr' | null;
+  request: 'cleared' | 'failed' | null;
+}
+
+/** The request for `POST /api/admin/titles/delete`. */
+export function deleteRequest(type: TitleType, id: number, choice: DeleteChoice): { path: string; body: { type: TitleType; id: number; season?: number; confirm: true } } {
+  const body = type === 'show' && choice !== 'all' ? { type, id, season: choice, confirm: true as const } : { type, id, confirm: true as const };
+  return { path: '/api/admin/titles/delete', body };
+}
+
+/** The choices in the delete question: a movie has one; a show the whole show, then each season. */
+export function deleteChoices(type: TitleType, seasons: { seasonNumber: number; name: string }[], t: Translate): { value: DeleteChoice; label: string }[] {
+  if (type === 'movie') return [];
+  return [{ value: 'all', label: t('adminItem.deleteWholeShow') }, ...seasons.map((s) => ({ value: s.seasonNumber as DeleteChoice, label: s.name || t('adminItem.seasonN', { n: s.seasonNumber }) }))];
+}
+
+/** What to say afterwards: deleted, or which files could not be deleted. */
+export function deleteNotice(r: DeleteResult, title: string, t: Translate): string {
+  if (r.failed.length) return t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: r.failed[0].error ?? '' });
+  return t('adminItem.deleted', { title });
 }

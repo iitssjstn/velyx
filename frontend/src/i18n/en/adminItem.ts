@@ -5,4 +5,12 @@ export const adminItem = {
   addToCollection: 'Add to collection',
   fixMatch: 'Fix match',
   refreshMetadata: 'Refresh metadata',
+  delete: 'Delete…',
+  deleteTitle: 'Delete “{title}”?',
+  deleteWhat: 'What to delete',
+  deleteWholeShow: 'The whole series',
+  deleteBody: 'The files are deleted from the server and cannot be brought back. With Radarr or Sonarr connected, it goes there too, so it is not downloaded again. Its request goes too, so it can be requested again. Watch history is kept for 90 days.',
+  deleteConfirm: 'Delete',
+  deleted: '“{title}” deleted.',
+  deletedSome: '{count} file(s) deleted; {failed} could not be deleted: {error}',
 };
