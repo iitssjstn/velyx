@@ -1540,6 +1540,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. Na de release: server en app bijwerken (de accountservice levert de website mee, dus ook die).
 - Op echte apparaten te bevestigen: een film met een opgemaakt begin van de aftiteling (begint de kaart nu goed),
   de kaart op telefoon en tv, sluiten aan het einde, en de lijnen op de tv.
+- PR #211 aangemaakt 5 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Release
+  `v0.20.21` was compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). De eigenaar merget zelf.
 
 ## Versie 0.19.11
 
