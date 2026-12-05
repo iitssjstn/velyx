@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Mail, MonitorSmartphone, Pencil, Trash2, UserPlus } from 'lucide-react';
+import { Copy, Mail, MonitorSmartphone, Pencil, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
+import { AdminProfiles } from '../../components/AdminProfiles';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { displayName, useAuth } from '../../lib/auth';
@@ -293,6 +294,7 @@ export function UsersPage() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [sessionsOf, setSessionsOf] = useState<AdminUser | null>(null);
+  const [profilesOf, setProfilesOf] = useState<AdminUser | null>(null);
   const q = useQuery({ queryKey: ['users'], queryFn: () => api.get<AdminUser[]>('/api/users') });
   const del = useMutation({
     mutationFn: (id: number) => api.del(`/api/users/${id}`),
@@ -344,6 +346,9 @@ export function UsersPage() {
               <IconButton label={t('users.sessionsOf', { name: displayName(u) })} onClick={() => setSessionsOf(u)}>
                 <MonitorSmartphone className="size-4" />
               </IconButton>
+              <IconButton label={t('users.profilesOf', { name: displayName(u) })} onClick={() => setProfilesOf(u)}>
+                <UsersIcon className="size-4" />
+              </IconButton>
               <IconButton label={t('users.edit')} onClick={() => setEditing(u)}>
                 <Pencil className="size-4" />
               </IconButton>
@@ -378,6 +383,9 @@ export function UsersPage() {
       </Modal>
       <Modal title={sessionsOf ? t('users.sessionsTitle', { name: displayName(sessionsOf) }) : t('users.sessions')} open={Boolean(sessionsOf)} onClose={() => setSessionsOf(null)}>
         {sessionsOf && <SessionList userId={sessionsOf.id} />}
+      </Modal>
+      <Modal title={profilesOf ? t('users.profilesOf', { name: displayName(profilesOf) }) : ''} open={Boolean(profilesOf)} onClose={() => setProfilesOf(null)}>
+        {profilesOf && <AdminProfiles userId={profilesOf.id} />}
       </Modal>
       <ConfirmModal
         open={Boolean(deleting)}

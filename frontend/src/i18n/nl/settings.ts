@@ -134,7 +134,7 @@ export const settings: Messages['settings'] = {
     empty: 'Nog niets gekeken.',
   },
   tabs: {
-    account: 'Profiel',
+    account: 'Account',
     playback: 'Afspelen',
     history: 'Geschiedenis',
     server: 'Server',

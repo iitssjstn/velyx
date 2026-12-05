@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
@@ -17,6 +17,8 @@ import { PlayerHost, PlayRoute } from './components/PlayerHost';
 import { useT } from './i18n';
 import { PlaybackSessionProvider } from './lib/playback-session';
 import { hideSplash } from './lib/splash';
+import { shouldAskProfile } from './lib/profiles';
+import { ProfilesPage } from './pages/Profiles';
 
 // The admin area is loaded on demand to keep the initial bundle small (the player too, see PlayerHost).
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
@@ -55,6 +57,8 @@ export function App() {
   const { server, user, loading, error } = useAuth();
   const location = useLocation();
   const { t } = useT();
+  // "Who's watching?" once per tab when the account has more than one profile.
+  const [profileAsked, setProfileAsked] = useState(false);
 
   // The opening screen fades out once the first screen has its data (its requests start before
   // this runs, so the page is not shown half loaded).
@@ -109,11 +113,14 @@ export function App() {
     );
   }
 
+  if (!profileAsked && shouldAskProfile(user.profile) && location.pathname !== '/profiles') return <ProfilesPage onChosen={() => setProfileAsked(true)} />;
+
   return (
     <PlaybackSessionProvider>
     <Suspense fallback={<FullscreenLoader />}>
       <Routes>
         <Route path="/play/:kind/:id" element={<PlayRoute />} />
+        <Route path="/profiles" element={<ProfilesPage />} />
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />
           <Route path="/movies" element={<BrowsePage key="movies" kind="movies" />} />

@@ -32,6 +32,7 @@ export const users = {
   },
   disabled: 'Disabled',
   sessionsOf: 'Sessions of {name}',
+  profilesOf: 'Profiles of {name}',
   edit: 'Edit user',
   delete: 'Delete user',
   sessionsTitle: 'Sessions — {name}',

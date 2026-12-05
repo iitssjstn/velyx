@@ -34,11 +34,11 @@ describe('the Account page', () => {
     role = 'admin';
     renderAt('/account/playback');
     expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Profile', 'Playback', 'History']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Account', 'Playback', 'History', 'Profiles']);
     cleanup();
     role = 'user';
     renderAt('/account/playback');
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Profile', 'Playback', 'History', 'Server']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Account', 'Playback', 'History', 'Profiles', 'Server']);
   });
 
   it('sends the old Settings addresses to where things are now', () => {
