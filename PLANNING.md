@@ -1462,6 +1462,45 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   ("Maak de PR maar"); geen sessielink in de tekst. Gemerged 4 dec door de eigenaar; release `v0.20.20` compleet (APK,
   `.aab`, beide `.deb`'s, `setup.exe`). Eigenaar (5 dec): "Alles is geupdate".
 
+## Versie 0.20.21 (profielen)
+
+- Eigenaar (5 dec): "Doe eerst profielen maar"; keuzes onder "Gemeld tijdens het testen" (Quick Setup, profielen en
+  adaptieve kwaliteit). Website, telefoon, tv en server.
+- **Opzet**: een profiel is een rij in `users` met `owner_id` (het account); de sessie onthoudt welk profiel kijkt
+  (`sessions.profile_id`, leeg = hoofdprofiel; migratie `0035_profiles`). `request.user.id` is wie kijkt, dus voortgang,
+  Verder kijken, gezien, kijklijst, favorieten, geschiedenis en voorkeuren zijn vanzelf per profiel. Wat bij het account
+  hoort gaat via `accountOf(user)`: wachtwoord, ingelogde apparaten, bibliotheektoegang, Seerr (aanvragen op naam van het
+  account), rol, auditlog, uitnodigingen, koppeling met vidalune.com en de limiet op zware leesrondes. Een profiel logt
+  nooit zelf in (naam begint met `#`, geen wachtwoord; inloggen zoekt alleen accounts) en staat niet in Beheer >
+  Gebruikers. Casten werkt met het profiel (het cast-token draagt wie kijkt, `resolveViewer`).
+- **API** (`routes/profiles.ts`, Zod strikt): `GET /api/profiles`, `POST /api/profiles/select` (pincode als het profiel
+  er een heeft en het niet het huidige is; 5 vrije pogingen per account, daarna steeds langer wachten),
+  `POST/PATCH/DELETE /api/profiles[/:id]` (alleen vanaf het hoofdprofiel; hooguit 5 met het hoofdprofiel erbij; het
+  hoofdprofiel kan niet weg en geen kinderprofiel zijn), en voor beheerders `GET /api/users/:id/profiles`,
+  `DELETE …/profiles/:pid/pin` en `DELETE …/profiles/:pid`. `/api/auth/me` geeft `profile` (met `count`). Verwijderen
+  wist wat het profiel keek en meldt apparaten die als dat profiel keken af. Auditlog `user.profile_*`.
+- **Kinderprofiel** (6, 9, 12, 14 of 16): `LibraryScope.maxAge`; `scopeCondition` voegt bij `movies.libraryId`/
+  `shows.libraryId` de leeftijd toe, `canSee(scope, lib, minAge)` en `canSeeFile` (bestanden via hun film of serie) voor
+  losse controles. Titels zonder keuring zijn verborgen. Geen Seerr, nooit beheerder (ook op een beheerdersaccount),
+  op een persoonspagina alleen titels uit de bibliotheek.
+- **Keuring** (`services/ratings.ts`): TMDB `/movie/{id}/release_dates` en `/tv/{id}/content_ratings`; eerst NL, dan
+  US, GB, DE, BE, FR, IE, AU, CA; omgezet naar een leeftijd (`ageOf`, bv. PG-13 → 13, TV-MA → 17, AL → 0). Opgeslagen
+  bij het herkennen (`certification`, `min_age`, `rating_checked_at`); bestaande titels via `backfillRatings` (2 min
+  na de start, daarna elk uur, 300 per keer); zonder keuring na een week opnieuw. Mislukt een vraag (anders dan
+  404), dan later opnieuw. Accountservice: die twee paden toegestaan in `cloud/src/tmdb.ts`.
+- **Website**: "Wie kijkt er?" (`pages/Profiles.tsx`) eenmaal per tabblad bij meer dan één profiel, en via het
+  accountmenu ("Ander profiel"); pincode met 4 cijfers. Account > Profielen (`ProfileSettings`): toevoegen, naam,
+  kleur, kinderprofiel, pincode zetten of weghalen, verwijderen. Beheer > Gebruikers: knop Profielen (pincode
+  weghalen, verwijderen). Tabblad "Profiel" op Account heet nu "Account" (naast "Profielen").
+- **App** (telefoon en tv): "Wie kijkt er?" (`app/profiles.tsx`) eenmaal per start (`profileGate`), op de tv ook weer na
+  het half uur terug naar Home; Account: wie kijkt, Ander profiel, Profielen beheren (`app/account/profiles.tsx`).
+- Tests: backend `profiles.test.ts` (11) en `ratings.test.ts` (4), cloud `tmdb.test.ts`, website `Profiles.test.tsx`
+  en `lib/profiles.test.ts`, app `lib/profiles.test.ts`. Backend 737, frontend 441, app 454 tests; typechecks, lint
+  (0 fouten, 4 bekende waarschuwingen) en de Android-bundel slagen. Op website, telefoon en tv te bekijken.
+- Versie 0.20.21 in alle `package.json`'s, `app/app.json` (versionCode 20021) en beide lockfiles. App, server, website
+  en accountservice veranderen. Na de release: eerst de accountservice bijwerken (anders geen keuring via
+  vidalune.com en zien kinderprofielen niets), dan server en app.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -1633,6 +1672,9 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   telefoon, tv en bij casten). (3) Adaptieve kwaliteit: meerdere kwaliteiten tegelijk omzetten in één HLS-lijst; kan
   alleen met een grafische encoder, dus niet te testen op de Athlon (haalt één 1080p-omzetting al niet). Navragen:
   wat profielen moeten kunnen (kinderprofiel, pincode) en of adaptieve kwaliteit wacht op nieuwe hardware.
+  Eigenaar (5 dec): "Doe eerst profielen maar". Keuzes: kinderprofiel met leeftijdsgrens (keuring van TMDB; titels
+  erboven of zonder keuring niet te zien), pincode optioneel per profiel, hooguit 5 profielen per account, de eigenaar
+  van het account beheert zijn profielen. Gebouwd als 0.20.21 (zie daar).
 
 - **Tv: "Skip credits" onder de kaart met de volgende aflevering, kaart te groot** (eigenaar 4 dec, foto van Jack Ryan op
   0.20.19; nog niet bouwen tot hij het zegt). Oorzaak "Skip credits" (code nagelopen): zolang het beeld klein is
