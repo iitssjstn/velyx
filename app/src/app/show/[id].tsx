@@ -24,6 +24,7 @@ import { colors, radius } from '../../lib/theme';
 import type { SeasonDetail, ShowDetail } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
 import { resumeHref } from '../../lib/resume';
+import { seriesAction } from '../../lib/series';
 
 export default function Show() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -74,9 +75,11 @@ export default function Show() {
       {s.watchedCount > 0 && <Text style={styles.muted}>{t('show.watched', { watched: s.watchedCount, total: s.episodeCount })}</Text>}
     </View>
   );
+  const action = seriesAction(s, t);
   const continueButton = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-      {s.upNext && <Button label={t('show.continue', { code: episodeCode(s.upNext.seasonNumber, s.upNext.episodeNumber) })} onPress={() => router.push(resumeHref('episode', s.upNext!.id))} />}
+      {action && <Button label={action.label} onPress={() => router.push(action.href)} />}
+      {action?.startOverHref && <Button label={t('player.fromStart')} variant="ghost" onPress={() => router.push(action.startOverHref!)} />}
       <TrailerButton type="show" id={s.id} />
       {seerr.data?.enabled && s.tmdbId && openSeasons.data?.open ? <Button label={t('show.requestSeasons')} variant="ghost" busy={loadingSeasons} onPress={() => void askSeasons(s.tmdbId!)} /> : null}
     </View>

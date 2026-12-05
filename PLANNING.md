@@ -1570,6 +1570,12 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   "niet gezien") voor de gekozen aflevering (`EpisodeWatchButton` in `TvDetail.tsx`, `episodeWatchButton` in
   `lib/tvDetail.ts`); verandert meteen, terug als de server weigert. Telefoon en website hadden al een vinkje per
   aflevering.
+- **Knop op de seriepagina zei altijd "Verder met"** (eigenaar 5 dec, foto van 12 12 12 op de tv: "Continue with S01E01"
+  terwijl er nog niets gekeken was). De app (telefoon en tv) heeft nu dezelfde teksten als de website (`seriesAction` in
+  `lib/series.ts`, getest): "S01E01 afspelen", "S01E03 hervatten" met "Vanaf begin" ernaast, "Volgende afspelen: S01E04"
+  of "Opnieuw kijken vanaf S01E01".
+- Nog te bespreken (eigenaar 5 dec): film/serie verwijderen vanaf de tv (alleen beheerders); voorstel gedaan, wacht op
+  antwoord (schakelaar van Opschonen, welke versie).
 - Tests: `genreHeader.test.ts`, `newLabel.test.ts` (website en app), `tvHome.test.ts`, `tvDetail.test.ts`,
   `components.test.tsx`, `hls.test.ts`. Backend 742, frontend 448, cloud 242, app 467 tests; typechecks en lint (0 fouten,
   4 bekende waarschuwingen; `.claude/worktrees` overgeslagen) slagen. Op de tv te bekijken.
