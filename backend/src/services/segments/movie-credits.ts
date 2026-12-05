@@ -7,7 +7,7 @@ import type { ChapterSegments } from './chapters.js';
 import type { VisualCredits } from './visual.js';
 
 /** Bump to look at every movie again. */
-export const MOVIE_DETECTION_VERSION = 1;
+export const MOVIE_DETECTION_VERSION = 2;
 
 /** Movies shorter than this are not analysed (shorts, trailers, extras). */
 export const MOVIE_MIN_SEC = 20 * 60;

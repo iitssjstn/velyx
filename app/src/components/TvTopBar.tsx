@@ -28,6 +28,8 @@ function Item({ label, active, onPress, children }: { label: string; active: boo
 
 /** Height of the TV's top bar: the screens under it start this far down (Home's hero runs under it). */
 export const TV_TOP_BAR = 60;
+/** How far the shading over Home's hero reaches below the bar (it fades out to nothing there). */
+const SHADE_BELOW = 70;
 
 /**
  * The tabs on a TV: the website's bar at the top, with the logo, the sections with their icons, and
@@ -62,13 +64,17 @@ export function TvTopBar({ state, descriptors, navigation }: BottomTabBarProps) 
     </Item>
   );
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TV_TOP_BAR, zIndex: 10, elevation: 10, flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 48, backgroundColor: seeThrough ? 'transparent' : colors.bg }}>
-      {seeThrough && <Image source={require('../../assets/shade.png')} resizeMode="stretch" tintColor={colors.bg} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: TV_TOP_BAR + 40, width: '100%', opacity: 0.9 }} />}
-      <Logo small />
-      <View style={{ flex: 1, flexDirection: 'row', gap: 4 }} accessibilityRole="tablist">
-        {tabs.filter((tab) => !right.has(tab.name)).map((tab) => render(tab, true))}
+    // The shading over the hero is its own layer, taller than the bar, so it is never cut off at the
+    // bar's edge (that showed as dark lines); no elevation, which draws a shadow line under the bar.
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TV_TOP_BAR + SHADE_BELOW, zIndex: 10 }}>
+      {seeThrough && <Image source={require('../../assets/shade.png')} resizeMode="stretch" tintColor={colors.bg} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: TV_TOP_BAR + SHADE_BELOW, width: '100%', opacity: 0.85 }} />}
+      <View style={{ height: TV_TOP_BAR, flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 48, backgroundColor: seeThrough ? 'transparent' : colors.bg }}>
+        <Logo small />
+        <View style={{ flex: 1, flexDirection: 'row', gap: 4 }} accessibilityRole="tablist">
+          {tabs.filter((tab) => !right.has(tab.name)).map((tab) => render(tab, true))}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 4 }}>{tabs.filter((tab) => right.has(tab.name)).map((tab) => render(tab, tab.name === 'account'))}</View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 4 }}>{tabs.filter((tab) => right.has(tab.name)).map((tab) => render(tab, tab.name === 'account'))}</View>
     </View>
   );
 }

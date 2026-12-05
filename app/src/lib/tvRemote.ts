@@ -85,14 +85,18 @@ export type TvAction =
   | { type: 'next' }
   | { type: 'dismissNext' }
   | { type: 'episodes' }
+  | { type: 'leave' }
   | { type: 'skip' }
   | { type: 'show' }
   | { type: 'exit' }
   | { type: 'pick'; tab: TvTab; index: number }
   | { type: 'resume'; fromStart: boolean };
 
-/** On the card at the end: play the next episode, watch the credits, or the show's episodes. */
-export type UpNextButton = 'next' | 'stay' | 'episodes';
+/**
+ * On the card at the end: play the next episode (or the suggested movie), watch the credits, the
+ * show's episodes, or leave (back to the movie's page).
+ */
+export type UpNextButton = 'next' | 'stay' | 'episodes' | 'leave';
 
 export interface TvContext {
   buttons: TvButton[];
@@ -107,6 +111,8 @@ export interface TvContext {
   upNext: boolean;
   /** Its buttons from left to right (default: Next episode and Watch credits). */
   upNextButtons?: UpNextButton[];
+  /** Back on the card leaves the player (the card at the end of a movie) instead of putting it away. */
+  upNextBackLeaves?: boolean;
   /** The question at the start is up: resume, or start over. */
   resumeAsk?: boolean;
   /** Lines that keep the menu open after OK (the style always does), so the next press follows at once. */
@@ -193,9 +199,9 @@ export function pressKey(state: TvState, key: RemoteKey, ctx: TvContext): { stat
     if (key === 'left' || key === 'right') s.nextFocus = clamp(s.nextFocus + (key === 'left' ? -1 : 1), 0, buttons.length - 1);
     else if (key === 'ok') {
       const pick = buttons[s.nextFocus];
-      return done(pick === 'next' ? { type: 'next' } : pick === 'episodes' ? { type: 'episodes' } : { type: 'dismissNext' });
+      return done(pick === 'next' ? { type: 'next' } : pick === 'episodes' ? { type: 'episodes' } : pick === 'leave' ? { type: 'leave' } : { type: 'dismissNext' });
     }
-    else if (key === 'back') return done({ type: 'dismissNext' });
+    else if (key === 'back') return done(ctx.upNextBackLeaves ? { type: 'leave' } : { type: 'dismissNext' });
     // ↑/↓ do nothing: the picture is small in the corner, the bar would not fit (as on the website).
     return done();
   }

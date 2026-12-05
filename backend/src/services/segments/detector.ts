@@ -9,7 +9,7 @@ import { inlineFingerprintRunner, inlineSeasonRunner, type FingerprintRunner, ty
 import { DETECTION_VERSION, OUTSIDE_WHEN_FEWER, PREVIOUS_SEASON_SOURCES, RECAP_SOURCES, headWindow, tailWindow, type Detection, type EpisodeAudio } from './detect.js';
 import { diagnoseSeason, type SeasonDiagnosis } from './diagnose.js';
 import { chapterSegments, type ChapterSegments } from './chapters.js';
-import { cutNear, findCredits, isTitleLeadIn, pictureEdge, refineStart, type FrameStats, type VisualCredits } from './visual.js';
+import { creditsLeadIn, cutNear, findCredits, isTitleLeadIn, pictureEdge, refineStart, type FrameStats, type VisualCredits } from './visual.js';
 import type { ChapterReader, FrameReader } from './readers.js';
 import { MOVIE_DETECTION_VERSION, MOVIE_MIN_SEC, movieCredits, movieTailWindow } from './movie-credits.js';
 import { overridesFor, sharedFor, sharedReferences, type SharedProfile } from './shared.js';
@@ -311,7 +311,7 @@ export class SegmentDetector {
     this.runningMovie = { movieId, title };
     try {
       const chapters = this.readers.chapters ? chapterSegments(await this.readers.chapters(f.path).catch(() => []), f.duration) : null;
-      const visual = chapters?.credits ? null : await this.readVisualCredits(f, movieTailWindow(f.duration).start);
+      const visual = chapters?.credits ? null : await this.readVisualCredits(f, movieTailWindow(f.duration).start, true);
       if (this.stopped) return;
       const found = movieCredits(chapters, visual, f.duration);
       const values = {
@@ -889,15 +889,21 @@ export class SegmentDetector {
   /**
    * Credits in the picture: keyframes of the closing minutes first (cheap), then every half second
    * around the start that was found, to place it precisely. Problems with the video (an unusual
-   * codec, no video track) only mean this source is not used.
+   * codec, no video track) only mean this source is not used. `leadIn` (movies): a styled opening
+   * of the credits before the plain cards counts too.
    */
-  private async readVisualCredits(f: { path: string; duration: number }, from: number) {
+  private async readVisualCredits(f: { path: string; duration: number }, from: number, leadIn = false) {
     if (!this.readers.frames || !(this.hooks.video?.() ?? true)) return null;
     try {
       if (!(await this.gate())) return null;
       const frames = await this.readers.frames(f.path, from, f.duration - from, 'keyframes');
-      const found = findCredits(frames, f.duration);
+      let found = findCredits(frames, f.duration);
       if (!found) return null;
+      if (leadIn && found.kind === 'card') {
+        const start = creditsLeadIn(frames, found.start);
+        // The opening has text over the picture: refine its start like credits over the picture.
+        if (start < found.start) found = { ...found, start, kind: 'overlay' };
+      }
       if (!(await this.gate())) return found;
       const around = await this.readers.frames(f.path, Math.max(0, found.start - 20), 25, 'dense');
       return { ...found, start: refineStart(around, found.start, found.kind) };

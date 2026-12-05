@@ -802,3 +802,68 @@ describe('preview pictures on the seek bar', () => {
     expect(screen.queryByTestId('seek-preview')).toBeNull();
   });
 });
+
+describe('the end of a movie', () => {
+  const SUGGESTED = { id: 9, title: 'Dune', year: 2021, runtime: 155, overview: 'A boy and a desert planet.', backdropPath: null, posterPath: null, reason: 'similar' };
+  beforeEach(() => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      let body: unknown = {};
+      if (url === '/api/movies/3') body = { ...MOVIE, segments: { fileId: 3, recap: null, intro: null, credits: { start: 200, end: 240 }, postCredits: null, manual: false } };
+      if (url === '/api/media/3/playback') body = PLAYBACK;
+      if (url === '/api/movies/3/suggestion') body = { suggestion: SUGGESTED };
+      if (url === '/api/account/preferences') body = { audioLanguage: '', subtitleLanguage: '', subtitleFallback: '', subtitleMode: 'remember' };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+  });
+
+  function renderWith(handlers: { onPlayItem?: (kind: string, id: number) => void; onClose?: () => void }) {
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <Player kind="movie" id={3} search="?t=0" mini={false} onMinimize={() => undefined} onRestore={() => undefined} onClose={handlers.onClose ?? (() => undefined)} onPlayItem={handlers.onPlayItem ?? (() => undefined)} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+  async function playing() {
+    const video = await vi.waitFor(() => {
+      const v = document.querySelector('video');
+      if (!v) throw new Error('no video');
+      return v;
+    });
+    const state = fakeVideo(video);
+    fireEvent.loadedMetadata(video);
+    fireEvent.play(video);
+    return { video, state };
+  }
+
+  it('shows "Watch this too" when the credits begin, and plays the suggested movie', async () => {
+    const onPlayItem = vi.fn();
+    renderWith({ onPlayItem });
+    const { video, state } = await playing();
+    state.currentTime = 150;
+    fireEvent.timeUpdate(video);
+    expect(screen.queryByRole('dialog', { name: 'Watch this too' })).toBeNull();
+    state.currentTime = 205;
+    fireEvent.timeUpdate(video);
+    const card = await screen.findByRole('dialog', { name: 'Watch this too' });
+    expect(await vi.waitFor(() => (card.textContent?.includes('Dune') ? card : Promise.reject(new Error('no title'))))).toBeTruthy();
+    expect(card.textContent).toContain('2021');
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(onPlayItem).toHaveBeenCalledWith('movie', 9);
+  });
+
+  it('brings the credits back full size with Watch credits, and closes the player at the end', async () => {
+    const onClose = vi.fn();
+    renderWith({ onClose });
+    const { video, state } = await playing();
+    state.currentTime = 205;
+    fireEvent.timeUpdate(video);
+    fireEvent.click(await screen.findByRole('button', { name: 'Watch credits' }));
+    expect(screen.queryByRole('dialog', { name: 'Watch this too' })).toBeNull();
+    state.currentTime = 240;
+    fireEvent.ended(video);
+    expect(onClose).toHaveBeenCalled();
+  });
+});

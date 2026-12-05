@@ -243,6 +243,47 @@ function creditsOf(frames: FrameStats[], kinds: FrameKind[], duration: number, k
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
+/** A styled opening of the end credits may run this long before the plain cards (movies). */
+const LEAD_IN_MAX_SEC = 6 * 60;
+/** Picture without text this long between two names still belongs to the styled opening. */
+const LEAD_IN_GAP_SEC = 15;
+const LEAD_IN_MIN_SEC = 15;
+const LEAD_IN_MIN_FRAMES = 3;
+const LEAD_IN_SHARE = 0.4;
+
+/**
+ * Many movies open their end credits with a styled part (names over the picture or over artwork,
+ * big title cards) before the plain cards roll. When cards were found, this walks back from their
+ * start over text frames (cards or text over the picture), allowing picture without text between
+ * the names, and returns where that opening starts; otherwise the start of the cards.
+ */
+export function creditsLeadIn(frames: FrameStats[], start: number): number {
+  const kinds = frames.map(classify);
+  let first = -1;
+  let lastText = start;
+  let text = 0;
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const f = frames[i];
+    if (f.t >= start) continue;
+    if (start - f.t > LEAD_IN_MAX_SEC) break;
+    const k = kinds[i];
+    if (k === 'credits' || k === 'overlay') {
+      if (lastText - f.t > LEAD_IN_GAP_SEC) break;
+      lastText = f.t;
+      first = i;
+      text++;
+      continue;
+    }
+    if (lastText - f.t > LEAD_IN_GAP_SEC) break;
+  }
+  if (first < 0) return start;
+  // Frames from the first text frame up to the cards: enough of them must be text.
+  const inside = frames.filter((f) => f.t >= frames[first].t && f.t < start);
+  const textShare = text / Math.max(1, inside.length);
+  if (text < LEAD_IN_MIN_FRAMES || start - frames[first].t < LEAD_IN_MIN_SEC || textShare < LEAD_IN_SHARE) return start;
+  return frames[first].t;
+}
+
 /**
  * Keyframes can be seconds apart, so the found start is refined with every frame around it (a
  * second pass at 2 frames per second): the credits start right after the last scene frame.

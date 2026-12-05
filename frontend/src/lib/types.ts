@@ -798,3 +798,15 @@ export interface LogEntry {
   message: string;
   stack?: string;
 }
+
+/** The movie suggested on the card at the end of a movie (`/api/movies/:id/suggestion`). */
+export interface MovieSuggestion {
+  id: number;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  overview: string | null;
+  backdropPath: string | null;
+  posterPath: string | null;
+  reason: 'collection' | 'similar';
+}

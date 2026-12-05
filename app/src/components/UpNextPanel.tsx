@@ -5,7 +5,7 @@ import { Artwork } from './media';
 import { useSession } from '../lib/session';
 import { episodeCode, formatRuntime, imagePath } from '../lib/format';
 import { colors, radius } from '../lib/theme';
-import { countdownFill, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
+import { countdownFill, movieEndButtons, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
 
 /**
  * Behind the small picture at the end of an episode: the next episode's picture (or the show's),
@@ -127,6 +127,85 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
             <Feather name="list" size={20} color="#fff" />
           </Pressable>
         )}
+      </View>
+    </View>
+  );
+}
+
+/** The movie suggested at the end of a movie (`/api/movies/:id/suggestion`). */
+export interface MovieSuggestion {
+  id: number;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  overview: string | null;
+  backdropPath: string | null;
+  posterPath: string | null;
+}
+
+/**
+ * The card at the end of a movie (as on the website): "Watch this too" with a movie to watch next,
+ * *Play* (never on its own: it is another movie than the one chosen), *Watch credits* and ✕ (back
+ * to the movie's page). Without a suggestion only the buttons. Same size and place as the card of
+ * the next episode.
+ */
+export function MovieEndPanel({ suggestion, tv, focus, compact, insets, onPlay, onStay, onLeave }: {
+  suggestion: MovieSuggestion | null;
+  tv: boolean;
+  focus?: number;
+  compact: boolean;
+  insets: { right: number; bottom: number };
+  onPlay: () => void;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const { t } = useSession();
+  const buttons = movieEndButtons(Boolean(suggestion));
+  const focused = tv && focus !== undefined ? buttons[Math.min(focus, buttons.length - 1)] : null;
+  const size = tv ? { width: 400, right: 40, bottom: 36, small: 12, title: 18, body: 12.5, button: 44, text: 16, icon: 18 } : { width: 340, right: 20, bottom: 16, small: 12, title: 17, body: 13, button: 46, text: 16, icon: 18 };
+  const picture = suggestion ? (suggestion.backdropPath ?? suggestion.posterPath) : null;
+  const ring = (on: boolean, color = '#fff') => (on ? { transform: [{ scale: 1.05 }], boxShadow: `0 0 0 3px ${color}` } : null);
+  const text = suggestion && (
+    <View style={{ flex: tv ? 1 : undefined, minWidth: 0, padding: tv ? 0 : 12, gap: tv ? 1 : 3 }}>
+      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: size.small }} numberOfLines={1}>
+        {[t('player.watchThisToo'), suggestion.year ? String(suggestion.year) : null, formatRuntime(suggestion.runtime)].filter(Boolean).join(' · ')}
+      </Text>
+      <Text style={{ color: '#fff', fontSize: size.title, fontWeight: '700' }} numberOfLines={1}>{suggestion.title}</Text>
+      {suggestion.overview ? <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: size.body, lineHeight: Math.round(size.body * 1.3) }} numberOfLines={tv || compact ? 2 : 3}>{suggestion.overview}</Text> : null}
+    </View>
+  );
+  return (
+    <View accessibilityViewIsModal={!tv} style={{ position: 'absolute', right: size.right + insets.right, bottom: size.bottom + insets.bottom, width: size.width, maxWidth: tv ? '46%' : '52%', gap: 10 }}>
+      {suggestion && (tv ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: 'rgba(0,0,0,0.8)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+          <View style={{ width: 150, aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: 'hidden' }}>
+            <Artwork path={picture} size="w342" style={{ width: '100%', height: '100%' }} />
+          </View>
+          {text}
+        </View>
+      ) : (
+        <View style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.8)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+          {!compact && picture && (
+            <Pressable onPress={onPlay} accessibilityRole="button" accessibilityLabel={suggestion.title}>
+              <Artwork path={picture} size="w780" style={{ width: '100%', aspectRatio: 16 / 9 }} />
+            </Pressable>
+          )}
+          {text}
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {suggestion && (
+          <Pressable disabled={tv} onPress={onPlay} accessibilityRole="button" accessibilityLabel={t('player.play')} style={{ flex: 1, height: size.button, borderRadius: radius.md, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, ...ring(focused === 'next', colors.accent) }}>
+            <Feather name="play" size={size.icon} color="#000" />
+            <Text style={{ color: '#000', fontSize: size.text, fontWeight: '700' }} numberOfLines={1}>{t('player.play')}</Text>
+          </Pressable>
+        )}
+        <Pressable disabled={tv} onPress={onStay} accessibilityRole="button" accessibilityLabel={t('player.watchCredits')} style={{ flex: suggestion ? undefined : 1, height: size.button, paddingHorizontal: tv ? 16 : 14, borderRadius: radius.md, backgroundColor: '#5a5a5a', alignItems: 'center', justifyContent: 'center', ...ring(focused === 'stay') }}>
+          <Text style={{ color: '#fff', fontSize: tv ? size.text : 15, fontWeight: '600' }} numberOfLines={1}>{t('player.watchCredits')}</Text>
+        </Pressable>
+        <Pressable disabled={tv} onPress={onLeave} accessibilityRole="button" accessibilityLabel={t('player.backToMovie')} style={{ width: size.button, height: size.button, borderRadius: radius.md, backgroundColor: '#5a5a5a', alignItems: 'center', justifyContent: 'center', ...ring(focused === 'leave') }}>
+          <Feather name="x" size={20} color="#fff" />
+        </Pressable>
       </View>
     </View>
   );

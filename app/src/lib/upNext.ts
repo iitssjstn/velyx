@@ -55,6 +55,11 @@ export function upNextButtons(ended: boolean, episodes: boolean): UpNextButton[]
   return ['next', ...(ended ? [] : ['stay' as const]), ...(episodes ? ['episodes' as const] : [])];
 }
 
+/** The buttons of the card at the end of a movie: *Play* (with a suggestion), *Watch credits*, ✕ (leave). */
+export function movieEndButtons(suggestion: boolean): UpNextButton[] {
+  return [...(suggestion ? ['next' as const] : []), 'stay', 'leave'];
+}
+
 /**
  * Whether "Skip credits" (or intro, recap) may show: never while the next-episode card is there,
  * also not while the picture is small; the card has its own *Watch credits*.

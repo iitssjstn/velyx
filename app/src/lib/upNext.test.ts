@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdownFill, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
+import { countdownFill, movieEndButtons, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
 
 describe('shrunkFrame', () => {
   it('puts the small picture in the top left, half of a TV screen', () => {
@@ -58,5 +58,12 @@ describe('skipOffered', () => {
     expect(skipOffered(true, false)).toBe(true);
     expect(skipOffered(true, true)).toBe(false);
     expect(skipOffered(false, false)).toBe(false);
+  });
+});
+
+describe('the card at the end of a movie', () => {
+  it('has Play only with a suggestion, then Watch credits and leave', () => {
+    expect(movieEndButtons(true)).toEqual(['next', 'stay', 'leave']);
+    expect(movieEndButtons(false)).toEqual(['stay', 'leave']);
   });
 });

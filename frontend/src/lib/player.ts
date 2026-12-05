@@ -354,6 +354,25 @@ export function upNextStart(segments: EpisodeSegments | null | undefined, fileId
   return fallback;
 }
 
+/** Seconds before the end of a movie without known credits when its end card appears. */
+export const MOVIE_END_FALLBACK_SEC = 12;
+
+/**
+ * When the card at the end of a movie ("Watch this too") shows: from where its credits start (or the
+ * last seconds when they are not known) until a scene after the credits (which plays full size), or
+ * the end. Null without a length.
+ */
+export function movieEndWindow(segments: EpisodeSegments | null | undefined, fileId: number | null | undefined, duration: number): { from: number; until: number } | null {
+  if (!(duration > 0)) return null;
+  const usable = segments && !(segments.fileId !== null && fileId != null && segments.fileId !== fileId);
+  const fallback = Math.max(0, duration - MOVIE_END_FALLBACK_SEC);
+  if (usable && segments.credits && segments.credits.start < duration) {
+    const after = segments.postCredits && segments.postCredits.start > segments.credits.start ? segments.postCredits.start : duration;
+    return { from: Math.min(segments.credits.start, fallback), until: after };
+  }
+  return { from: fallback, until: duration };
+}
+
 /** Whether the end credits (with nothing after them) are playing: the "Next episode" card then offers *Watch credits*. */
 export function creditsPlaying(segments: EpisodeSegments | null | undefined, fileId: number | null | undefined, time: number): boolean {
   if (!segments?.credits || (segments.fileId !== null && fileId != null && segments.fileId !== fileId)) return false;

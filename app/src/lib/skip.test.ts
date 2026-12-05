@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSeek, justSkipped, readSeekStep, SEEK_COMBINE_MS, skipAt, skipWindow, upNextStart, type EpisodeSegments } from './skip';
+import { addSeek, justSkipped, movieEndWindow, readSeekStep, SEEK_COMBINE_MS, skipAt, skipWindow, upNextStart, type EpisodeSegments } from './skip';
 
 const seg = (over: Partial<EpisodeSegments> = {}): EpisodeSegments => ({ fileId: 5, intro: { start: 60, end: 120 }, credits: { start: 2500, end: 2590 }, postCredits: null, ...over });
 const ask = { intro: 'ask', credits: 'ask' } as const;
@@ -58,5 +58,15 @@ describe('justSkipped', () => {
     expect(justSkipped(intro, null, 86)).toBe(false);
     expect(justSkipped(intro, { kind: 'recap', to: 90 }, 86)).toBe(false);
     expect(justSkipped(null, { kind: 'intro', to: 90 }, 86)).toBe(false);
+  });
+});
+
+describe('the card at the end of a movie', () => {
+  it('shows from the credits until a scene after them, or in the last seconds without credits', () => {
+    expect(movieEndWindow(seg({ credits: { start: 2500, end: 2600 } }), 5, 2600)).toEqual({ from: 2500, until: 2600 });
+    expect(movieEndWindow(seg({ credits: { start: 2500, end: 2580 }, postCredits: { start: 2580, end: 2600 } }), 5, 2600)).toEqual({ from: 2500, until: 2580 });
+    expect(movieEndWindow(null, 5, 2600)).toEqual({ from: 2588, until: 2600 });
+    expect(movieEndWindow(seg(), 6, 2600)).toEqual({ from: 2588, until: 2600 });
+    expect(movieEndWindow(seg(), 5, 0)).toBeNull();
   });
 });

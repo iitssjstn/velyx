@@ -29,6 +29,7 @@ import { notFound, parseId } from '../http-error.js';
 import { languageName } from '../services/parser.js';
 import { SEARCH_KIND, ftsQuery, parseEpisodeCode } from '../services/search.js';
 import { similarItems } from '../services/recommendations.js';
+import { movieSuggestion } from '../services/suggestion.js';
 import { listQuery, movieListWhere, movieRuntime, showListWhere } from '../services/list-filters.js';
 import { visibleCollections } from '../services/collections.js';
 import { assertEpisode, assertMovie, assertShow, canSee, scopeCondition } from '../services/access.js';
@@ -441,6 +442,14 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
     const order = new Map(ranked.map((r, i) => [r.id, i]));
     const rows = db.select().from(movies).where(inArray(movies.id, ranked.map((r) => r.id))).all().sort((a, b) => order.get(a.id)! - order.get(b.id)!);
     return catalog.movieCards(request.user!.id, rows);
+  });
+
+  /** Watch this too: the movie suggested on the card at the end of this one (or null). */
+  app.get<{ Params: { id: string } }>('/api/movies/:id/suggestion', { preHandler: requireUser }, async (request) => {
+    const id = parseId(request.params.id);
+    const scope = scopeOf(request);
+    assertMovie(db, scope, id);
+    return { suggestion: movieSuggestion(db, scope, request.user!.id, id, request.user!.language) };
   });
 
   app.get<{ Params: { id: string } }>('/api/shows/:id/similar', { preHandler: requireUser }, async (request) => {
