@@ -1626,6 +1626,14 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Quick Setup, profielen en adaptieve kwaliteit** (vraag eigenaar 5 dec: "kan dat in 1 update?"; nog niet bouwen tot
+  hij het zegt). Advies: drie aparte versies, in deze volgorde. (1) Quick Setup (server en website: herkennen wat al
+  staat, stappen overslaan en later verder, Docker en `.deb`); middelgroot. (2) Profielen: groot, raakt bijna alles
+  (voortgang, kijklijst, favorieten, voorkeuren, Verder kijken per profiel; migratie; profiel kiezen op website,
+  telefoon, tv en bij casten). (3) Adaptieve kwaliteit: meerdere kwaliteiten tegelijk omzetten in één HLS-lijst; kan
+  alleen met een grafische encoder, dus niet te testen op de Athlon (haalt één 1080p-omzetting al niet). Navragen:
+  wat profielen moeten kunnen (kinderprofiel, pincode) en of adaptieve kwaliteit wacht op nieuwe hardware.
+
 - **Tv: "Skip credits" onder de kaart met de volgende aflevering, kaart te groot** (eigenaar 4 dec, foto van Jack Ryan op
   0.20.19; nog niet bouwen tot hij het zegt). Oorzaak "Skip credits" (code nagelopen): zolang het beeld klein is
   (`postPlay`) krijgt `TvPlayer` `upNext: null`, en de overslaanknop verbergt zich alleen als `upNext` er is; dus staat hij
