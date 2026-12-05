@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutFacts, factLine, episodeFacts, initials, startEpisode } from './tvDetail';
+import { aboutFacts, episodeWatchButton, factLine, episodeFacts, initials, startEpisode } from './tvDetail';
 import { translator } from './i18n';
 import type { EpisodeSummary } from './types';
 
@@ -60,5 +60,19 @@ describe('factLine', () => {
     expect(factLine(['2h 18m', null, '★ 7.4', '', undefined, false, 'Drama, Crime'])).toBe('2h 18m • ★ 7.4 • Drama, Crime');
     expect(factLine([3, 'AMC'])).toBe('3 • AMC');
     expect(factLine([])).toBe('');
+  });
+});
+
+describe('episodeWatchButton', () => {
+  const t = translator('nl');
+  it('offers to mark an unwatched or half-watched episode as watched', () => {
+    expect(episodeWatchButton(ep(5), t)).toEqual({ watched: false, text: 'S01E05 markeren als gezien' });
+    expect(episodeWatchButton(ep(5, { progress: { positionSec: 60, durationSec: 3000, completed: false} }), t).watched).toBe(false);
+  });
+  it('offers to undo a watched episode', () => {
+    expect(episodeWatchButton(ep(5, { progress: { positionSec: 3000, durationSec: 3000, completed: true} }), t)).toEqual({ watched: true, text: 'S01E05 markeren als niet gezien' });
+  });
+  it('can show the state the viewer just chose, before the server answers', () => {
+    expect(episodeWatchButton(ep(5), t, true).text).toBe('S01E05 markeren als niet gezien');
   });
 });

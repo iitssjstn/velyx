@@ -298,6 +298,10 @@ export const nl: Record<string, string> = {
   'Not a regular file.': 'Geen gewoon bestand.',
   'The library folder is read-only. Mount it without :ro to allow deleting.': 'De bibliotheekmap is alleen-lezen. Koppel hem zonder :ro om verwijderen mogelijk te maken.',
   'Could not delete the file: {reason}': 'Het bestand kon niet worden verwijderd: {reason}',
+  'Sonarr is not configured.': 'Sonarr is niet ingesteld.',
+  'A movie has no seasons.': 'Een film heeft geen seizoenen.',
+  'There are no files to delete.': 'Er zijn geen bestanden om te verwijderen.',
+  'Someone is watching this right now. Try again when they stopped.': 'Iemand kijkt hier op dit moment naar. Probeer het opnieuw als diegene gestopt is.',
   'Someone is watching this file right now.': 'Iemand kijkt op dit moment naar dit bestand.',
 
   // ---- backups

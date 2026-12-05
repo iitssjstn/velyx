@@ -82,6 +82,8 @@ export interface ShowCard {
   overview: string | null;
   genres: string[];
   addedAt: number;
+  /** When the series itself came (older servers: missing). */
+  showAddedAt?: number;
   seasonCount: number;
   episodeCount: number;
   watchedCount: number;

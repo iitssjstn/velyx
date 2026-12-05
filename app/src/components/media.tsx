@@ -8,6 +8,7 @@ import { ARTWORK_RETRY_MS, rememberPreview } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { Card } from '../lib/types';
+import { newLabelText } from '../lib/tvHome';
 import { FocusPressable, FocusRing, Lift, shelfPadding, Heading, ProgressLine, styles } from './ui';
 
 /** Artwork from the server's image cache (the request carries the app's token). */
@@ -41,16 +42,29 @@ export function openCard(card: Pick<Card, 'type' | 'id'> & Partial<Pick<Card, 't
   router.push(card.type === 'movie' ? `/movie/${card.id}` : `/show/${card.id}`);
 }
 
-export function PosterCard({ card, width }: { card: Card; width?: number }) {
+/** "New" or "New episode" in the top left of a poster (as on the website); bigger on a TV. */
+export function NewBadge({ text }: { text: string | null }) {
+  if (!text) return null;
+  const tv = Platform.isTV;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: tv ? 8 : 6, left: tv ? 8 : 6, borderRadius: 999, backgroundColor: colors.accent, paddingHorizontal: tv ? 9 : 7, paddingVertical: tv ? 3 : 2 }}>
+      <Text style={{ color: colors.bg, fontSize: tv ? 13 : 11, fontWeight: '700' }}>{text}</Text>
+    </View>
+  );
+}
+
+export function PosterCard({ card, width, onFocus }: { card: Card; width?: number; onFocus?: () => void }) {
   const wide = useWide();
   width = width ?? (wide ? 150 : 120);
   const progress = card.type === 'movie' ? progressFraction(card.progress) : 0;
+  const { t } = useSession();
   return (
-    <FocusPressable accessibilityRole="button" accessibilityLabel={card.title} onPress={() => openCard(card)} style={{ width }}>
+    <FocusPressable accessibilityRole="button" accessibilityLabel={card.title} onPress={() => openCard(card)} onFocus={onFocus} style={{ width }}>
       {(focused) => (
         <>
           <Lift focused={focused}>
             <Artwork path={card.posterPath} size="w342" label={card.title} style={{ width, height: width * 1.5, borderRadius: radius.md }} />
+            <NewBadge text={newLabelText(card, t)} />
             <FocusRing focused={focused} />
           </Lift>
           {progress > 0 && (
@@ -98,8 +112,8 @@ export function useGrid() {
 }
 
 export const renderPoster =
-  (width: number): ListRenderItem<Card> =>
-  ({ item }) => <PosterCard card={item} width={width} />;
+  (width: number, onFocus?: () => void): ListRenderItem<Card> =>
+  ({ item }) => <PosterCard card={item} width={width} onFocus={onFocus} />;
 
 /** Tablets and phones in landscape: layouts use the width instead of stretching the phone layout. */
 export function useWide(): boolean {

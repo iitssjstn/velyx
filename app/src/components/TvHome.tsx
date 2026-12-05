@@ -3,7 +3,7 @@ import { Animated, Easing, FlatList, Image as RNImage, Pressable, Text, View, us
 import { router, useFocusEffect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Artwork, openCard } from './media';
+import { Artwork, NewBadge, openCard } from './media';
 import { CatalogBoundary, HereMark, StatePill, useOpenDiscover } from './Discover';
 import { useTvFocus } from './useTvFocus';
 import { DISCOVER_ROWS, discoverPath, mergePages, type DiscoverPage, type DiscoverRow, type SeerrResult } from '../lib/discover';
@@ -147,6 +147,7 @@ function Poster({ tile, width, onPress, onFocus }: { tile: TvTile; width: number
               </>
             )}
             {/* As on the website and the phone, bigger to see from the couch; hidden under the details. */}
+            {!focused && <NewBadge text={tile.label} />}
             {tile.here ? <HereMark size={32} /> : tile.state && !focused ? <StatePill state={tile.state} size={13} /> : null}
             {tile.progress > 0 && (
               <View style={{ position: 'absolute', left: 8, right: 8, bottom: 6, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>

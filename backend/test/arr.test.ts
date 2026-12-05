@@ -20,8 +20,8 @@ const fakeArr = async (input: string, init?: RequestInit) => {
   const expected = url.pathname.startsWith('/sonarr') ? SONARR_KEY : RADARR_KEY;
   if (key !== expected) return new Response(null, { status: 401 });
   if (method === 'DELETE') return new Response(null, { status: 200 });
-  if (url.pathname.endsWith('/series')) return Response.json([{ id: 4, title: 'A Series', year: 2020, monitored: true, status: 'continuing' }]);
-  if (url.pathname.endsWith('/movie')) return Response.json([{ id: 8, title: 'A Movie', year: 2021, monitored: false, status: 'released' }]);
+  if (url.pathname.endsWith('/series')) return Response.json([{ id: 4, title: 'A Series', year: 2020, monitored: true, status: 'continuing', tmdbId: null, tvdbId: null }]);
+  if (url.pathname.endsWith('/movie')) return Response.json([{ id: 8, title: 'A Movie', year: 2021, monitored: false, status: 'released', tmdbId: null, tvdbId: null }]);
   return new Response(null, { status: 404 });
 };
 
@@ -67,8 +67,8 @@ describe('Sonarr and Radarr integration', () => {
     await env.app.inject({ method: 'PUT', url: '/api/admin/arr/radarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/radarr', apiKey: RADARR_KEY } });
     const series = await env.app.inject({ url: '/api/admin/arr/sonarr/items', headers: { cookie: admin } });
     const movies = await env.app.inject({ url: '/api/admin/arr/radarr/items', headers: { cookie: admin } });
-    expect(series.json().items).toEqual([{ id: 4, title: 'A Series', year: 2020, monitored: true, status: 'continuing' }]);
-    expect(movies.json().items).toEqual([{ id: 8, title: 'A Movie', year: 2021, monitored: false, status: 'released' }]);
+    expect(series.json().items).toEqual([{ id: 4, title: 'A Series', year: 2020, monitored: true, status: 'continuing', tmdbId: null, tvdbId: null }]);
+    expect(movies.json().items).toEqual([{ id: 8, title: 'A Movie', year: 2021, monitored: false, status: 'released', tmdbId: null, tvdbId: null }]);
     expect(calls).toContainEqual({ method: 'GET', path: '/sonarr/api/v3/series', key: SONARR_KEY });
     expect(calls).toContainEqual({ method: 'GET', path: '/radarr/api/v3/movie', key: RADARR_KEY });
   });

@@ -1,0 +1,20 @@
+/** What an administrator deletes from a title's page: the movie, the whole show, or one season. */
+export type DeleteChoice = 'all' | number;
+
+export interface DeleteResult {
+  deleted: number;
+  failed: { path: string | null; error: string | null }[];
+  via: 'radarr' | 'sonarr' | null;
+  /** Its request in Seerr: removed, or Seerr could not be reached. */
+  request: 'cleared' | 'failed' | null;
+}
+
+/** The request body for `POST /api/admin/titles/delete`. */
+export function deleteBody(type: 'movie' | 'show', id: number, choice: DeleteChoice): { type: 'movie' | 'show'; id: number; season?: number; confirm: true } {
+  return type === 'show' && choice !== 'all' ? { type, id, season: choice, confirm: true } : { type, id, confirm: true };
+}
+
+/** Whether the page is gone afterwards (the title itself was deleted, not one season). */
+export function leavesPage(choice: DeleteChoice): boolean {
+  return choice === 'all';
+}

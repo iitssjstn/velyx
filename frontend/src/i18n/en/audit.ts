@@ -33,6 +33,7 @@ export const audit = {
     collectionCreated: 'Created collection',
     collectionDeleted: 'Deleted collection',
     cleanupDeleted: 'Deleted a file during clean-up',
+    titleDeleted: 'Deleted a title from its page',
     cleanupKept: 'Kept files in clean-up',
     cleanupSettings: 'Changed clean-up settings',
     cleanupRules: 'Changed own clean-up rules',

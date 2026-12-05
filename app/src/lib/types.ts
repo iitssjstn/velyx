@@ -55,6 +55,8 @@ export interface MovieCard {
   overview?: string | null;
   /** Up to two genres (older servers: missing). */
   genres?: string[];
+  /** When it came on the server (older servers: missing). */
+  addedAt?: number;
   progress: Progress | null;
 }
 
@@ -68,6 +70,9 @@ export interface ShowCard {
   rating: number | null;
   overview?: string | null;
   genres?: string[];
+  /** When the newest episode came, and when the series itself came (older servers: missing). */
+  addedAt?: number;
+  showAddedAt?: number;
   seasonCount: number;
   episodeCount: number;
   watchedCount: number;

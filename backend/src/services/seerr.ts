@@ -340,6 +340,19 @@ export class SeerrService {
     return { requests: n };
   }
 
+  /**
+   * A title an administrator deleted from the library (or one season of it): every request for it is
+   * cancelled and Seerr forgets it, so it can be requested again. Also when it was available. True
+   * when Seerr knew it.
+   */
+  async forgetDeleted(mediaType: 'movie' | 'tv', tmdbId: number): Promise<boolean> {
+    const media = await this.media(mediaType, tmdbId);
+    if (!media?.id) return false;
+    for (const r of media.requests ?? []) if (r.id) await this.cancel(r.id);
+    await this.removeMedia(media.id);
+    return true;
+  }
+
   private async removeMedia(mediaId: number): Promise<void> {
     try {
       await this.call('DELETE', `/media/${mediaId}`);

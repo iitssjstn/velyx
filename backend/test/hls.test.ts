@@ -153,10 +153,14 @@ describe('HLS pieces', () => {
   });
 
   it('frees the conversion of a title the viewer moved on from, not another viewer\'s', async () => {
-    const sessions = new HlsSessions('ffmpeg', 'ffprobe', path.join(dir, 'cache-moved'));
+    // Long enough that the conversions cannot finish during the test (they wait 120 s ahead of the
+    // viewer): with a short clip a fast runner had converted it all before the count, and failed.
+    const long = path.join(dir, 'Long.mkv');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '300', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '50', '-c:a', 'ac3', '-y', long]);
+    const sessions = new HlsSessions('ffmpeg', 'ffprobe', path.join(dir, 'cache-moved'), undefined, { aheadSeconds: () => 30 });
     try {
-      const layout = await sessions.layout('1', mkv, 30, true);
-      const mine: HlsSource = { key: 'u1:1:vt', input: mkv, videoCodec: 'h264', plan, layout, encode: encodeArgs('software') };
+      const layout = await sessions.layout('long', long, 300, true);
+      const mine: HlsSource = { key: 'u1:1:vt', input: long, videoCodec: 'h264', plan, layout, encode: encodeArgs('software') };
       const theirs: HlsSource = { ...mine, key: 'u2:1:vt' };
       await sessions.init(mine);
       await sessions.init(theirs);

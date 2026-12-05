@@ -5,7 +5,11 @@ import { Artwork } from './media';
 import { Focusable, SIDE, Shade } from './TvHome';
 import { personHref } from '../lib/person';
 import { Lift } from './ui';
-import { aboutFacts, episodeFacts, initials, startEpisode } from '../lib/tvDetail';
+import { aboutFacts, episodeFacts, episodeWatchButton, initials, startEpisode } from '../lib/tvDetail';
+import { watchedRequest } from '../lib/lists';
+import { useServerAction } from './actions';
+import { Feather } from '@expo/vector-icons';
+import { ActivityIndicator } from 'react-native';
 import { useSession } from '../lib/session';
 import { progressFraction } from '../lib/format';
 import { colors, radius } from '../lib/theme';
@@ -77,7 +81,9 @@ export function TvSeasonTabs({ seasons, current, onPick }: { seasons: { id: numb
  */
 export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeSummary[]; upNextId: number | null; label: (e: EpisodeSummary) => string }) {
   const start = startEpisode(episodes, upNextId);
-  const [chosen, setChosen] = useState<EpisodeSummary | null>(episodes[start] ?? null);
+  const [chosenId, setChosenId] = useState<number | null>(episodes[start]?.id ?? null);
+  // Follow the server's answer: the list comes again after marking an episode.
+  const chosen = episodes.find((e) => e.id === chosenId) ?? null;
   return (
     <View>
       <FlatList
@@ -95,7 +101,7 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
             accessibilityLabel={label(e)}
             // A watched episode starts over; one in progress resumes.
             onPress={() => router.push(e.progress?.completed ? `/play/episode/${e.id}?t=0` : resumeHref('episode', e.id))}
-            onFocus={() => setChosen(e)}
+            onFocus={() => setChosenId(e.id)}
             style={{ width: STILL }}
           >
             {(focused) => (
@@ -121,6 +127,59 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
         )}
       />
       {chosen?.overview ? <Text numberOfLines={3} style={{ color: 'rgba(236,232,244,0.85)', fontSize: 16, lineHeight: 23, paddingHorizontal: SIDE, maxWidth: 1000 }}>{chosen.overview}</Text> : null}
+      {chosen && <EpisodeWatchButton episode={chosen} />}
+    </View>
+  );
+}
+
+/**
+ * Under the episode row, one step down: marks the chosen episode watched or not. Holding OK is
+ * hard to discover with a remote, so it is a plain button.
+ */
+function EpisodeWatchButton({ episode }: { episode: EpisodeSummary }) {
+  const { t } = useSession();
+  const send = useServerAction();
+  const real = episodeWatchButton(episode, t);
+  // Shows the new state at once; goes back when the server refuses.
+  const [shown, setShown] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const watched = shown ?? real.watched;
+  const { text } = episodeWatchButton(episode, t, watched);
+  return (
+    <View style={{ flexDirection: 'row', paddingHorizontal: SIDE, marginTop: 14 }}>
+      <Focusable
+        accessibilityRole="button"
+        accessibilityState={{ checked: watched, busy }}
+        accessibilityLabel={text}
+        onPress={async () => {
+          if (busy) return;
+          const next = !watched;
+          setShown(next);
+          setBusy(true);
+          const ok = await send(watchedRequest({ episodeId: episode.id }, next));
+          setShown(ok ? null : !next);
+          setBusy(false);
+        }}
+      >
+        {(focused) => (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              height: 44,
+              paddingHorizontal: 18,
+              borderRadius: radius.pill,
+              borderWidth: 2,
+              borderColor: focused ? colors.ink : 'rgba(221,211,255,0.45)',
+              backgroundColor: focused ? 'rgba(255,255,255,0.1)' : 'rgba(20,18,28,0.6)',
+            }}
+          >
+            {busy ? <ActivityIndicator size="small" color={colors.ink} /> : <Feather name={watched ? 'check-circle' : 'circle'} size={18} color={watched ? colors.accent : colors.ink} />}
+            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '600' }}>{text}</Text>
+          </View>
+        )}
+      </Focusable>
     </View>
   );
 }

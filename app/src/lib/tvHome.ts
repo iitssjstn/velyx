@@ -2,6 +2,7 @@ import { formatRuntime } from './format';
 import type { RequestState, SeerrResult } from './discover';
 import type { Translate } from './i18n';
 import type { Card, ContinueItem, HomeData } from './types';
+import { newLabel } from './newLabel';
 
 /** What one poster on the TV home screen shows, with the details that appear over it when chosen (as on the website). */
 export interface TvTile {
@@ -21,6 +22,14 @@ export interface TvTile {
   here: boolean;
   /** Where its request stands, as a label on the poster (catalog titles not here). */
   state: RequestState | null;
+  /** "New" or "New episode" for what came this week (library titles). */
+  label: string | null;
+}
+
+/** The poster label for what came this week, in the viewer's language (or null). */
+export function newLabelText(card: Card, t: Translate, now: number = Date.now()): string | null {
+  const label = newLabel(card, now);
+  return label === 'new' ? t('library.newTitle') : label === 'newEpisode' ? t('library.newEpisode') : null;
 }
 
 /** "2008 • 2h 32m" for a movie, "2008 • 5 seasons" for a show (the website's card details). */
@@ -42,6 +51,7 @@ export function cardTile(card: Card, t: Translate): TvTile {
     progress,
     here: false,
     state: null,
+    label: newLabelText(card, t),
   };
 }
 
@@ -58,6 +68,7 @@ export function discoverTile(item: SeerrResult, t: Translate): TvTile {
     progress: 0,
     here: item.inLibrary,
     state: item.inLibrary ? null : item.state,
+    label: null,
   };
 }
 

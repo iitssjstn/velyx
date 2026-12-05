@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { translator } from './i18n';
-import { cardFacts, cardTile, discoverTile, heroPick, hiddenTab, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
+import { cardFacts, cardTile, discoverTile, heroPick, hiddenTab, newLabelText, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
 import type { ContinueItem, HomeData, MovieCard, ShowCard } from './types';
 
 const t = translator('nl');
@@ -105,5 +105,19 @@ describe('tv home', () => {
     expect(hiddenTab(undefined)).toBe(false);
     expect(hiddenTab({ display: 'flex' })).toBe(false);
     expect(hiddenTab(null)).toBe(false);
+  });
+});
+
+describe('newLabelText', () => {
+  it('puts "New" or "New episode" on library posters, nothing on old ones', () => {
+    const now = Date.UTC(2026, 11, 5);
+    const day = 86_400_000;
+    const t = ((key: string) => key) as unknown as Parameters<typeof newLabelText>[1];
+    const movie = { type: 'movie' as const, id: 1, title: 'A', year: 2026, posterPath: null, backdropPath: null, rating: null, runtime: 100, progress: null };
+    expect(newLabelText({ ...movie, addedAt: now - day }, t, now)).toBe('library.newTitle');
+    expect(newLabelText({ ...movie, addedAt: now - 30 * day }, t, now)).toBeNull();
+    const show = { type: 'show' as const, id: 2, title: 'B', year: 2020, posterPath: null, backdropPath: null, rating: null, seasonCount: 3, episodeCount: 30, watchedCount: 20 };
+    expect(newLabelText({ ...show, showAddedAt: now - 90 * day, addedAt: now - day }, t, now)).toBe('library.newEpisode');
+    expect(cardTile({ ...movie, addedAt: Date.now() - day }, t).label).toBe('library.newTitle');
   });
 });

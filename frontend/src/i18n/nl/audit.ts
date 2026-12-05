@@ -34,6 +34,7 @@ export const audit: Messages['audit'] = {
     collectionCreated: 'Collectie aangemaakt',
     collectionDeleted: 'Collectie verwijderd',
     cleanupDeleted: 'Bestand verwijderd bij opschonen',
+    titleDeleted: 'Titel verwijderd vanaf de pagina',
     cleanupKept: 'Bestanden bewaard bij opschonen',
     cleanupSettings: 'Opschooninstellingen gewijzigd',
     cleanupRules: 'Eigen opschoonregels gewijzigd',
