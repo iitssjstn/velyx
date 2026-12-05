@@ -1709,6 +1709,14 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Tv: filters op de genrepagina blijven staan** (eigenaar 5 dec, foto van Genres > Action op de tv: het menu bovenaan
+  moet inklappen zodra je naar beneden gaat; nog niet bouwen tot hij het zegt). Oorzaak (`GenreBrowser.tsx`): titel,
+  uitleg, Bibliotheek/Seerr, Films/Series en "Alle genres" staan vast boven de lijst (`header` buiten de `FlatList`), dus
+  op een scherm van 540 hoog blijft voor de posters maar ruim één rij over. Voorstel (alleen tv): zodra een poster de
+  focus krijgt klapt het blok in tot één regel (genrenaam met "Filters" en de huidige keuze, bv. "Bibliotheek · Films"),
+  vloeiend; ↑ vanaf de bovenste rij klapt het weer uit met de focus op de filters. Telefoon: het blok schuift mee
+  omhoog met de lijst. Samen met de schaduw in 0.20.23.
+
 - **Tv: meer schaduw onder de menubalk op Home** (eigenaar 5 dec, foto van Jack Ryan op 0.20.22: "Menu boven aan is goed
   nu, misschien in de volgende update iets meer schaduw zodat een meer belichte foto ook goed bedekt wordt"; de lijnen
   zijn dus weg). Nu: verloop over de hero `opacity` 0,85 en 130 hoog (`TV_TOP_BAR` + `SHADE_BELOW` 70, `TvTopBar.tsx`).
