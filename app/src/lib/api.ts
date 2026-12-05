@@ -38,6 +38,7 @@ export interface Api {
   get<T>(path: string, options?: { signal?: AbortSignal }): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
   put<T>(path: string, body?: unknown): Promise<T>;
+  patch<T>(path: string, body?: unknown): Promise<T>;
   del<T>(path: string): Promise<T>;
 }
 
@@ -102,6 +103,7 @@ export function createApi(config: ApiConfig): Api {
     get: (path, options) => request('GET', path, undefined, options?.signal),
     post: (path, body) => request('POST', path, body ?? {}),
     put: (path, body) => request('PUT', path, body ?? {}),
+    patch: (path, body) => request('PATCH', path, body ?? {}),
     del: (path) => request('DELETE', path),
   };
 }

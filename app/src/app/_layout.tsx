@@ -66,6 +66,8 @@ export default function RootLayout() {
             <Stack.Screen name="account/password" options={{ title: '' }} />
             <Stack.Screen name="account/sessions" options={{ title: '' }} />
             <Stack.Screen name="account/history" options={{ title: '' }} />
+            <Stack.Screen name="account/profiles" options={{ title: '' }} />
+            <Stack.Screen name="profiles" options={{ headerShown: false }} />
             <Stack.Screen name="collections/index" options={{ title: '' }} />
             <Stack.Screen name="collections/[id]" options={{ title: '' }} />
             <Stack.Screen name="browse" options={{ title: '' }} />

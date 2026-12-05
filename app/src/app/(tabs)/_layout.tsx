@@ -9,6 +9,7 @@ import { TV_TOP_BAR, TvTopBar } from '../../components/TvTopBar';
 import { tabShown } from '../../lib/phoneHome';
 import { useSession } from '../../lib/session';
 import { signedOutRoute } from '../../lib/start';
+import { profileGate } from '../../lib/profiles';
 import { colors } from '../../lib/theme';
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
@@ -30,9 +31,11 @@ const backTo = (href: '/home' | '/account', label: string) =>
     };
 
 export default function TabsLayout() {
-  const { signedIn, sessionEnded, t } = useSession();
+  const { signedIn, sessionEnded, t, user } = useSession();
   // The one place that leaves the tabs when nobody is signed in (also after Sign out).
   if (!signedIn) return <Redirect href={signedOutRoute(sessionEnded)} />;
+  // More than one profile on this account: "Who's watching?" first, once per app start.
+  if (profileGate.shouldAsk(user?.profile)) return <Redirect href="/profiles" />;
   return (
     <Tabs
       // On a phone, what plays on the Chromecast sits just above the tabs (CastMiniBar).

@@ -80,6 +80,12 @@ export default function Account() {
 
       <PlaybackSettings />
 
+      <Section title={t('profiles.title')}>
+        {user?.profile && <Text style={styles.muted}>{t('profiles.watching', { name: user.profile.name })}</Text>}
+        {(user?.profile?.count ?? 1) > 1 && <Row icon="users" label={t('profiles.switch')} href="/profiles?from=account" />}
+        <Row icon="user-plus" label={t('profiles.manage')} href="/account/profiles" />
+      </Section>
+
       <Section title={t('account.security')}>
         <Row icon="key" label={t('account.password')} href="/account/password" />
         <Row icon="smartphone" label={t('account.sessions')} href="/account/sessions" />
