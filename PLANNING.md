@@ -2006,6 +2006,8 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   aftiteling (hoeveel nog te doen). Voorstel: herkenning alleen in het onderhoudsvenster (of buiten het venster na een
   stil kwartier, zoals het vooraf klaarzetten), FFmpeg met `nice 19` en 1 thread. Nu al te doen: herkenning tijdelijk
   uit in Beheer > Onderhoud.
+  Besluit eigenaar (6 dec): niet bouwen; "dit is eigenlijk een unieke situatie vooral met deze processor, tegenwoordig
+  gebruiken mensen een veel betere processor". Niet opnieuw voorstellen voor de Athlon alleen.
 
 - **Bufferen met de grafische encoder, niet met CPU** (eigenaar 17 nov: "Ik zie nergens dat de encoder is aangepast,
   maar zodra ik de encoder op CPU zette had ik geen last van buffers meer"). Niets in de code zet de keuze terug (staat in
