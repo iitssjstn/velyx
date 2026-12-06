@@ -48,6 +48,16 @@ export function countdownFill(countdown: number | null, total: number): number {
 }
 
 /**
+ * Where the fill heads during the current second: one second further than `countdownFill`, so the
+ * button fills in one smooth line (reaching full exactly when the next episode starts) instead of a
+ * jump each second. Paused, it stops there and waits.
+ */
+export function countdownAhead(countdown: number | null, total: number): number {
+  if (countdown === null) return 0;
+  return countdownFill(countdown - 1, total);
+}
+
+/**
  * The card's buttons from left to right (as on the website): *Next episode*, *Watch credits* while
  * the episode has not ended, and *Episodes* when the show is known.
  */

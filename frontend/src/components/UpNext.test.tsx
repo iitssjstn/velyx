@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UpNext } from './UpNext';
 
@@ -24,7 +24,8 @@ describe('Next episode card', () => {
   it('offers Watch credits during the credits, and a Next episode button that fills while counting down', async () => {
     const { onPlay, onStay } = setup();
     const play = screen.getByRole('button', { name: 'Next episode, starts in 7 seconds' });
-    expect((screen.getByTestId('countdown-fill') as HTMLElement).style.width).toBe('30%');
+    // It starts where the countdown is and glides on to the end of this second.
+    await waitFor(() => expect((screen.getByTestId('countdown-fill') as HTMLElement).style.width).toBe('40%'));
     await userEvent.click(screen.getByRole('button', { name: 'Watch credits' }));
     expect(onStay).toHaveBeenCalledOnce();
     await userEvent.click(play);
