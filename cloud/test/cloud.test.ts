@@ -12,6 +12,7 @@ import { loadConfig } from '../src/config.js';
 import { openDatabase, type DB } from '../src/db/client.js';
 import { accountSessions, accounts, ceoEvents, linkCodes, servers } from '../src/db/schema.js';
 import { newLinkCode, normalizeLinkCode } from '../src/crypto.js';
+const APP_RELEASE = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 let dir: string;
 let db: DB;
@@ -134,7 +135,7 @@ describe('accounts', () => {
     const events = db.select().from(ceoEvents).all();
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) expect(`${e.target} ${e.detail}`).not.toContain('justin@example.com');
-    expect((await app.inject({ method: 'POST', url: '/api/server/heartbeat', headers: { authorization: s.auth }, payload: { name: 'Thuis', version: '0.10.1' } })).json()).toMatchObject({ linked: false, account: null });
+    expect((await app.inject({ method: 'POST', url: '/api/server/heartbeat', headers: { authorization: s.auth }, payload: { name: 'Thuis', version: '0.10.1' } })).json()).toMatchObject({ linked: false, account: null, release: { version: APP_RELEASE, url: expect.stringMatching(/\/install$/) } });
   });
 });
 

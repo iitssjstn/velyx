@@ -56,7 +56,8 @@ ENV NODE_ENV=production \
     MEDIA_ROOTS=/media \
     FRONTEND_DIR=/app/frontend/dist \
     PUID=1000 \
-    PGID=1000
+    PGID=1000 \
+    VIDALUNE_PACKAGE=docker
 
 WORKDIR /app
 COPY --from=build /app/package.json ./

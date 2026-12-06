@@ -1597,7 +1597,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - PR #212 aangemaakt en gemerged 5 dec op verzoek van de eigenaar ("Maak de pr en als alles groen is mag je het pushe";
   alle checks groen). Eigenaar (6 dec): release compleet.
 
-## Versie 0.20.24 (aftellen naar de volgende aflevering vloeiend)
+## Versie 0.20.24 (aftellen vloeiend, melding bij een nieuwe versie)
 
 - Eigenaar (6 dec): "dat aftellen gaat nu per seconden naar voren ik wil dat smooth gaat" (de knop "Volgende aflevering"
   op de kaart rechtsonder). Daarna, na het voorstel: release `v0.20.23` compleet, dus bouwen.
@@ -1607,8 +1607,25 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Website (`UpNext.tsx`): had al een overgang van 1 s maar liep een seconde achter (nooit vol); nu zelfde doel als de app
   (`useCountdownFill`, eerst tekenen waar hij is en dan doorlopen).
 - Tests: `countdownAhead` (app), kaart op de website loopt naar het einde van de seconde. Op telefoon en tv te bekijken.
-- Versie 0.20.24 in alle `package.json`'s, `app/app.json` (versionCode 20024) en beide lockfiles. App en website
-  veranderen. Na de release: app en accountservice (website) bijwerken.
+- **Melding bij een nieuwe versie** (eigenaar 6 dec: "zodra ik de accountservice update dat er dan bij elke aparte
+  vidalune server die draait een melding rechtsboven naast de account dat er een nieuwe versie is"; na het voorstel
+  "Ja bouw het maar"). Meegenomen in 0.20.24 (die had nog geen PR).
+  - Accountservice: het antwoord op de heartbeat geeft `release: { version, url }` (zijn eigen versie, dus de nieuwste).
+  - Server: `UpdateChecker.learn` neemt dat over (geen extra verzoek); een niet-gekoppelde server vraagt het bij de start
+    en daarna één keer per dag (`start()`, ook als niemand het Dashboard opent). Weet hoe hij geïnstalleerd is
+    (`installKind`: `VIDALUNE_PACKAGE` deb/windows/docker, nu ook in de `Dockerfile`, anders `/.dockerenv`).
+    `GET /api/admin/update` (alleen beheerder). Schakelaar in Beheer > Server blijft gelden.
+  - Website: `UpdateNotice` rechtsboven naast Account (ook in de mobiele balk), alleen beheerders: rondje met pijl,
+    venster met huidige versie, commando voor Docker of `.deb` (kopiëren), voor Windows de installer, "Wat is er nieuw"
+    (vidalune.com/install) en "Niet nu" (per browser, tot een nog nieuwere versie). Tekst op het Dashboard verwijst ernaar.
+  - App (telefoon, alleen beheerders, niet op de tv): `UpdateBadge` naast de castknop op Home, met hetzelfde venster
+    (`dialog.alert`); "Niet nu" per toestel.
+  - Tests: backend (heartbeat → melding, alleen beheerder, geen extra verzoek; `learn`, `installKind`), cloud (heartbeat
+    geeft de versie), website `UpdateNotice.test.tsx`, app `update.test.ts`. Backend 753, frontend 457, cloud 242, app
+    478 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
+- Versie 0.20.24 in alle `package.json`'s, `app/app.json` (versionCode 20024) en beide lockfiles. App, server, website
+  en accountservice veranderen. Na de release: eerst de accountservice bijwerken, dan server en app. Pas vanaf 0.20.24
+  zien servers de melding; oudere servers zien hem niet.
 
 ## Versie 0.19.11
 

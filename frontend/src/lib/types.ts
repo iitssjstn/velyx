@@ -714,7 +714,7 @@ export interface Dashboard {
   mediaDisks: Array<DiskInfo & { libraries: { id: number; name: string }[] }>;
   backups: { latest: BackupFile | null; nextDue: number | null };
   probeQueue: { active: number; waiting: number };
-  update: { current: string; latest: string | null; available: boolean; url: string | null; checkedAt: number | null };
+  update: UpdateInfo & { checkedAt: number | null };
   tmdb: { configured: boolean; source: 'environment' | 'settings' | 'none'; via: 'own' | 'vidalune' | null };
   counts: { movies: number; shows: number; seasons: number; episodes: number; files: number; users: number; needsReview: number };
   storage: {
@@ -811,4 +811,13 @@ export interface MovieSuggestion {
   backdropPath: string | null;
   posterPath: string | null;
   reason: 'collection' | 'similar';
+}
+
+/** `/api/admin/update`: a newer Vidalune and how this server was installed (administrators only). */
+export interface UpdateInfo {
+  current: string;
+  install: 'docker' | 'deb' | 'windows' | 'other';
+  latest: string | null;
+  available: boolean;
+  url: string | null;
 }

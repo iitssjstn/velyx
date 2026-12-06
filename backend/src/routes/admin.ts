@@ -129,6 +129,12 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   const sampleCpu = cpuSampler();
 
   // ------------------------------------------------------------------ dashboard
+  // The update notice next to Account (website and app): whether a newer Vidalune is out, and how this server was installed.
+  app.get('/api/admin/update', { preHandler: requireAdmin }, async () => {
+    const { checkedAt: _checkedAt, ...info } = ctx.updates.info();
+    return info;
+  });
+
   app.get('/api/admin/dashboard', { preHandler: requireAdmin }, async () => {
     // Without a key of its own: whether metadata comes through vidalune.com, now rather than at the next report.
     if (!ctx.settings.tmdbKey()) await ctx.cloud.refreshTmdb();

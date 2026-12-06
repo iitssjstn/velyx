@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UpdateChecker, compareVersions } from '../src/services/updates.js';
+import { UpdateChecker, compareVersions, installKind } from '../src/services/updates.js';
 import { APP_VERSION } from '../src/version.js';
 
 const URL = 'https://vidalune.com/api/releases/latest';
@@ -40,5 +40,23 @@ describe('update check', () => {
     });
     expect(off.info().available).toBe(false);
     expect(calls).toBe(0);
+  });
+
+  it('takes the version a heartbeat brings, unless switched off', () => {
+    const u = new UpdateChecker(URL, () => true, async () => new Response('{}', { status: 500 }), 'deb');
+    u.learn({ version: '99.0.0', url: 'https://vidalune.com/install' });
+    expect(u.info()).toMatchObject({ latest: '99.0.0', available: true, install: 'deb' });
+    let on = false;
+    const off = new UpdateChecker(URL, () => on, async () => new Response('{}', { status: 500 }));
+    off.learn({ version: '99.0.0' });
+    on = true;
+    expect(off.info().latest).toBe(null);
+  });
+
+  it('knows how the server was installed', () => {
+    expect(installKind({ VIDALUNE_PACKAGE: 'deb' }, () => true)).toBe('deb');
+    expect(installKind({ VIDALUNE_PACKAGE: 'windows' }, () => false)).toBe('windows');
+    expect(installKind({}, () => true)).toBe('docker');
+    expect(installKind({}, () => false)).toBe('other');
   });
 });

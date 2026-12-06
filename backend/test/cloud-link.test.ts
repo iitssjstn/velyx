@@ -11,6 +11,8 @@ let reachable: boolean;
 let relayOn: boolean;
 /** The owner's account has remote access (a subscription). */
 let allowed: boolean;
+/** The latest Vidalune vidalune.com announces with a heartbeat. */
+let release: string | null = null;
 // Never reached in these tests: the tunnel itself is tested against the real relay in cloud/.
 const RELAY_URL = 'https://k7f3q9ma.vidalune.invalid';
 const fakeService = async (url: string, init?: RequestInit) => {
@@ -21,7 +23,7 @@ const fakeService = async (url: string, init?: RequestInit) => {
   const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
   if (path === '/api/server/register') return json({ id: 'srv-1', secret: 'secret-secret-secret-secret' });
   if (path === '/api/server/code') return json({ code: 'K7F3-Q9MA', expiresAt: Date.now() + 600_000, linkUrl: 'https://vidalune.com/link' });
-  if (path === '/api/server/heartbeat') return json({ linked: !!linkedTo, account: linkedTo, relay: { enabled: relayOn && !!linkedTo, allowed, url: relayOn && linkedTo && allowed ? RELAY_URL : null } });
+  if (path === '/api/server/heartbeat') return json({ linked: !!linkedTo, account: linkedTo, relay: { enabled: relayOn && !!linkedTo, allowed, url: relayOn && linkedTo && allowed ? RELAY_URL : null }, ...(release ? { release: { version: release, url: 'https://vidalune.com/install' } } : {}) });
   if (path === '/api/server/relay') {
     const enabled = (JSON.parse(String(init?.body)) as { enabled: boolean }).enabled;
     if (enabled && !allowed) return new Response(JSON.stringify({ error: 'Remote access through Vidalune needs a subscription.' }), { status: 402 });
@@ -40,6 +42,7 @@ beforeEach(async () => {
   reachable = true;
   relayOn = false;
   allowed = true;
+  release = null;
   env = await createTestEnv({ fetchImpl: fakeService });
   admin = await setupAdmin(env.app, 'justin');
 });
@@ -98,6 +101,20 @@ describe('linking to a Vidalune account', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE' });
     const audit = env.ctx.db.select().from(auditLog).where(eq(auditLog.actorName, 'justin')).all().map((a) => a.action);
     expect(audit).toEqual(expect.arrayContaining(['cloud.linking', 'cloud.unlinked']));
+  });
+
+  it('hears a new version with the heartbeat and shows it to administrators only', async () => {
+    await post('/api/admin/cloud/link');
+    linkedTo = 'justin@example.com';
+    release = '99.0.0';
+    await post('/api/admin/cloud/check');
+    const update = (await env.app.inject({ url: '/api/admin/update', headers: { cookie: admin } })).json();
+    expect(update).toMatchObject({ latest: '99.0.0', available: true, url: 'https://vidalune.com/install' });
+    expect(['docker', 'deb', 'windows', 'other']).toContain(update.install);
+    // No extra request to vidalune.com for it.
+    expect(calls.some((c) => c.url.includes('/api/releases/latest'))).toBe(false);
+    const viewer = await createUser(env.app, admin, 'viewer');
+    expect((await env.app.inject({ url: '/api/admin/update', headers: { cookie: viewer.cookie } })).statusCode).toBe(403);
   });
 
   it('explains that the relay needs a subscription when the account has no remote access', async () => {

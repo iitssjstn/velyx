@@ -69,7 +69,7 @@ export const dashboard = {
   folderUnavailable: '{name}: folder not available',
   libraryN: 'Library {n}',
   updateAvailable: 'Vidalune {version} is available',
-  updateText: 'You have {current}. See what\'s new, then update with docker compose pull && docker compose up -d.',
+  updateText: 'You have {current}. Click Update at the top right to see how to update this server.',
   needsReview: {
     one: '{count} item needs a metadata review.',
     other: '{count} items need a metadata review.',

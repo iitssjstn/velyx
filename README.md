@@ -548,7 +548,7 @@ An account can have up to five profiles (its own main profile included), for a h
 - **Storage:** total, used and free space in *Vidalune storage* (the data volume) and what Vidalune itself uses (database, artwork cache, subtitle cache, subtitles fetched online, avatars, backups), then one bar per disk the libraries are on (*Library: Movies, Shows* when both are on one disk). Folder sizes are recalculated at most every 10 minutes to keep disk I/O low. Admin in the Android app (under Account) shows the same bars.
 - **Low disk space:** below `LOW_DISK_GB` the dashboard warns; below `CRITICAL_DISK_GB` scans and scheduled backups pause automatically and resume when space is available again. Vidalune never deletes media.
 - **Cache clean-up:** remove artwork and extracted subtitles that nothing in the library uses any more (e.g. after deleting media). Artwork that is still needed is kept, and media files are never touched.
-- **Update notices:** Vidalune asks vidalune.com for the latest version at most once a day, only when an administrator opens the dashboard, and sends nothing about your server. Switch it off in Admin → Server.
+- **Update notices:** when a new Vidalune is out, administrators see **Update** at the top right, next to Account (website), and an arrow next to the cast button on Home (phone app). It says how to update this server: the Docker command, the apt command for the `.deb`, or the new installer on Windows. *Later* hides it on that browser or phone until an even newer version comes. A linked server hears of a new version with its heartbeat (every five minutes); otherwise it asks vidalune.com when it starts and then once a day. Nothing about your server is sent. Switch it off in Admin → Server.
 
 ## Library health
 

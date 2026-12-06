@@ -5,7 +5,7 @@ export const server: Messages['server'] = {
   metadataLanguageHint: 'TMDB-taalcode, bijv. en-US of nl-NL, voor titels en beschrijvingen van alle media. Vernieuw de metadata om dit op bestaande items toe te passen. De taal van de interface kiest elke gebruiker zelf.',
   includeAdult: 'Titels voor volwassenen meenemen in TMDB-zoekopdrachten',
   updateCheck: 'Laat het me weten als er een nieuwe versie van Vidalune is',
-  updateCheckHint: 'Vraagt hoogstens één keer per dag aan vidalune.com wat de nieuwste versie is, als een beheerder het dashboard opent. Er wordt niets over deze server verstuurd.',
+  updateCheckHint: 'Een gekoppelde server hoort het binnen een paar minuten van vidalune.com, anders vraagt hij het één keer per dag na. Beheerders zien dan rechtsboven Bijwerken. Er wordt niets over deze server verstuurd.',
   scanning: 'Scannen',
   scanningText: 'Scans analyseren alleen nieuwe en gewijzigde bestanden, standaard één tegelijk (SCAN_CONCURRENCY), zodat ze licht blijven op oude hardware.',
   intervalDefault: 'Standaard: {interval} (SCAN_INTERVAL_MINUTES)',
