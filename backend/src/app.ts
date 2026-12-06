@@ -246,6 +246,8 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     busy: () => (scans.active ? 'scan' : streams.active().length > 0 ? 'playback' : null),
     inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
     outsideWindow: () => settings.get().maintenanceOutside,
+    // Never at the same time as the preview pictures, so one file (or disk) is never read twice at once.
+    otherWork: () => thumbnails.busy,
   }, hls);
   // Preview pictures for the seek bar: the same rules, and never while the subtitles are being read.
   const thumbnails: ThumbnailMaker = new ThumbnailMaker(db, new ThumbnailStore(config.ffmpegPath, path.join(config.dataDir, 'thumbnails')), {

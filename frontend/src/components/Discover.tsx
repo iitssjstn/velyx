@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { api } from '../lib/api';
+import { useCatalogPrefetch } from '../lib/prefetch';
 import { DOWNLOAD_POLL_MS, downloadPercent, downloadTimeLeft, type Download } from '../lib/download';
 import { imageUrl } from '../lib/format';
 import { seriesContinue } from '../lib/series';
@@ -163,8 +164,9 @@ export function useOpenLocal() {
 /** A poster from Seerr: a check when it is here, the request's state when it is on its way. */
 export function DiscoverCard({ item, onSelect, className = '' }: { item: SeerrResult; onSelect: (item: SeerrResult) => void; className?: string }) {
   const { t } = useT();
+  const ahead = useCatalogPrefetch(item);
   return (
-    <button type="button" onClick={() => onSelect(item)} className={`group block space-y-2 text-left focus-visible:outline-none ${className}`}>
+    <button type="button" onClick={() => onSelect(item)} {...ahead} className={`group block space-y-2 text-left focus-visible:outline-none ${className}`}>
       <div className="relative overflow-hidden rounded-lg ring-1 ring-white/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lift group-hover:ring-accent/60 group-focus-visible:shadow-lift group-focus-visible:ring-2 group-focus-visible:ring-accent">
         <Poster path={item.posterPath} title={item.title} />
         {item.inLibrary ? (

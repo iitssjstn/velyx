@@ -172,6 +172,45 @@ describe('opening a title from its card', () => {
     }
   });
 
+  it('does the same from Continue watching (the show of an episode) and from a catalog card', async () => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { DetailLoading } = await import('./DetailHero');
+    const { DiscoverCard } = await import('./Discover');
+    const { forgetPreviews } = await import('../lib/preview');
+    forgetPreviews();
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const qc = new QueryClient();
+      const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={qc}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
+      const item = { type: 'episode' as const, id: 42, title: 'Reacher', subtitle: null, imagePath: '/still.jpg', posterPath: '/reacher.jpg', showId: 9, seasonNumber: 2, episodeNumber: 4, episodeTitle: null, upNext: false, progress: null, percent: 0, updatedAt: 0 };
+      const cont = wrap(<ContinueCard item={item} />);
+      fireEvent.pointerDown(cont.getAllByRole('link')[0]!);
+      expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe('/api/shows/9');
+      cont.unmount();
+      const show = render(<MemoryRouter><DetailLoading kind="show" id={9} /></MemoryRouter>);
+      expect(show.getByRole('heading', { level: 1 }).textContent).toBe('Reacher');
+      show.unmount();
+
+      const result = { mediaType: 'tv' as const, tmdbId: 1399, title: 'Dune: Prophecy', year: 2024, overview: '', posterPath: '/dune.jpg', state: null, inLibrary: false, local: null };
+      const card = wrap(<DiscoverCard item={result} onSelect={() => {}} />);
+      fireEvent.pointerDown(card.getByRole('button'));
+      expect(String((fetchMock.mock.calls[1] as unknown[])[0])).toBe('/api/seerr/tv/1399');
+      await vi.waitFor(() => expect(qc.getQueryData(['seerr', 'details', 'tv', 1399])).toEqual({}));
+      card.unmount();
+      const page = render(<MemoryRouter><DetailLoading kind="request-tv" id={1399} /></MemoryRouter>);
+      expect(page.getByRole('heading', { level: 1 }).textContent).toBe('Dune: Prophecy');
+      page.unmount();
+
+      // A catalog title that is here opens (and fetches) its own page.
+      const here = wrap(<DiscoverCard item={{ ...result, tmdbId: 1, inLibrary: true, local: { type: 'show', id: 3 } }} onSelect={() => {}} />);
+      fireEvent.pointerDown(here.getByRole('button'));
+      expect(String((fetchMock.mock.calls[2] as unknown[])[0])).toBe('/api/shows/3');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not fetch for a pointer that only passes over the card', async () => {
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     const { HOVER_MS } = await import('../lib/prefetch');

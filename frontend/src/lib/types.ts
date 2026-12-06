@@ -754,7 +754,7 @@ export interface ServerSettings {
   /** Shared detection with other Vidalune servers (through vidalune.com). */
   /** Extract embedded text subtitles ahead of time while the server is quiet. */
   subtitlePrefetch: boolean;
-  subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | null };
+  subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   thumbnails: boolean;
   thumbnailsStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   /** Maintenance window for background work, server time ("HH:MM"). */

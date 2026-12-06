@@ -8,7 +8,8 @@ export interface Preview {
   backdropPath: string | null;
 }
 
-export type PreviewKind = 'movie' | 'show';
+/** A movie or show here, or a catalog title on its request page. */
+export type PreviewKind = 'movie' | 'show' | 'request-movie' | 'request-tv';
 
 const MAX = 400;
 const known = new Map<string, Preview>();

@@ -210,6 +210,15 @@ describe('subtitle prefetcher', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('waits while the preview pictures of a file are being made, so no file is read twice at once', async () => {
+    let other = true;
+    const p = new SubtitlePrefetcher(env.ctx.db, extractor, hooks({ quietMs: 0, otherWork: () => other }));
+    expect(await p.step()).toBe('other');
+    expect(calls).toEqual([]);
+    other = false;
+    expect(await p.step()).toBe('done');
+  });
+
   it('does nothing while turned off or while a scan runs', async () => {
     const p = new SubtitlePrefetcher(env.ctx.db, extractor, hooks({ quietMs: 0 }));
     enabled = false;

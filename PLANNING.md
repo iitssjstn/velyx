@@ -1623,6 +1623,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   - Tests: backend (heartbeat → melding, alleen beheerder, geen extra verzoek; `learn`, `installKind`), cloud (heartbeat
     geeft de versie), website `UpdateNotice.test.tsx`, app `update.test.ts`. Backend 753, frontend 457, cloud 242, app
     478 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
+- **Meegenomen uit de planning** (eigenaar 6 dec: "Doe maar 1 tot 3"):
+  1. **Melding in het Windows-icoon**: de server zet een nieuwere versie in het statusbestand van het icoon
+     (`update` in `TrayStatus`, `trayUpdate`); het icoon toont één keer per versie een melding (onthouden in
+     `update-noticed` in de datamap, ook na een herstart; klikken opent `/download/windows` van vidalune.com) en een
+     menuregel "Vidalune x.y.z installeren". Alleen een gewoon versienummer wordt overgenomen. Gecompileerd met Mono;
+     op een echte Windows-pc te bekijken.
+  2. **Losse eindjes van 0.20.18**: vooraf klaarzetten (ondertitels, keyframes) wacht nu ook op de voorbeeldbeelden
+     (`otherWork` in `SubtitlePrefetcher`, wacht `other`), dus nooit twee leesrondes tegelijk; test op de echte koppeling
+     in de server. Test voor index en bladen van de voorbeeldbeelden met het cast-token (alleen dat bestand).
+  3. **Titel meteen** ook vanuit Verder kijken (de film, of de serie van een aflevering zonder de still als achtergrond)
+     en catalogustitels (de eigen pagina als hij er is, anders de aanvraagpagina, die nu ook meteen titel en poster
+     toont). Website: `useCatalogPrefetch`, `ContinueCard`; app: `continuePreview`/`catalogPreview` in `lib/preview.ts`.
+  Backend 758, frontend 458, cloud 242, app 480 tests; typechecks, lint (0 fouten, 4 bekende waarschuwingen) en de
+  website-build slagen.
 - Versie 0.20.24 in alle `package.json`'s, `app/app.json` (versionCode 20024) en beide lockfiles. App, server, website
   en accountservice veranderen. Na de release: eerst de accountservice bijwerken, dan server en app. Pas vanaf 0.20.24
   zien servers de melding; oudere servers zien hem niet.

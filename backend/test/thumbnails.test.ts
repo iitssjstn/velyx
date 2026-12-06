@@ -127,6 +127,39 @@ describe.skipIf(!hasFfmpeg)('preview picture requests', () => {
     expect((await get(index.urls[0])).statusCode).toBe(404);
   });
 
+  it('are given to a Chromecast and the direct port with the cast token of that file only', async () => {
+    await env.ctx.thumbnails.store.make(file.id, file, path.join(env.mediaDir, 'movies', 'Heat (1995).mp4'));
+    const cast = await env.app.inject({ method: 'POST', url: '/api/cast/session', headers: { cookie: admin }, payload: { fileId: file.id } });
+    expect(cast.statusCode).toBe(200);
+    const token = encodeURIComponent(cast.json().token);
+    const index = await env.app.inject({ url: `/api/media/${file.id}/thumbnails?cast=${token}` });
+    expect(index.statusCode).toBe(200);
+    expect(index.json()).toMatchObject({ ready: true, sheets: 1 });
+    const sheet = await env.app.inject({ url: `${index.json().urls[0]}&cast=${token}` });
+    expect(sheet.statusCode).toBe(200);
+    expect(sheet.headers['content-type']).toBe('image/jpeg');
+    // Not for another file, and not with a broken token.
+    expect((await env.app.inject({ url: `/api/media/${file.id + 1}/thumbnails?cast=${token}` })).statusCode).toBe(401);
+    expect((await env.app.inject({ url: `/api/media/${file.id}/thumbnails?cast=${token}x` })).statusCode).toBe(401);
+  });
+
+  it('are never made while the subtitles of a file are read ahead, and the other way round', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const maker = env.ctx.thumbnails;
+    Object.defineProperty(maker, 'store', { value: { ready: () => false, prune: async () => 0, make: async () => { await held; return {} as never; } } });
+    // Inside the maintenance window, so only the other read can keep the prefetcher waiting.
+    env.ctx.settings.update(new Date().getHours() < 12 ? { maintenanceStart: '00:00', maintenanceEnd: '12:00' } : { maintenanceStart: '12:00', maintenanceEnd: '00:00' });
+    const running = maker.step();
+    expect(maker.busy).toBe(true);
+    // The subtitle prefetcher of the server sees the pictures being made and waits.
+    expect(await env.ctx.subtitlePrefetch.step()).toBe('other');
+    expect(env.ctx.subtitlePrefetch.status().waitingFor).toBe('other');
+    release();
+    expect(await running).toBe('done');
+    expect(await env.ctx.subtitlePrefetch.step()).not.toBe('other');
+  });
+
   it('are only for signed-in viewers who may see the library', async () => {
     await env.ctx.thumbnails.store.make(file.id, file, path.join(env.mediaDir, 'movies', 'Heat (1995).mp4'));
     expect((await env.app.inject({ url: `/api/media/${file.id}/thumbnails` })).statusCode).toBe(401);

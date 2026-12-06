@@ -156,6 +156,8 @@ namespace Vidalune
             if (Nl) return n == 1 ? "Er kijkt nu iemand. Toch afsluiten?" : "Er kijken nu " + n + " mensen. Toch afsluiten?";
             return n == 1 ? "Someone is watching right now. Quit anyway?" : n + " people are watching right now. Quit anyway?";
         }
+        public static string UpdateItem(string v) { return Nl ? "Vidalune " + v + " installeren" : "Install Vidalune " + v; }
+        public static string UpdateTip(string v) { return Nl ? "Vidalune " + v + " is beschikbaar. Klik hier om de installer te downloaden." : "Vidalune " + v + " is available. Click here to download the installer."; }
         public static string WatchingTip(int n) { return Nl ? (n == 1 ? " · 1 kijker" : " · " + n + " kijkers") : (n == 1 ? " · 1 viewer" : " · " + n + " viewers"); }
     }
 
@@ -237,6 +239,15 @@ namespace Vidalune
         StreamWriter log;
         bool stopping, healthy, openWhenReady, keepingAwake;
         int watching;
+        readonly ToolStripItem updateItem;
+        string updateVersion, updateUrl;
+
+        /// <summary>What the server writes to the status file every 5 seconds.</summary>
+        sealed class Status
+        {
+            public int Watching;
+            public string Latest, Url;
+        }
 
         public Tray(bool open)
         {
@@ -248,12 +259,15 @@ namespace Vidalune
             var menu = new ContextMenuStrip();
             var openItem = menu.Items.Add(T.Open, null, delegate { OpenWebsite(settings.Port); });
             openItem.Font = new Font(openItem.Font, FontStyle.Bold);
+            updateItem = menu.Items.Add("", null, delegate { OpenUpdate(); });
+            updateItem.Visible = false;
             menu.Items.Add(T.Restart, null, delegate { Restart(); });
             menu.Items.Add(T.Log, null, delegate { OpenLog(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(T.Quit, null, delegate { Quit(); });
             icon.ContextMenuStrip = menu;
             icon.DoubleClick += delegate { OpenWebsite(settings.Port); };
+            icon.BalloonTipClicked += delegate { if (balloonIsUpdate) OpenUpdate(); };
             ShowState();
             icon.Visible = true;
 
@@ -279,6 +293,45 @@ namespace Vidalune
             catch (Exception) { }
         }
 
+        bool balloonIsUpdate;
+
+        void Balloon(int ms, string text, ToolTipIcon kind, bool update)
+        {
+            balloonIsUpdate = update;
+            icon.ShowBalloonTip(ms, "Vidalune", text, kind);
+        }
+
+        /// <summary>The installer for Windows, on the site that told the server about the new version.</summary>
+        static string InstallerUrl(string url)
+        {
+            Uri u;
+            if (url != null && Uri.TryCreate(url, UriKind.Absolute, out u) && (u.Scheme == "https" || u.Scheme == "http"))
+                return u.GetLeftPart(UriPartial.Authority) + "/download/windows";
+            return "https://vidalune.com/download/windows";
+        }
+
+        void OpenUpdate()
+        {
+            if (updateVersion == null) return;
+            try { Process.Start(new ProcessStartInfo(InstallerUrl(updateUrl)) { UseShellExecute = true }); }
+            catch (Exception) { }
+        }
+
+        /// <summary>Shows a newer version in the menu, and says so once per version (also after a restart).</summary>
+        void ShowUpdate(Status status)
+        {
+            if (status.Latest == null || status.Latest == updateVersion) return;
+            updateVersion = status.Latest;
+            updateUrl = status.Url;
+            updateItem.Text = T.UpdateItem(updateVersion);
+            updateItem.Visible = true;
+            string seen = Path.Combine(settings.DataDir, "update-noticed");
+            try { if (File.Exists(seen) && File.ReadAllText(seen).Trim() == updateVersion) return; }
+            catch (IOException) { }
+            Balloon(10000, T.UpdateTip(updateVersion), ToolTipIcon.Info, true);
+            try { File.WriteAllText(seen, updateVersion); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
         void OpenLog()
         {
             try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + settings.LogFile + "\"") { UseShellExecute = true }); }
@@ -291,7 +344,7 @@ namespace Vidalune
             string entry = Path.Combine(settings.InstallDir, "app", "backend", "dist", "index.js");
             if (!File.Exists(node) || !File.Exists(entry))
             {
-                icon.ShowBalloonTip(10000, "Vidalune", T.NoNode, ToolTipIcon.Error);
+                Balloon(10000, T.NoNode, ToolTipIcon.Error, false);
                 return;
             }
             OpenLogFile();
@@ -376,10 +429,10 @@ namespace Vidalune
             crashes.RemoveAll(t => DateTime.Now - t > TimeSpan.FromMinutes(10));
             if (crashes.Count > 5)
             {
-                icon.ShowBalloonTip(10000, "Vidalune", T.GaveUp, ToolTipIcon.Error);
+                Balloon(10000, T.GaveUp, ToolTipIcon.Error, false);
                 return;
             }
-            icon.ShowBalloonTip(5000, "Vidalune", T.Crashed, ToolTipIcon.Warning);
+            Balloon(5000, T.Crashed, ToolTipIcon.Warning, false);
             var again = new System.Windows.Forms.Timer { Interval = 5000 };
             again.Tick += delegate { again.Dispose(); if (server == null && !stopping) StartServer(); };
             again.Start();
@@ -427,8 +480,8 @@ namespace Vidalune
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool ok = Healthy(port);
-                int viewers = ReadWatching();
-                try { ui.BeginInvoke(new Action(() => Checked(ok, viewers))); } catch (InvalidOperationException) { }
+                Status status = ReadStatus();
+                try { ui.BeginInvoke(new Action(() => Checked(ok, status))); } catch (InvalidOperationException) { }
             });
         }
 
@@ -443,24 +496,33 @@ namespace Vidalune
             catch (WebException) { return false; }
         }
 
-        int ReadWatching()
+        Status ReadStatus()
         {
+            var status = new Status();
             try
             {
                 var info = new FileInfo(settings.StatusFile);
                 // An old file (server hanging or gone) says nothing about now.
-                if (!info.Exists || DateTime.Now - info.LastWriteTime > TimeSpan.FromSeconds(30)) return 0;
-                Match m = Regex.Match(File.ReadAllText(settings.StatusFile), "\"watching\"\\s*:\\s*(\\d+)");
-                return m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+                if (!info.Exists || DateTime.Now - info.LastWriteTime > TimeSpan.FromSeconds(30)) return status;
+                string text = File.ReadAllText(settings.StatusFile);
+                Match m = Regex.Match(text, "\"watching\"\\s*:\\s*(\\d+)");
+                if (m.Success) status.Watching = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                // Only a plain version number is shown; anything else in the file is ignored.
+                m = Regex.Match(text, "\"latest\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\"");
+                if (m.Success) status.Latest = m.Groups[1].Value;
+                m = Regex.Match(text, "\"url\"\\s*:\\s*\"([^\"\\\\]+)\"");
+                if (m.Success) status.Url = m.Groups[1].Value;
             }
-            catch (IOException) { return 0; }
+            catch (IOException) { }
+            return status;
         }
 
-        void Checked(bool ok, int viewers)
+        void Checked(bool ok, Status status)
         {
             if (server == null) return;
             healthy = ok;
-            watching = ok ? viewers : 0;
+            watching = ok ? status.Watching : 0;
+            if (ok) ShowUpdate(status);
             // Someone is watching: the PC may not fall asleep. Afterwards Windows decides again.
             KeepAwake(watching > 0);
             ShowState();

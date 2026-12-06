@@ -13,7 +13,7 @@ export interface ServerSettings {
   segmentVideo: boolean;
   shareDetection: boolean;
   subtitlePrefetch: boolean;
-  subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | null };
+  subtitlePrefetchStatus: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
   /** Preview pictures for the seek bar, made ahead of time (an older server has none). */
   thumbnails?: boolean;
   thumbnailsStatus?: { enabled: boolean; pending: number; running: boolean; waitingFor: 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other' | null };
