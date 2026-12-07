@@ -1807,6 +1807,13 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Datum van de volgende aflevering bij series** (eigenaar 7 dec: onder de naam klein in het grijs wanneer de volgende
+  aflevering komt, niets als de serie klaar is; eerst een voorbeeld, nog niet bouwen). Voorbeeld gestuurd (website
+  seriepagina en posters, telefoon, tv detailpagina en poster met focus). Bron: TMDB `next_episode_to_air` (zit al in het
+  antwoord op `/tv/{id}`, wordt nu niet bewaard), opslaan bij het verversen van de metadata. Binnen een week de dag
+  ("vandaag", "morgen", "wo 9 dec"), anders de datum ("14 jan"); geen datum of afgelopen serie: niets. Navragen: ook op
+  posters of alleen op de seriepagina; aflevering (S05E04) erbij.
+
 - **Tv: filters op de genrepagina blijven staan** (eigenaar 5 dec, foto van Genres > Action op de tv: het menu bovenaan
   moet inklappen zodra je naar beneden gaat; nog niet bouwen tot hij het zegt). Oorzaak (`GenreBrowser.tsx`): titel,
   uitleg, Bibliotheek/Seerr, Films/Series en "Alle genres" staan vast boven de lijst (`header` buiten de `FlatList`), dus
