@@ -1814,7 +1814,8 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   in JavaScript, hertekenen, op de website nog een beeldje extra), dus de vulling staat elke seconde even stil tot de
   volgende tik. Voorstel: één doorlopende animatie van waar de vulling staat tot vol, over de resterende tijd, die
   alleen opnieuw start bij pauze/verder of als het aftellen springt; niet meer per tik. App en website.
-  Eigenaar (7 dec): "Wacht maar tot woensdag" (weinig tegoed). Daarna voorleggen als 0.20.25.
+  Eigenaar (7 dec): "Wacht maar tot woensdag" (weinig tegoed); woensdag bouwen als 0.20.25, samen met de datum van de
+  volgende aflevering.
 
 - **Datum van de volgende aflevering bij series** (eigenaar 7 dec: onder de naam klein in het grijs wanneer de volgende
   aflevering komt, niets als de serie klaar is; eerst een voorbeeld, nog niet bouwen). Voorbeeld gestuurd (website
@@ -1822,7 +1823,8 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   antwoord op `/tv/{id}`, wordt nu niet bewaard), opslaan bij het verversen van de metadata. Binnen een week de dag
   ("vandaag", "morgen", "wo 9 dec"), anders de datum ("14 jan"); geen datum of afgelopen serie: niets. Besluit eigenaar
   (7 dec): "Dit is goed, doe alleen maar de dag en datum voor de rest niks": dus alleen dag/datum, zonder S05E04, en
-  verder zoals het voorbeeld (seriepagina en posters op website, telefoon en tv). Nog niet bouwen tot hij het zegt.
+  verder zoals het voorbeeld (seriepagina en posters op website, telefoon en tv). Eigenaar (7 dec): "Die mag ook
+  woensdag": samen met de fix voor het aftellen bouwen op woensdag (0.20.25).
 
 - **Tv: filters op de genrepagina blijven staan** (eigenaar 5 dec, foto van Genres > Action op de tv: het menu bovenaan
   moet inklappen zodra je naar beneden gaat; nog niet bouwen tot hij het zegt). Oorzaak (`GenreBrowser.tsx`): titel,
