@@ -1640,8 +1640,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.24 in alle `package.json`'s, `app/app.json` (versionCode 20024) en beide lockfiles. App, server, website
   en accountservice veranderen. Na de release: eerst de accountservice bijwerken, dan server en app. Pas vanaf 0.20.24
   zien servers de melding; oudere servers zien hem niet.
-- PR #213 aangemaakt 7 dec op verzoek van de eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget
-  zelf.
+- PR #213 aangemaakt 7 dec op verzoek van de eigenaar ("Maak de pr"); geen sessielink in de tekst. Gemerged door de
+  eigenaar (7 dec). Release niet gevolgd.
 
 ## Versie 0.19.11
 
@@ -1806,6 +1806,14 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
    - Let ook op de Let's Encrypt-limiet van ongeveer 50 nieuwe certificaten per week per hoofddomein (controleer in hun documentatie); die geldt los van DNS en kan bij een piek aan nieuwe klanten eerder knellen.
 
 ## Gemeld tijdens het testen
+
+- **Aftellen nog niet helemaal vloeiend** (eigenaar 7 dec, op 0.20.24: "hij stopt nu een paar milliseconden om op
+  dezelfde snelheid van de timer te blijven"; nog niet bouwen tot hij het zegt). Oorzaak (code nagelopen): elke seconde
+  start een nieuwe animatie van precies 1000 ms naar het einde van die seconde (app `UpNextPanel`, `countdownAhead`;
+  website `useCountdownFill` met een overgang van 1 s). De tik van de timer komt altijd iets later dan 1000 ms (timer
+  in JavaScript, hertekenen, op de website nog een beeldje extra), dus de vulling staat elke seconde even stil tot de
+  volgende tik. Voorstel: één doorlopende animatie van waar de vulling staat tot vol, over de resterende tijd, die
+  alleen opnieuw start bij pauze/verder of als het aftellen springt; niet meer per tik. App en website.
 
 - **Datum van de volgende aflevering bij series** (eigenaar 7 dec: onder de naam klein in het grijs wanneer de volgende
   aflevering komt, niets als de serie klaar is; eerst een voorbeeld, nog niet bouwen). Voorbeeld gestuurd (website
