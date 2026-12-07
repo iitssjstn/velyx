@@ -1640,6 +1640,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.24 in alle `package.json`'s, `app/app.json` (versionCode 20024) en beide lockfiles. App, server, website
   en accountservice veranderen. Na de release: eerst de accountservice bijwerken, dan server en app. Pas vanaf 0.20.24
   zien servers de melding; oudere servers zien hem niet.
+- PR #213 aangemaakt 7 dec op verzoek van de eigenaar ("Maak de pr"); geen sessielink in de tekst. De eigenaar merget
+  zelf.
 
 ## Versie 0.19.11
 
