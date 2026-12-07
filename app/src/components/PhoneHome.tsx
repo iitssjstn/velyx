@@ -14,6 +14,7 @@ import { GLOW } from '../lib/palette';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { ContinueItem, HomeData } from '../lib/types';
+import { continuePreview, rememberFor } from '../lib/preview';
 
 /** The buttons under the logo: Series, Movies, Genres and Collections (they replaced those tabs on a phone). */
 export function HomeChips() {
@@ -142,7 +143,10 @@ export function ContinueTallShelf({ title, items }: { title: string; items: Cont
                   accessibilityRole="button"
                   accessibilityLabel={t('home.info')}
                   hitSlop={10}
-                  onPress={() => router.push((item.type === 'movie' ? `/movie/${item.id}` : item.showId ? `/show/${item.showId}` : resumeHref(item.type, item.id)) as Href)}
+                  onPress={() => {
+                    rememberFor(continuePreview(item));
+                    router.push((item.type === 'movie' ? `/movie/${item.id}` : item.showId ? `/show/${item.showId}` : resumeHref(item.type, item.id)) as Href);
+                  }}
                 >
                   <Feather name="info" size={18} color={colors.muted} />
                 </FocusPressable>

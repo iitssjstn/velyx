@@ -15,7 +15,7 @@ const RETRY_MS = 60 * 1000;
 /** How often a running extraction checks whether someone started watching. */
 const CHECK_MS = 5 * 1000;
 
-export type PrefetchWait = 'off' | 'playback' | 'scan' | 'window' | 'quiet';
+export type PrefetchWait = 'off' | 'playback' | 'scan' | 'window' | 'quiet' | 'other';
 
 export interface PrefetchHooks {
   enabled: () => boolean;
@@ -25,6 +25,8 @@ export interface PrefetchHooks {
   inWindow: () => boolean;
   /** Outside it only when this is on, after the server has been quiet for a while. */
   outsideWindow: () => boolean;
+  /** Another background read of a whole file runs (preview pictures): one at a time, never the same file twice. */
+  otherWork?: () => boolean;
   quietMs?: number;
   retryMs?: number;
   checkMs?: number;
@@ -171,7 +173,7 @@ export class SubtitlePrefetcher {
 
   /** One round: prepares the next file, or says why not. */
   async step(): Promise<Step> {
-    const wait = this.blocked();
+    const wait = this.blocked() ?? (this.hooks.otherWork?.() ? 'other' : null);
     this.waitingFor = wait;
     if (wait) return wait;
     const job = this.pending()[0];

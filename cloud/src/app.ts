@@ -1268,7 +1268,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     const home = { address: body.home?.address ?? null, had: me.homeDnsReady && (!body.home || body.home.address === me.homeAddress) };
     await settleWithin(checkDirect(me.id, me.accountId, publicIp, body.directPort, body.directTlsReady, recordHolds, home), opts.heartbeatWaitMs ?? HEARTBEAT_WAIT_MS);
     // Whether this server gets its metadata through vidalune.com (linked, and a key is set here).
-    return { ...serverStatus(db.select().from(servers).where(eq(servers.id, me.id)).get()!), tmdb: tmdbProxy.available && !!me.accountId };
+    // The latest Vidalune (this service is built with every release): administrators see an update notice within minutes.
+    return { ...serverStatus(db.select().from(servers).where(eq(servers.id, me.id)).get()!), tmdb: tmdbProxy.available && !!me.accountId, release: { version: releaseVersion, url: `${config.publicUrl}/install` } };
   });
 
   const certificateJobs = new Map<string, CertificateJob>();

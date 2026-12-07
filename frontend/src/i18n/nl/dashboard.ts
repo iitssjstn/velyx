@@ -70,7 +70,7 @@ export const dashboard: Messages['dashboard'] = {
   folderUnavailable: '{name}: map niet beschikbaar',
   libraryN: 'Bibliotheek {n}',
   updateAvailable: 'Vidalune {version} is beschikbaar',
-  updateText: 'Je hebt {current}. Bekijk wat er nieuw is en werk bij met docker compose pull && docker compose up -d.',
+  updateText: 'Je hebt {current}. Klik rechtsboven op Bijwerken om te zien hoe je deze server bijwerkt.',
   needsReview: {
     one: '{count} item moet worden nagekeken voor metadata.',
     other: '{count} items moeten worden nagekeken voor metadata.',

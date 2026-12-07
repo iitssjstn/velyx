@@ -1,11 +1,12 @@
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import { Artwork } from './media';
 import { useSession } from '../lib/session';
 import { episodeCode, formatRuntime, imagePath } from '../lib/format';
 import { colors, radius } from '../lib/theme';
-import { countdownFill, movieEndButtons, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
+import { countdownAhead, countdownFill, movieEndButtons, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
 
 /**
  * Behind the small picture at the end of an episode: the next episode's picture (or the show's),
@@ -47,7 +48,18 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
   const { t } = useSession();
   const title = next.title ?? episodeCode(next.seasonNumber, next.episodeNumber);
   const length = formatRuntime(nextMinutes(next));
-  const fill = countdownFill(countdown, countdownTotal);
+  // The fill runs on the native thread in one line: each second it glides to where the next second
+  // ends (linear, 1 s), so it never jumps. Paused, the countdown waits and the fill stops there.
+  const fill = useRef(new Animated.Value(countdownFill(countdown, countdownTotal))).current;
+  useEffect(() => {
+    if (countdown === null) {
+      fill.setValue(0);
+      return;
+    }
+    const run = Animated.timing(fill, { toValue: countdownAhead(countdown, countdownTotal), duration: 1000, easing: Easing.linear, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [countdown, countdownTotal, fill]);
   const buttons = upNextButtons(ended, Boolean(onEpisodes));
   const focused = tv && focus !== undefined ? buttons[Math.min(focus, buttons.length - 1)] : null;
   // TV: a compact card (the still small next to the text) so the credits keep the room; a phone keeps the big still.
@@ -97,7 +109,7 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
           accessibilityLabel={countdown !== null ? t('player.playIn', { n: Math.max(0, countdown) }) : t('player.next')}
           style={{ flex: 1, height: size.button, borderRadius: radius.md, overflow: 'hidden', backgroundColor: countdown !== null ? '#b3b3b3' : '#fff', justifyContent: 'center', ...(focused === 'next' ? { transform: [{ scale: 1.05 }], boxShadow: `0 0 0 3px ${colors.accent}` } : null) }}
         >
-          {countdown !== null && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${fill * 100}%`, backgroundColor: '#fff' }} />}
+          {countdown !== null && <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#fff', transformOrigin: 'left', transform: [{ scaleX: fill }] }} />}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <Feather name="play" size={size.icon} color="#000" />
             <Text style={{ color: '#000', fontSize: size.text, fontWeight: '700' }} numberOfLines={1}>

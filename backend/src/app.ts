@@ -210,6 +210,8 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     log.info('Metadata through vidalune.com available — fetching metadata for existing libraries');
     scans.enqueueAll(false);
   };
+  const updates = new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl);
+  cloud.onRelease = (release) => updates.learn(release);
   // Shared detection, for a server known to vidalune.com (linked or registered); never registers by itself.
   // Sending can be switched off; corrections and agreements are still received.
   const sharedDetection = new SharedDetection(db, cloud, () => settings.get().shareDetection);
@@ -244,6 +246,8 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     busy: () => (scans.active ? 'scan' : streams.active().length > 0 ? 'playback' : null),
     inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
     outsideWindow: () => settings.get().maintenanceOutside,
+    // Never at the same time as the preview pictures, so one file (or disk) is never read twice at once.
+    otherWork: () => thumbnails.busy,
   }, hls);
   // Preview pictures for the seek bar: the same rules, and never while the subtitles are being read.
   const thumbnails: ThumbnailMaker = new ThumbnailMaker(db, new ThumbnailStore(config.ffmpegPath, path.join(config.dataDir, 'thumbnails')), {
@@ -281,7 +285,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const openSubtitles = new OpenSubtitlesClient({ vidalune: cloud });
   const seerr = new SeerrService({ settings, fetchImpl: opts.fetchImpl });
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates: new UpdateChecker(config.updateUrl, () => settings.get().updateCheck, opts.fetchImpl), probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

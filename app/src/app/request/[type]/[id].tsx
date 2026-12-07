@@ -45,7 +45,7 @@ export default function RequestScreen() {
     },
     onError: (err) => dialog.alert(t('common.error'), errorMessage(err, t)),
   });
-  if (q.isLoading) return <DetailSkeleton wide={false} />;
+  if (q.isLoading) return <DetailSkeleton wide={false} kind={`request-${mediaType}`} id={id} />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   // Only seasons never asked for (or turned down) can be ticked.

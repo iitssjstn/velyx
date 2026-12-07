@@ -292,6 +292,8 @@ export class CloudService {
 
   /** Called when metadata through vidalune.com becomes available (linked, or a key set there). */
   onTmdbAvailable: (() => void) | null = null;
+  /** vidalune.com's latest Vidalune, with every heartbeat (for the update notice). */
+  onRelease: ((release: { version?: unknown; url?: unknown } | undefined) => void) | null = null;
 
   /** Metadata through vidalune.com: this server is linked and vidalune.com has a TMDB key. */
   tmdbAvailable(): boolean {
@@ -348,7 +350,7 @@ export class CloudService {
   async check(): Promise<CloudStatus> {
     const link = this.deps.settings.get().cloud;
     if (!link) return this.status();
-    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
+    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; release?: { version?: unknown; url?: unknown }; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
     let r: Answer;
     try {
       r = await this.call<Answer>('POST', '/api/server/heartbeat', this.heartbeat());
@@ -371,6 +373,7 @@ export class CloudService {
       this.deps.settings.update({ cloud: { ...current, account: r.account, relay, relayUrl, relayAllowed, relayUsable, directAccess: r.directAccess ?? current.directAccess ?? null, remoteUsers, remoteConfirmedAt: confirmed, tmdb } });
       if (tmdb && !current.tmdb) this.onTmdbAvailable?.();
     }
+    this.onRelease?.(r.release);
     if (r.account) this.code = null;
     this.syncRelay();
     return this.status();

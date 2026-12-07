@@ -4,7 +4,7 @@ export const server = {
   metadataLanguageHint: 'TMDB language code, e.g. en-US or nl-NL, for titles and descriptions of all media. Refresh metadata to apply it to existing items. The interface language is chosen per account.',
   includeAdult: 'Include adult titles in TMDB searches',
   updateCheck: 'Tell me when a new Vidalune version is available',
-  updateCheckHint: 'Asks vidalune.com for the latest version at most once a day, when an administrator opens the dashboard. Nothing about this server is sent.',
+  updateCheckHint: 'A linked server hears it within minutes from vidalune.com; otherwise it asks once a day. Administrators then see Update at the top right. Nothing about this server is sent.',
   scanning: 'Scanning',
   scanningText: 'Scans only analyse new and changed files, one at a time by default (SCAN_CONCURRENCY), so they stay light on old hardware.',
   intervalDefault: 'Default: {interval} (SCAN_INTERVAL_MINUTES)',

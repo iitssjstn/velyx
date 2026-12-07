@@ -10,6 +10,13 @@ import type { Readable } from 'node:stream';
 export interface TrayStatus {
   watching: number;
   updatedAt: number;
+  /** A newer version of Vidalune: the tray program says so once per version. */
+  update?: { latest: string; url: string | null };
+}
+
+/** The update the tray program should mention, if there is one (needs the update check on). */
+export function trayUpdate(info: { available: boolean; latest: string | null; url: string | null }): TrayStatus['update'] {
+  return info.available && info.latest ? { latest: info.latest, url: info.url } : undefined;
 }
 
 /** Writes the status file atomically, so the tray program never reads half of it. */
@@ -26,6 +33,8 @@ export interface TrayBridgeOptions {
   /** STOP_ON_STDIN_END=1: stop when the tray program closes the server's input. */
   stopOnStdinEnd?: boolean;
   watching: () => number;
+  /** A newer version, if there is one. */
+  update?: () => TrayStatus['update'];
   stop: (reason: string) => void;
   stdin?: Readable;
   intervalMs?: number;
@@ -38,7 +47,8 @@ export function startTrayBridge(opts: TrayBridgeOptions): () => void {
     const file = opts.statusFile;
     const write = () => {
       try {
-        writeTrayStatus(file, { watching: opts.watching(), updatedAt: Date.now() });
+        const update = opts.update?.();
+        writeTrayStatus(file, { watching: opts.watching(), updatedAt: Date.now(), ...(update ? { update } : {}) });
       } catch {
         // The next round tries again.
       }

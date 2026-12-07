@@ -11,6 +11,7 @@ import { Logo } from '../../components/Logo';
 import { TV } from '../../components/screen';
 import { TvHome } from '../../components/TvHome';
 import { CastIcon } from '../../components/CastIcon';
+import { UpdateBadge } from '../../components/UpdateBadge';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
 import type { HomeData } from '../../lib/types';
@@ -35,7 +36,10 @@ export default function Home() {
         {!TV && (
           <View style={{ padding: 16, paddingBottom: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Logo />
-            <CastIcon size={26} color={colors.ink} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <UpdateBadge size={26} />
+              <CastIcon size={26} color={colors.ink} />
+            </View>
           </View>
         )}
         <ShelvesSkeleton poster={wide ? 150 : 120} />
@@ -58,7 +62,10 @@ export default function Home() {
         {!TV && (
           <View style={{ padding: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Logo />
-            <CastIcon size={26} color={colors.ink} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <UpdateBadge size={26} />
+              <CastIcon size={26} color={colors.ink} />
+            </View>
           </View>
         )}
         {/* Series, Movies, Genres and Collections: on a phone these replaced their tabs. */}

@@ -11,7 +11,7 @@ import { createLogger } from './logger.js';
 import { APP_VERSION } from './version.js';
 import type { RemuxEngine } from './playback/remux.js';
 import { DirectHttpsService } from './services/direct-https.js';
-import { startTrayBridge } from './services/tray.js';
+import { startTrayBridge, trayUpdate } from './services/tray.js';
 import { SHARED_SYNC_MS } from './services/segments/shared.js';
 
 const log = createLogger('vidalune');
@@ -78,6 +78,7 @@ async function main(): Promise<void> {
   ctx.disk.start();
   ctx.cleanupScheduler.start();
   ctx.cloud.start();
+  ctx.updates.start();
   directHttps.start();
   // A backup missed while Vidalune was off runs shortly after start, not in the middle of it.
   setTimeout(() => void ctx.backups.tick(), 2 * 60 * 1000).unref();
@@ -131,6 +132,7 @@ async function main(): Promise<void> {
     statusFile: process.env.STATUS_FILE || undefined,
     stopOnStdinEnd: process.env.STOP_ON_STDIN_END === '1',
     watching: () => ctx.streams.active().length,
+    update: () => trayUpdate(ctx.updates.info()),
     stop: (reason) => void shutdown(reason),
   });
 }

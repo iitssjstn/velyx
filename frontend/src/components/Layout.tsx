@@ -10,6 +10,7 @@ import { Avatar } from './Avatar';
 import { PageLoader } from './States';
 import { useT, type MessageKey } from '../i18n';
 import { QuickSearch } from './QuickSearch';
+import { UpdateNotice } from './UpdateNotice';
 import { AppBackButton, InstallApp } from './InstallApp';
 import { serversPage } from '../lib/vidalune';
 import { useScrollToTopOnNavigate } from '../lib/hooks';
@@ -306,6 +307,7 @@ export function Layout() {
             <Search className="size-[1.1rem]" />
           </button>
           <ServerSwitch horizontal />
+          <UpdateNotice />
           <AccountMenu />
           {user?.role === 'admin' && <NavLink to="/admin" title={t('nav.admin')} aria-label={t('nav.admin')} className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-2 text-sm text-muted transition-colors hover:bg-raised/60 hover:text-ink"><ShieldCheck className="size-[1.1rem]" /><span className="hidden lg:inline">{t('nav.admin')}</span></NavLink>}
         </div>
@@ -318,6 +320,7 @@ export function Layout() {
           <Logo size="sm" />
         </div>
         <div className="flex items-center gap-1">
+          <UpdateNotice compact />
           <button type="button" onClick={() => setSearching(true)} className="grid size-10 place-items-center rounded-full text-muted" aria-label={t('nav.searchVidalune')}>
             <Search className="size-5" />
           </button>

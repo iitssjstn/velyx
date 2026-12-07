@@ -15,6 +15,7 @@ import { TV_TOP_BAR } from './TvTopBar';
 import { colors, radius } from '../lib/theme';
 import type { Card, ContinueItem, HomeData } from '../lib/types';
 import { resumeHref } from '../lib/resume';
+import { continuePreview, rememberFor } from '../lib/preview';
 
 export const SIDE = 48;
 const GAP = 20;
@@ -85,6 +86,7 @@ function HeroButton({ label, icon, primary, onPress, onFocus }: { label: string;
 }
 
 function openContinueDetails(item: ContinueItem) {
+  rememberFor(continuePreview(item));
   if (item.type === 'movie') router.push(`/movie/${item.id}`);
   else if (item.showId) router.push(`/show/${item.showId}`);
 }

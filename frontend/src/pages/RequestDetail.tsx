@@ -6,14 +6,14 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { DOWNLOAD_POLL_MS } from '../lib/download';
 import { formatRuntime } from '../lib/format';
-import { DetailHero, MetaList } from '../components/DetailHero';
+import { DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
 import { DiscoverCard, DownloadBar, seerrDetailsHref, StateBadge, useOpenLocal, type SeerrResult } from '../components/Discover';
 import { openState as open, RequestDialog, type SeerrDetails } from '../components/RequestDialog';
 import { CastRow } from '../components/People';
 import { ConfirmModal } from '../components/Modal';
 import { Shelf } from '../components/Shelf';
 import { TrailerButton } from '../components/TrailerButton';
-import { DetailSkeleton, ErrorState } from '../components/States';
+import { ErrorState } from '../components/States';
 import { Button } from '../components/Button';
 import { toast } from '../components/Toast';
 import { useT } from '../i18n';
@@ -53,7 +53,7 @@ function RequestScreen({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv'; tmdbI
     onError: (e) => toast.error(e),
   });
 
-  if (q.isLoading) return <DetailSkeleton />;
+  if (q.isLoading) return <DetailLoading kind={`request-${mediaType}`} id={tmdbId} />;
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const d = { ...q.data, cast: q.data.cast ?? [], seasons: q.data.seasons ?? [], genres: q.data.genres ?? [] };
   const openSeasons = d.seasons.filter((s) => open(s.state));

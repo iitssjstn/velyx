@@ -6,6 +6,7 @@ import { FocusPressable, FocusRing, Lift, shelfPadding, Heading } from './ui';
 import { catalogOnly, DISCOVER_ROWS, discoverHref, discoverPath, discoverTarget, mergePages, requestTone, type DiscoverPage, type DiscoverRow, type RequestState, type SeerrResult } from '../lib/discover';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
+import { catalogPreview, rememberFor } from '../lib/preview';
 
 /**
  * Titles from Seerr for a search, when Seerr is set up: only what is not here (the library has
@@ -26,7 +27,10 @@ export function useCatalogSearch(query: string | null) {
 
 /** Opens a title from the catalog on its local detail page, or its request page if not here. */
 export function useOpenDiscover() {
-  const open = (item: SeerrResult) => router.push(discoverTarget(item) as never);
+  const open = (item: SeerrResult) => {
+    rememberFor(catalogPreview(item));
+    router.push(discoverTarget(item) as never);
+  };
   return { open, busy: false };
 }
 

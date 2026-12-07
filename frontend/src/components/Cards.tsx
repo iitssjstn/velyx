@@ -104,6 +104,12 @@ export function ContinueCard({ item, onDismiss, onMarkWatched }: { item: Continu
   const detail = continueDetail(item);
   const position = continuePosition(item);
   const name = `${item.title}${detail ? `, ${detail}` : ''}`;
+  // The page it opens shows the title at once (a movie with its own picture as backdrop).
+  const ahead = useTitlePrefetch(item.type === 'movie' ? 'movie' : 'show', item.type === 'movie' ? item.id : (item.showId ?? 0), {
+    title: item.title,
+    posterPath: item.posterPath,
+    backdropPath: item.type === 'movie' ? item.imagePath : null,
+  });
   useEffect(() => {
     if (!menuOpen) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
@@ -119,7 +125,7 @@ export function ContinueCard({ item, onDismiss, onMarkWatched }: { item: Continu
   const menuItem = 'flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none';
   return (
     <div className="group relative w-72 shrink-0 sm:w-80">
-      <Link to={detailsHref} className="block focus-visible:outline-none" aria-label={t('continueWatching.details', { name })}>
+      <Link to={detailsHref} {...ahead} className="block focus-visible:outline-none" aria-label={t('continueWatching.details', { name })}>
         <div className="relative overflow-hidden rounded-[var(--radius-card)] ring-1 ring-white/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lift group-hover:ring-accent/60 group-has-[a:focus-visible]:shadow-lift group-has-[a:focus-visible]:ring-2 group-has-[a:focus-visible]:ring-accent">
           <Artwork path={item.imagePath ?? item.posterPath} size="w780" aspect="wide" title={item.title} />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
@@ -131,7 +137,7 @@ export function ContinueCard({ item, onDismiss, onMarkWatched }: { item: Continu
         </div>
       </Link>
       <div className="mt-2 flex items-start gap-2">
-        <Link to={detailsHref} className="min-w-0 flex-1" tabIndex={-1}>
+        <Link to={detailsHref} {...ahead} className="min-w-0 flex-1" tabIndex={-1}>
           <p className="truncate text-sm font-medium group-hover:text-ink">{item.title}</p>
           {detail && <p className="truncate text-xs text-muted">{detail}{item.type === 'episode' && item.episodeTitle ? ` · ${item.episodeTitle}` : ''}</p>}
           {position && <p className="text-xs text-faint tabular-nums">{position}</p>}

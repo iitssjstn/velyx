@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startTrayBridge, writeTrayStatus } from '../src/services/tray.js';
+import { startTrayBridge, trayUpdate, writeTrayStatus } from '../src/services/tray.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -30,6 +30,23 @@ describe('Windows tray program', () => {
     watching = 5;
     vi.advanceTimersByTime(5000);
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ watching: 2 });
+  });
+
+  it('tells it about a newer version, and nothing when there is none', () => {
+    const file = path.join(tmp(), 'status.json');
+    let update: ReturnType<typeof trayUpdate> = undefined;
+    const stop = startTrayBridge({ statusFile: file, watching: () => 0, update: () => update, stop: () => {}, intervalMs: 1000 });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).update).toBeUndefined();
+    stop();
+    update = trayUpdate({ available: true, latest: '9.9.9', url: 'https://vidalune.com/install' });
+    startTrayBridge({ statusFile: file, watching: () => 0, update: () => update, stop: () => {}, intervalMs: 1000 })();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).update).toEqual({ latest: '9.9.9', url: 'https://vidalune.com/install' });
+  });
+
+  it('only mentions an update that is really newer', () => {
+    expect(trayUpdate({ available: false, latest: '0.1.0', url: null })).toBeUndefined();
+    expect(trayUpdate({ available: true, latest: null, url: null })).toBeUndefined();
+    expect(trayUpdate({ available: true, latest: '1.0.0', url: null })).toEqual({ latest: '1.0.0', url: null });
   });
 
   it('writes the whole file at once and leaves no half-written copy behind', () => {

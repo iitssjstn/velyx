@@ -111,3 +111,22 @@ export async function storeDevicePrefs(prefs: DevicePrefs): Promise<void> {
     /* kept until the app closes */
   }
 }
+
+const UPDATE_LATER_KEY = 'vidalune.updateLater';
+
+/** The Vidalune version "Later" was pressed for on this device (the update notice stays away for it). */
+export async function readUpdateLater(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(UPDATE_LATER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function rememberUpdateLater(version: string): Promise<void> {
+  try {
+    await SecureStore.setItemAsync(UPDATE_LATER_KEY, version);
+  } catch {
+    // Not kept: the notice just comes back next time.
+  }
+}

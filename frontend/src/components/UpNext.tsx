@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ListVideo, Play } from 'lucide-react';
 import type { EpisodeDetail } from '../lib/types';
 import { episodeCode, formatRuntime, imageUrl } from '../lib/format';
@@ -37,7 +38,7 @@ export function UpNext({
   const title = next.title ?? t('series.episode', { n: next.episodeNumber });
   const length = formatRuntime(next.runtime ?? (next.durationSec ? Math.round(next.durationSec / 60) : null));
   const still = imageUrl(next.stillPath, 'w780');
-  const filled = countdown === null ? 0 : Math.min(100, Math.max(0, ((countdownTotal - countdown) / Math.max(1, countdownTotal)) * 100));
+  const filled = useCountdownFill(countdown, countdownTotal);
   const stayLabel = ended ? (countdown !== null ? t('common.cancel') : null) : credits ? t('player.watchCredits') : t('common.cancel');
   return (
     <div
@@ -93,4 +94,25 @@ export function UpNext({
       </div>
     </div>
   );
+}
+
+const percent = (left: number, total: number) => Math.min(100, Math.max(0, ((total - left) / Math.max(1, total)) * 100));
+
+/**
+ * How far *Next episode* is filled. Each second it glides (linear, 1 s) to where that second ends, so
+ * it fills in one smooth line and is full when the next episode starts. A paused countdown waits, so
+ * the fill stops at the end of that second.
+ */
+function useCountdownFill(countdown: number | null, total: number): number {
+  const [shown, setShown] = useState(() => (countdown === null ? 0 : percent(countdown, total)));
+  useEffect(() => {
+    if (countdown === null) {
+      setShown(0);
+      return;
+    }
+    // One frame later, so the browser first draws where it is and then glides on.
+    const frame = requestAnimationFrame(() => setShown(percent(countdown - 1, total)));
+    return () => cancelAnimationFrame(frame);
+  }, [countdown, total]);
+  return shown;
 }

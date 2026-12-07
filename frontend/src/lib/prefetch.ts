@@ -11,16 +11,35 @@ export const HOVER_MS = 200;
  * card and at once when it is pressed or gets keyboard focus, so the page is there when it opens.
  * What the card shows is kept for the page to show meanwhile. Same query as the page itself.
  */
-export function useTitlePrefetch(kind: PreviewKind, id: number, preview: Preview) {
+export function useTitlePrefetch(kind: 'movie' | 'show', id: number, preview: Preview) {
+  return usePrefetch(kind, id, preview, `/api/${kind}s/${id}`, [kind, id]);
+}
+
+/**
+ * Where a catalog card leads: the title's own page when it is here, otherwise its request page.
+ * Both are fetched ahead the same way, and show what the card showed while they load.
+ */
+export function useCatalogPrefetch(item: { mediaType: 'movie' | 'tv'; tmdbId: number; title: string; posterPath: string | null; local: { type: 'movie' | 'show'; id: number } | null }) {
+  const preview = { title: item.title, posterPath: item.posterPath, backdropPath: null };
+  const { local } = item;
+  const kind: PreviewKind = local ? local.type : `request-${item.mediaType}`;
+  const id = local ? local.id : item.tmdbId;
+  const url = local ? `/api/${local.type}s/${local.id}` : `/api/seerr/${item.mediaType}/${item.tmdbId}`;
+  const queryKey = local ? [local.type, local.id] : ['seerr', 'details', item.mediaType, item.tmdbId];
+  return usePrefetch(kind, id, preview, url, queryKey);
+}
+
+function usePrefetch(kind: PreviewKind, id: number, preview: Preview, url: string, queryKey: readonly unknown[]) {
   // A card can stand somewhere without loaded data around it: then it only keeps what it shows.
   const qc = useContext(QueryClientContext);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { title, posterPath, backdropPath } = preview;
+  const key = JSON.stringify(queryKey);
   const now = useCallback(() => {
     clearTimeout(timer.current);
     rememberPreview(kind, id, { title, posterPath, backdropPath });
-    void qc?.prefetchQuery({ queryKey: [kind, id], queryFn: () => api.get(`/api/${kind}s/${id}`) });
-  }, [qc, kind, id, title, posterPath, backdropPath]);
+    void qc?.prefetchQuery({ queryKey: JSON.parse(key) as unknown[], queryFn: () => api.get(url) });
+  }, [qc, kind, id, title, posterPath, backdropPath, url, key]);
   const soon = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(now, HOVER_MS);

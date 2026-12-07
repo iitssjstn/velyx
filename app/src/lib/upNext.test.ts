@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdownFill, movieEndButtons, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
+import { countdownAhead, countdownFill, movieEndButtons, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
 
 describe('shrunkFrame', () => {
   it('puts the small picture in the top left, half of a TV screen', () => {
@@ -41,6 +41,15 @@ describe('countdownFill', () => {
   });
   it('stays empty when nothing starts on its own', () => {
     expect(countdownFill(null, 10)).toBe(0);
+  });
+});
+
+describe('countdownAhead', () => {
+  it('heads one second further, so the button is full when the next episode starts', () => {
+    expect(countdownAhead(10, 10)).toBeCloseTo(0.1);
+    expect(countdownAhead(1, 10)).toBe(1);
+    expect(countdownAhead(0, 10)).toBe(1);
+    expect(countdownAhead(null, 10)).toBe(0);
   });
 });
 

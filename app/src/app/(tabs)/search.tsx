@@ -13,6 +13,7 @@ import { searchQuery } from '../../lib/lists';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
 import type { SearchResults } from '../../lib/types';
+import { catalogPreview, rememberFor } from '../../lib/preview';
 
 /**
  * Searches movies, shows and episodes on the server while typing (after a short pause), and with
@@ -112,7 +113,10 @@ export default function Search() {
                 horizontal
                 data={catalog.results}
                 keyExtractor={(c) => `${c.mediaType}-${c.tmdbId}`}
-                renderItem={({ item }) => <DiscoverCard item={item} width={120} onPress={() => router.push(`/request/${item.mediaType}/${item.tmdbId}`)} />}
+                renderItem={({ item }) => <DiscoverCard item={item} width={120} onPress={() => {
+                  rememberFor(catalogPreview(item));
+                  router.push(`/request/${item.mediaType}/${item.tmdbId}`);
+                }} />}
                 contentContainerStyle={shelfPadding}
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
