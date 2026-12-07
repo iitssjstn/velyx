@@ -1815,7 +1815,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   volgende tik. Voorstel: één doorlopende animatie van waar de vulling staat tot vol, over de resterende tijd, die
   alleen opnieuw start bij pauze/verder of als het aftellen springt; niet meer per tik. App en website.
   Eigenaar (7 dec): "Wacht maar tot woensdag" (weinig tegoed); woensdag bouwen als 0.20.25, samen met de datum van de
-  volgende aflevering.
+  volgende aflevering. Toestemming eigenaar (7 dec): "woensdag na 10 uur er aan te beginnen".
 
 - **Datum van de volgende aflevering bij series** (eigenaar 7 dec: onder de naam klein in het grijs wanneer de volgende
   aflevering komt, niets als de serie klaar is; eerst een voorbeeld, nog niet bouwen). Voorbeeld gestuurd (website
