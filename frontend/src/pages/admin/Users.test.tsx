@@ -73,7 +73,7 @@ describe('Seerr per user', () => {
   it('can be turned off for an existing user and on again later', async () => {
     const calls = setup('justin@example.com', [], [admin, reviewer]);
     await userEvent.click((await screen.findAllByRole('button', { name: 'Edit user' }))[1]);
-    const box = screen.getByRole('checkbox', { name: /Sees Seerr and may request/ }) as HTMLInputElement;
+    const box = screen.getByRole('checkbox', { name: /May browse the catalog and request/ }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     await userEvent.click(box);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -83,15 +83,15 @@ describe('Seerr per user', () => {
 
   it('shows who has no Seerr, and the switch starts off for them', async () => {
     setup('justin@example.com', [], [admin, { ...reviewer, seerrAccess: false }]);
-    expect(await screen.findByText('No Seerr')).toBeTruthy();
+    expect(await screen.findByText('No requests')).toBeTruthy();
     await userEvent.click(screen.getAllByRole('button', { name: 'Edit user' })[1]);
-    expect((screen.getByRole('checkbox', { name: /Sees Seerr and may request/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /May browse the catalog and request/ }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('is not offered for administrators, who always see Seerr', async () => {
     setup('justin@example.com');
     await userEvent.click(await screen.findByRole('button', { name: 'Edit user' }));
-    expect(screen.getByText('Administrators always see Seerr.')).toBeTruthy();
+    expect(screen.getByText('Administrators can always request.')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /Sees Seerr/ })).toBeNull();
   });
 });

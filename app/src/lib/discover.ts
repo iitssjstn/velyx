@@ -144,3 +144,18 @@ export function discoverRowFor(row: string | undefined, genre: string | undefine
   const g = genre ? Number(genre) : undefined;
   return DISCOVER_ROWS.find((r) => r.row === row && r.genre === g) ?? null;
 }
+
+/** Whether requests are on for this person, who takes each kind, and whether theirs go out without approval. */
+export interface RequestStatus {
+  enabled: boolean;
+  /** Absent from an older server. */
+  via?: { movie: 'seerr' | 'vidalune' | null; tv: 'seerr' | 'vidalune' | null };
+  instant?: boolean;
+}
+
+/** Where a request goes, as a text key and its values: Seerr, or Radarr/Sonarr through Vidalune. */
+export function requestHint(status: RequestStatus | undefined, mediaType: 'movie' | 'tv'): { key: 'request.requestHint' | 'request.viaApprove' | 'request.viaInstant'; params: { service?: string } } {
+  if (status?.via?.[mediaType] !== 'vidalune') return { key: 'request.requestHint', params: {} };
+  const service = mediaType === 'movie' ? 'Radarr' : 'Sonarr';
+  return { key: status.instant ? 'request.viaInstant' : 'request.viaApprove', params: { service } };
+}

@@ -133,6 +133,7 @@ describe('a title from Seerr on its own page', () => {
     expect(button.disabled).toBe(false);
     await userEvent.click(button);
     const dialog = screen.getByRole('dialog', { name: 'Request “The Matrix Reloaded”?' });
+    expect(within(dialog).getByText(/The request goes to Seerr/)).toBeTruthy();
     expect(calls.some((c) => c.call === 'POST /api/seerr/requests')).toBe(false);
     // Cancel: nothing happens.
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -141,6 +142,28 @@ describe('a title from Seerr on its own page', () => {
     await userEvent.click(button);
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Request' }));
     await vi.waitFor(() => expect(calls.find((c) => c.call === 'POST /api/seerr/requests')?.body).toEqual({ mediaType: 'movie', tmdbId: 604, seasons: null }));
+  });
+
+  it('says where a request goes when Vidalune hands it to Radarr or Sonarr, not Seerr', async () => {
+    setup('/request/movie/604', (_method, url) => {
+      if (url === '/api/seerr') return { enabled: true, via: { movie: 'vidalune', tv: 'vidalune' }, instant: false };
+      if (url === '/api/seerr/movie/604') return { ...base, mediaType: 'movie', tmdbId: 604, title: 'The Matrix Reloaded', year: 2003, state: null, seasons: [] };
+      return {};
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Request' }));
+    const dialog = screen.getByRole('dialog');
+    await within(dialog).findByText('An administrator approves the request; then Vidalune sends it to Radarr.');
+    expect(within(dialog).queryByText(/Seerr/)).toBeNull();
+  });
+
+  it('says a show goes straight to Sonarr when requests are approved straight away', async () => {
+    setup('/request/tv/1399', (_method, url) => {
+      if (url === '/api/seerr') return { enabled: true, via: { movie: 'seerr', tv: 'vidalune' }, instant: true };
+      if (url === '/api/seerr/tv/1399') return show;
+      return {};
+    });
+    await userEvent.click(await screen.findByRole('button', { name: /^Request/ }));
+    await within(screen.getByRole('dialog')).findByText('The request goes straight to Sonarr.');
   });
 
   it('lets an administrator make a stuck title requestable again, after asking', async () => {

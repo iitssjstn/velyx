@@ -77,7 +77,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     user.maxAge == null &&
     (user.role === 'admin' || (db.select({ on: users.seerrAccess }).from(users).where(eq(users.id, accountOf(user))).get()?.on ?? false));
   const mayUseSeerr = async (request: FastifyRequest) => {
-    if (!seerrAllowed(request.user!)) throw new HttpError(403, 'Seerr is turned off for your account.');
+    if (!seerrAllowed(request.user!)) throw new HttpError(403, 'Requests are turned off for your account.');
   };
   /** Signed in, and Seerr is not turned off for this person. */
   const seerrUser = { preHandler: [requireUser, mayUseSeerr] };
@@ -85,7 +85,16 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   // Requests are on when Seerr or Vidalune itself (Sonarr/Radarr) takes them, and there is a catalog
   // to request from (TMDB, or Seerr's).
   const requestsOn = () => ctx.requests.configured() && (ctx.seerr.configured() || ctx.discover.fromTmdb);
-  app.get('/api/seerr', { preHandler: requireUser }, async (request) => ({ enabled: requestsOn() && seerrAllowed(request.user!) }));
+  // `via` says who takes a movie or a show request, so the screens name the right service;
+  // `instant` says whether this person's requests go out without an administrator approving them.
+  app.get('/api/seerr', { preHandler: requireUser }, async (request) => {
+    const enabled = requestsOn() && seerrAllowed(request.user!);
+    return {
+      enabled,
+      via: { movie: enabled ? ctx.requests.handler('movie') : null, tv: enabled ? ctx.requests.handler('tv') : null },
+      instant: request.user!.role === 'admin' || ctx.settings.get().requests.autoApprove,
+    };
+  });
 
   /**
    * Which of these are in the library already (by TMDB id), and where: a movie opens its player,

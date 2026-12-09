@@ -388,7 +388,7 @@ export const nl: Record<string, string> = {
   'Seerr could not handle the request. Try again later.': 'Seerr kon het verzoek niet verwerken. Probeer het later opnieuw.',
   'Enter the address Seerr is opened at, such as http://192.168.1.10:5055.': 'Vul het adres in waarop Seerr opent, bijvoorbeeld http://192.168.1.10:5055.',
   'Enter the API key from Seerr (Settings → General).': 'Vul de API-sleutel van Seerr in (Settings → General).',
-  'Seerr is turned off for your account.': 'Seerr staat uit voor je account.',
+  'Requests are turned off for your account.': 'Aanvragen staan uit voor je account.',
   'A PIN is 4 digits.': 'Een pincode heeft 4 cijfers.',
   'Switch to the main profile to manage profiles.': 'Ga naar het hoofdprofiel om profielen te beheren.',
   'Too many wrong PINs. Try again in a few minutes.': 'Te vaak een verkeerde pincode. Probeer het over een paar minuten opnieuw.',

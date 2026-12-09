@@ -65,7 +65,7 @@ describe('genre categories', () => {
       return null;
     });
     expect(await screen.findByRole('button', { name: /Drama/ })).toBeTruthy();
-    expect(screen.queryByText('Seerr is not connected')).toBeNull();
+    expect(screen.queryByText('The catalog is not available')).toBeNull();
   });
 
   it('shows only local genres with visible titles and links to the filtered library', async () => {
@@ -102,7 +102,7 @@ describe('genre categories', () => {
 
   it('reports when Seerr is disabled', async () => {
     setup('/genres?scope=seerr&kind=movies', (url) => url === '/api/seerr' ? { enabled: false } : null);
-    expect(await screen.findByText('Seerr is not connected')).toBeTruthy();
+    expect(await screen.findByText('The catalog is not available')).toBeTruthy();
   });
 
   it('loads the next page when the results sentinel becomes visible', async () => {

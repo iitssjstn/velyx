@@ -88,7 +88,7 @@ describe('requests through Seerr', () => {
     expect(screen.getByText(/bram/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel the request for The Matrix' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/requested by bram/)).toBeTruthy();
+    expect(within(dialog).getByText(/(by bram)/)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
     expect(calls.some((c) => c.call === 'DELETE /api/admin/seerr/requests/7')).toBe(true);
   });

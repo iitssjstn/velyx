@@ -48,7 +48,7 @@ describe('a catalog row in full', () => {
 
   it('says so when Seerr is not connected, without asking for the row', async () => {
     const calls = setup('/discover/trending', false);
-    expect(await screen.findByText('Seerr is not connected')).toBeTruthy();
+    expect(await screen.findByText('The catalog is not available')).toBeTruthy();
     expect(calls.some((c) => c.startsWith('/api/seerr/discover'))).toBe(false);
   });
 

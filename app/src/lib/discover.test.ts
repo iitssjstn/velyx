@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRequest, canRequestTitle, catalogOnly, seasonsToRequest, DISCOVER_ROWS, openSeasons, discoverHref, discoverRowFor, discoverPath, discoverTarget, mergePages, requestTone, toggleSeason, type SeerrResult } from './discover';
+import { canRequest, canRequestTitle, catalogOnly, seasonsToRequest, DISCOVER_ROWS, openSeasons, discoverHref, discoverRowFor, discoverPath, discoverTarget, mergePages, requestHint, requestTone, toggleSeason, type SeerrResult } from './discover';
 
 const r = (over: Partial<SeerrResult>): SeerrResult => ({ mediaType: 'movie', tmdbId: 1, title: 'X', year: null, overview: '', posterPath: null, state: null, inLibrary: false, local: null, ...over });
 
@@ -90,5 +90,16 @@ describe('"See all" for a catalog row', () => {
     expect(discoverHref({ row: 'movies', genre: 28 })).toBe('/discover/movies?genre=28');
     expect(discoverRowFor('nope', undefined)).toBeNull();
     expect(discoverRowFor('movies', '99999')).toBeNull();
+  });
+});
+
+describe('requestHint', () => {
+  it('names Seerr, or the service Vidalune sends it to and whether an administrator approves first', () => {
+    expect(requestHint(undefined, 'movie').key).toBe('request.requestHint');
+    expect(requestHint({ enabled: true }, 'movie').key).toBe('request.requestHint');
+    const mixed = { enabled: true, via: { movie: 'seerr' as const, tv: 'vidalune' as const }, instant: false };
+    expect(requestHint(mixed, 'movie').key).toBe('request.requestHint');
+    expect(requestHint(mixed, 'tv')).toEqual({ key: 'request.viaApprove', params: { service: 'Sonarr' } });
+    expect(requestHint({ ...mixed, via: { movie: 'vidalune', tv: 'vidalune' }, instant: true }, 'movie')).toEqual({ key: 'request.viaInstant', params: { service: 'Radarr' } });
   });
 });

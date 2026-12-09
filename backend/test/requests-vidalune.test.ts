@@ -207,6 +207,7 @@ describe('requests without Seerr', () => {
 
   it('marks a request Radarr refuses as failed, with why, and can try again', async () => {
     await vidalune({ autoApprove: true });
+    expect((await req('GET', '/api/seerr', viewer.cookie)).json()).toMatchObject({ via: { movie: 'vidalune', tv: 'vidalune' }, instant: true });
     radarrRefuses = 'Path does not exist';
     const made = await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 });
     expect(made.statusCode).toBe(200);
@@ -256,10 +257,12 @@ describe('requests without Seerr', () => {
     await vidalune();
     await req('PUT', '/api/admin/arr/radarr', admin, { url: '' });
     seerrAsked = [];
+    // The screens learn who takes each kind, to name it.
+    expect((await req('GET', '/api/seerr', viewer.cookie)).json().via).toEqual({ movie: 'seerr', tv: 'vidalune' });
     expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json().via).toBe('seerr');
     // Seerr off too: a show still goes to Sonarr; a movie has nobody.
     await req('PUT', '/api/admin/seerr', admin, { url: '' });
-    expect((await req('GET', '/api/seerr', viewer.cookie)).json().enabled).toBe(true);
+    expect((await req('GET', '/api/seerr', viewer.cookie)).json()).toMatchObject({ enabled: true, via: { movie: null, tv: 'vidalune' } });
     expect((await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [1] })).json().via).toBe('vidalune');
     expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).statusCode).toBe(409);
     await req('PUT', '/api/admin/arr/sonarr', admin, { url: '' });
