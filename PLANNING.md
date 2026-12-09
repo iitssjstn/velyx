@@ -1935,6 +1935,12 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
+- **Leeg strookje onder de zijbalk van Beheer** (eigenaar 9 dec, screenshot van het Dashboard op 0.20.27: helemaal
+  naar beneden scrollen geeft onderaan een gat). Oorzaak: `<main>` heeft `pb-16` (`Layout.tsx`) en de zijbalk van Beheer
+  is sticky en één scherm hoog (`AdminLayout.tsx`); valt pas op als de pagina langer is dan het scherm (het Dashboard
+  werd langer door de extra regel bij Opslag). Voorstel: in Beheer loopt de zijbalk door tot de onderkant, de inhoud
+  houdt wat ruimte. Besluit eigenaar (9 dec): "nog niet gebouwd, niet echt belangrijk".
+
 - **Tv: filters op de genrepagina blijven staan** (eigenaar 5 dec, foto van Genres > Action op de tv: het menu bovenaan
   moet inklappen zodra je naar beneden gaat; nog niet bouwen tot hij het zegt). Oorzaak (`GenreBrowser.tsx`): titel,
   uitleg, Bibliotheek/Seerr, Films/Series en "Alle genres" staan vast boven de lijst (`header` buiten de `FlatList`), dus
