@@ -1682,7 +1682,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 - Eigenaar (9 dec): "Ja doe maar", na het voorstel om Seerr in drie stappen eruit te halen (zie "Seerr eruit" onder
   "Gemeld tijdens het testen"); daarna "Doe stap 1 en 2 samen maar zolang er maar seerr tijdelijke opvang is, daarna
-  kunnen we seerr weg halen als alles werkt". Stap 3 (Seerr weg) pas als het op de eigen server werkt.
+  kunnen we seerr weg halen als alles werkt". Later besloten (9 dec): Seerr blijft als keuze naast Vidalune; stap 3 wordt
+  een opruimronde (zie "Seerr eruit" onder "Gemeld tijdens het testen").
 - **Stap 1, catalogus van TMDB**: `DiscoverCatalog` (`services/discover-catalog.ts`) haalt rijen (trending, populair,
   binnenkort, genres), zoeken buiten de bibliotheek, de pagina van een titel en vergelijkbare titels bij TMDB (eigen
   sleutel of via vidalune.com, eigen wachtrij, taal van de kijker); rijen 30 minuten, details 10 minuten bewaard.
@@ -2065,6 +2066,13 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   van Sonarr/Radarr; melding aan de aanvrager als het er staat. Open vragen: Seerr helemaal weg of als keuze laten
   staan; bestaande aanvragen eenmalig overnemen; altijd goedkeuren of per gebruiker automatisch. Groot: twee versies
   (eerst catalogus, dan aanvragen).
+  Stap 1 en 2 gebouwd in 0.20.26 (zie daar).
+  **Besluit eigenaar (9 dec): Seerr blijft, als keuze naast Vidalune** ("seerr gewoon op de achtergrond te houden voor
+  mensen die dat willen [...] en wie het direct wilt doen dan kan dat ook gewoon"; "Ja zo bedoel ik het"). De keuze is
+  per server (de beheerder), niet per kijker. Stap 3 is dus geen "Seerr weghalen" maar een kleine opruimronde (nog niet
+  bouwen tot de eigenaar het zegt): nieuwe installaties standaard Vidalune (Sonarr/Radarr) met Seerr als keuze,
+  bestaande servers houden wat ze hebben; in de schermen "Aanvragen" in plaats van "Seerr" waar het niet om Seerr zelf
+  gaat (ook de instelling "Ziet Seerr en mag aanvragen" per gebruiker).
 
 - **Bazarr koppelen om ondertitels te verbeteren** (vraag eigenaar 23 nov: hij draait Bazarr; kijkers zouden bv. een
   vertaling met Google Translate moeten kunnen aanvragen "zodat de ondertiteling altijd goed is"; nog niet bouwen tot
