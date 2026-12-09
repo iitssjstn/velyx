@@ -2017,6 +2017,18 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   acties; na een andere match naar de nieuwe pagina. Collectie-toevoegen hoorde bij 0.20.12.
   Eigenaar (24 nov): "Doe maar in 0.20.11 bouw het maar"; gebouwd in 0.20.11 (zie daar).
 
+- **Seerr eruit, aanvragen rechtstreeks naar Sonarr/Radarr** (vraag eigenaar 9 dec: "Is het mogelijk om seerr er tussen
+  uit te halen? want we hebben al de verbinding met Sonarr en radarr"; nog niet bouwen tot hij het zegt). Kan. Seerr doet
+  nu twee dingen: (1) de catalogus (trending, populair, binnenkort, genres, zoeken, details, aanbevelingen, trailers):
+  komt dan van TMDB zelf via vidalune.com (nieuwe toegestane vragen in `cloud/src/tmdb.ts`, gedeelde cache); (2)
+  aanvragen: eigen tabel in Vidalune (wie, wat, welke seizoenen, status), goedkeuren/afwijzen door de beheerder (bestaat
+  al), per gebruiker "mag aanvragen" (bestaat al als `seerr_access`), eventueel automatisch goedkeuren; bij goedkeuren
+  zet Vidalune de titel in Radarr (TMDB-id) of Sonarr (TVDB-id uit TMDB, alleen de gekozen seizoenen gevolgd) met een
+  standaard kwaliteitsprofiel en hoofdmap uit Beheer > Koppelingen, en laat zoeken. Voortgang rechtstreeks uit de wachtrij
+  van Sonarr/Radarr; melding aan de aanvrager als het er staat. Open vragen: Seerr helemaal weg of als keuze laten
+  staan; bestaande aanvragen eenmalig overnemen; altijd goedkeuren of per gebruiker automatisch. Groot: twee versies
+  (eerst catalogus, dan aanvragen).
+
 - **Bazarr koppelen om ondertitels te verbeteren** (vraag eigenaar 23 nov: hij draait Bazarr; kijkers zouden bv. een
   vertaling met Google Translate moeten kunnen aanvragen "zodat de ondertiteling altijd goed is"; nog niet bouwen tot
   hij het zegt). Kan: Bazarr heeft een API met sleutel en per ondertitel acties (zoeken, synchroniseren met het geluid,
