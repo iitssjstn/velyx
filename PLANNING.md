@@ -1675,6 +1675,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - PR #214 aangemaakt 9 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Release
   `v0.20.24` was compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). De eigenaar merget zelf.
   Gemerged 9 dec door de eigenaar. Release niet gevolgd. Na de release: server, accountservice (website) en app bijwerken.
+- Eigenaar (9 dec): "Alles is geupdate" (server, accountservice en app op 0.20.25). Aftellen en datum op telefoon en
+  tv nog te bekijken.
 
 ## Versie 0.19.11
 
