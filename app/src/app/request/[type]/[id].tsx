@@ -15,7 +15,7 @@ import { SIDE } from '../../../components/TvHome';
 import { Button, ErrorState, styles } from '../../../components/ui';
 import { errorMessage } from '../../../lib/connection';
 import { DOWNLOAD_POLL_MS } from '../../../lib/download';
-import { canRequestTitle, openSeasons, type SeerrDetails, type SeerrResult } from '../../../lib/discover';
+import { canRequestTitle, openSeasons, requestHint, type RequestStatus, type SeerrDetails, type SeerrResult } from '../../../lib/discover';
 import { useSession } from '../../../lib/session';
 import { colors, radius } from '../../../lib/theme';
 import { dialog } from '../../../lib/dialog';
@@ -26,6 +26,7 @@ export default function RequestScreen() {
   const { api, t, serverUrl } = useSession();
   const qc = useQueryClient();
   const mediaType = type === 'tv' ? 'tv' : 'movie';
+  const status = useQuery({ queryKey: [serverUrl, 'seerr'], queryFn: () => api.get<RequestStatus>('/api/seerr'), staleTime: 5 * 60_000 });
   const q = useQuery({
     queryKey: [serverUrl, 'seerr', mediaType, id],
     queryFn: () => api.get<SeerrDetails>(`/api/seerr/${mediaType}/${Number(id)}`),
@@ -53,13 +54,14 @@ export default function RequestScreen() {
   const facts = [d.mediaType === 'movie' ? t('request.movie') : t('request.show'), d.year, d.runtime ? t('request.minutes', { n: d.runtime }) : null, d.rating ? `★ ${d.rating.toFixed(1)}` : null, d.genres.join(', ') || null].filter(Boolean).join(' · ');
   const requestable = canRequestTitle(d);
   const isShow = d.mediaType === 'tv' && d.seasons.length > 0;
-  // First a question; only "Request" there sends it to Seerr. A show's seasons are chosen in it.
+  // First a question (saying where the request goes); only "Request" there sends it. A show's seasons are chosen in it.
   const confirm = () => {
     if (isShow) {
       setPicking(true);
       return;
     }
-    dialog.alert(t('request.confirmTitle', { title: d.title }), t('request.confirmMovie'), [
+    const hint = requestHint(status.data, 'movie');
+    dialog.alert(t('request.confirmTitle', { title: d.title }), t(hint.key, hint.params), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('request.request'), onPress: () => request.mutate() },
     ]);

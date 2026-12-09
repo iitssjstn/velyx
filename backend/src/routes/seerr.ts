@@ -6,7 +6,7 @@ import { requireAdmin, requireUser } from '../app.js';
 import { episodes, mediaFiles, movies, seerrRequests, shows, users } from '../db/schema.js';
 import { HttpError, parseId } from '../http-error.js';
 import type { Download, RequestState } from '../services/seerr.js';
-import { seasonsOf } from '../services/requests.js';
+import { STATE_FRESH_MS, seasonsOf } from '../services/requests.js';
 import { canSee } from '../services/access.js';
 import { sameOrigin } from './arr.js';
 import { accountOf, type SessionUser } from '../auth/sessions.js';
@@ -18,7 +18,6 @@ const REQUESTS_PER_HOUR = 20;
 /** How long what Seerr knows of a show's seasons is used for its page's button. */
 const SHOW_FRESH_MS = 5 * 60_000;
 /** Only asked again after this long (a list of requests does not ask Seerr for each one every time). */
-const STATE_FRESH_MS = 5 * 60_000;
 /** While a request is being fetched, how far it is is asked again after this long. */
 const DOWNLOAD_FRESH_MS = 15_000;
 /** Seerr is asked about this many requests at most per list. */
@@ -77,7 +76,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     user.maxAge == null &&
     (user.role === 'admin' || (db.select({ on: users.seerrAccess }).from(users).where(eq(users.id, accountOf(user))).get()?.on ?? false));
   const mayUseSeerr = async (request: FastifyRequest) => {
-    if (!seerrAllowed(request.user!)) throw new HttpError(403, 'Seerr is turned off for your account.');
+    if (!seerrAllowed(request.user!)) throw new HttpError(403, 'Requests are turned off for your account.');
   };
   /** Signed in, and Seerr is not turned off for this person. */
   const seerrUser = { preHandler: [requireUser, mayUseSeerr] };
@@ -85,7 +84,16 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   // Requests are on when Seerr or Vidalune itself (Sonarr/Radarr) takes them, and there is a catalog
   // to request from (TMDB, or Seerr's).
   const requestsOn = () => ctx.requests.configured() && (ctx.seerr.configured() || ctx.discover.fromTmdb);
-  app.get('/api/seerr', { preHandler: requireUser }, async (request) => ({ enabled: requestsOn() && seerrAllowed(request.user!) }));
+  // `via` says who takes a movie or a show request, so the screens name the right service;
+  // `instant` says whether this person's requests go out without an administrator approving them.
+  app.get('/api/seerr', { preHandler: requireUser }, async (request) => {
+    const enabled = requestsOn() && seerrAllowed(request.user!);
+    return {
+      enabled,
+      via: { movie: enabled ? ctx.requests.handler('movie') : null, tv: enabled ? ctx.requests.handler('tv') : null },
+      instant: request.user!.role === 'admin' || ctx.settings.get().requests.autoApprove,
+    };
+  });
 
   /**
    * Which of these are in the library already (by TMDB id), and where: a movie opens its player,
@@ -291,7 +299,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
         } catch {
           row = db.select().from(seerrRequests).where(eq(seerrRequests.id, row.id)).get()!;
         }
-      }
+      } else ctx.notifications.notify('requestNew', { title: target, user: whoOf(user) });
       return view(row);
     }
     const r = await ctx.seerr.request(body.mediaType, body.tmdbId, body.mediaType === 'tv' ? seasons : null);
@@ -304,8 +312,16 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .returning()
       .get();
     ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target });
+    // Waiting for an administrator in Seerr: they can approve it from here too.
+    if (r.state === 'requested') ctx.notifications.notify('requestNew', { title: target, user: whoOf(user) });
     return view(row);
   });
+
+  /** The name an administrator knows someone by (the account, not a profile). */
+  const whoOf = (user: SessionUser) => {
+    const a = db.select({ username: users.username, displayName: users.displayName }).from(users).where(eq(users.id, accountOf(user))).get();
+    return a?.displayName || a?.username || user.username;
+  };
 
   /** How far fetching each request is (by our request id), as last asked; kept in memory only. */
   const downloads = new Map<number, { at: number; download: Download | null }>();
@@ -322,6 +338,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     updatedAt: r.updatedAt,
     via: r.via,
     seasons: seasonsOf(r),
+    declineReason: r.state === 'declined' ? r.declineReason : null,
   });
 
   /**
@@ -339,13 +356,9 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       due.map(async (r) => {
         try {
           const status = r.via === 'vidalune' ? await ctx.requests.follow(r) : await ctx.seerr.requestStatus(r.seerrId!);
-          const state = status?.state ?? 'removed';
+          // Stored, and whoever asked is told the first time it is here.
+          ctx.requests.settle(r, status?.state ?? 'removed');
           const at = Date.now();
-          if (state !== r.state || at - r.updatedAt > STATE_FRESH_MS) {
-            db.update(seerrRequests).set({ state, updatedAt: at }).where(eq(seerrRequests.id, r.id)).run();
-            r.state = state;
-            r.updatedAt = at;
-          }
           downloads.delete(r.id);
           downloads.set(r.id, { at, download: status?.download ?? null });
           if (downloads.size > 1000) downloads.delete(downloads.keys().next().value!);
@@ -355,6 +368,22 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       }),
     );
   };
+
+  // ---- messages for whoever asked: here now, or declined (with why)
+
+  /** Your messages (newest first) and how many are unread; a kids profile has none. */
+  app.get('/api/notices', { preHandler: requireUser }, async (request) => {
+    const user = request.user!;
+    if (user.maxAge != null) return { items: [], unread: 0 };
+    return ctx.notices.list(accountOf(user));
+  });
+
+  app.post('/api/notices/read', { preHandler: requireUser }, async (request) => {
+    z.object({}).strict().parse(request.body ?? {});
+    const user = request.user!;
+    if (user.maxAge == null) ctx.notices.markAllRead(accountOf(user));
+    return { ok: true };
+  });
 
   /** Your requests, with where they stand now and how far fetching them is. */
   app.get('/api/seerr/requests', seerrUser, async (request) => {
@@ -408,6 +437,12 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.post<{ Params: { id: string; action: string } }>('/api/admin/seerr/requests/:id/:action', { preHandler: requireAdmin }, async (request) => {
     const id = parseId(request.params.id);
     const { action } = z.object({ action: z.enum(['approve', 'decline']) }).strict().parse({ action: request.params.action });
+    // Declining may say why (shown to whoever asked); approving takes nothing.
+    const body = z
+      .object({ reason: z.string().trim().max(300).optional() })
+      .strict()
+      .parse(request.body ?? {});
+    const reason = action === 'decline' && body.reason ? body.reason : null;
     const row = db.select().from(seerrRequests).where(eq(seerrRequests.id, id)).get();
     if (!row) throw new HttpError(404, 'Request not found.');
     if (row.via === 'vidalune') {
@@ -417,8 +452,9 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       if (action === 'approve') next = await ctx.requests.send(row);
       else {
         const now = Date.now();
-        db.update(seerrRequests).set({ state: 'declined', updatedAt: now }).where(eq(seerrRequests.id, id)).run();
-        next = { ...row, state: 'declined', updatedAt: now };
+        db.update(seerrRequests).set({ state: 'declined', declineReason: reason, updatedAt: now }).where(eq(seerrRequests.id, id)).run();
+        next = { ...row, state: 'declined', declineReason: reason, updatedAt: now };
+        ctx.requests.declined(row, reason);
       }
       forget(row.mediaType, row.tmdbId);
       ctx.discover.forget();
@@ -428,11 +464,13 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (row.seerrId === null) throw new HttpError(404, 'Seerr no longer has this request.');
     const state = await ctx.seerr.decide(row.seerrId, action === 'approve');
     const now = Date.now();
-    db.update(seerrRequests).set({ state: state ?? 'removed', updatedAt: now }).where(eq(seerrRequests.id, id)).run();
+    const declineReason = state === 'declined' ? reason : row.declineReason;
+    db.update(seerrRequests).set({ state: state ?? 'removed', declineReason, updatedAt: now }).where(eq(seerrRequests.id, id)).run();
     forget(row.mediaType, row.tmdbId);
     if (!state) throw new HttpError(404, 'Seerr no longer has this request.');
+    if (state === 'declined') ctx.requests.declined(row, reason);
     ctx.audit.record(action === 'approve' ? 'seerr.approved' : 'seerr.declined', { actor: request.user, ip: request.ip, target: row.title });
-    return view({ ...row, state, updatedAt: now });
+    return view({ ...row, state, declineReason, updatedAt: now });
   });
 
   /**

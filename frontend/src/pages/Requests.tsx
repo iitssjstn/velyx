@@ -35,10 +35,13 @@ function AllRequests() {
     },
     onError: (e) => toast.error(e),
   });
+  const [declining, setDeclining] = useState<AdminRequest | null>(null);
+  const [reason, setReason] = useState('');
   const decide = useMutation({
-    mutationFn: ({ r, action }: { r: AdminRequest; action: 'approve' | 'decline' }) => api.post(`/api/admin/seerr/requests/${r.id}/${action}`),
+    mutationFn: ({ r, action, why }: { r: AdminRequest; action: 'approve' | 'decline'; why?: string }) => api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && why?.trim() ? { reason: why.trim() } : {}),
     onSuccess: (_res, { r, action }) => {
       toast.success(t(action === 'approve' ? 'requests.approved' : 'requests.declined', { title: r.title }));
+      setDeclining(null);
       void qc.invalidateQueries({ queryKey: ['seerr'] });
     },
     onError: (e) => toast.error(e),
@@ -77,7 +80,10 @@ function AllRequests() {
                   <Button variant="secondary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'approve'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => decide.mutate({ r, action: 'approve' })} aria-label={t('requests.approveOf', { title: r.title })}>
                     <span className="hidden sm:inline">{t('requests.approve')}</span>
                   </Button>
-                  <Button variant="ghost" loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'decline'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => decide.mutate({ r, action: 'decline' })} aria-label={t('requests.declineOf', { title: r.title })}>
+                  <Button variant="ghost" loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'decline'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => {
+                      setReason('');
+                      setDeclining(r);
+                    }} aria-label={t('requests.declineOf', { title: r.title })}>
                     {t('requests.decline')}
                   </Button>
                 </>
@@ -89,6 +95,21 @@ function AllRequests() {
           ))}
         </ul>
       )}
+      <ConfirmModal
+        open={!!declining}
+        title={t('requests.declineTitle', { title: declining?.title ?? '' })}
+        confirmLabel={t('requests.decline')}
+        danger
+        loading={decide.isPending}
+        onConfirm={() => declining && decide.mutate({ r: declining, action: 'decline', why: reason })}
+        onClose={() => setDeclining(null)}
+      >
+        <label className="block">
+          <span className="label">{t('requests.declineReason')}</span>
+          <textarea className="input mt-1 min-h-20 w-full" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('requests.declineReasonHint')} />
+        </label>
+        <p className="mt-2 text-sm">{t('requests.declineTold')}</p>
+      </ConfirmModal>
       <ConfirmModal
         open={!!cancelling}
         title={t('requests.cancelTitle')}
@@ -178,6 +199,7 @@ export function RequestsPage() {
                     </Link>
                     <p className="text-xs text-muted">{r.mediaType === 'movie' ? t('requests.movie') : t('requests.tv')} · {new Date(r.createdAt).toLocaleDateString()}</p>
                     {r.download && <DownloadBar download={r.download} title={r.title} />}
+                    {r.state === 'declined' && r.declineReason && <p className="mt-1 text-xs text-muted">{t('requests.declineWhy', { reason: r.declineReason })}</p>}
                   </div>
                   <StateBadge state={r.state} />
                 </li>

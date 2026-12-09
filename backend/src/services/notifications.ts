@@ -28,6 +28,7 @@ export const MESSAGES: Record<NotificationEvent, { title: string; body: string }
   storageLow: { title: 'Disk space is running low', body: '{disk}: {free} free.' },
   inviteAccepted: { title: '{user} accepted your invitation', body: 'Signed in with {email} as user {username}. You can change their libraries under Users.' },
   segmentReport: { title: '{part} of {show} {episode}: a viewer says it is not right', body: '{user}: the {part} {problem}. Check it under Intros & credits.' },
+  requestNew: { title: 'New request: {title}', body: '{user} asked for it. Approve or decline it under Requests.' },
 };
 
 export interface NotificationView {

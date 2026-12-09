@@ -31,8 +31,8 @@ export default function Integrations() {
       }}
     >
       <Text style={styles.muted}>{t('settings2.integrations.intro')}</Text>
-      <SeerrPanel config={seerr.data} />
       <RequestPanel />
+      <SeerrPanel config={seerr.data} />
       <Text style={styles.muted}>{t('settings2.arr.intro')}</Text>
       <ArrPanel service="sonarr" config={arr.data.sonarr} />
       <ArrPanel service="radarr" config={arr.data.radarr} />

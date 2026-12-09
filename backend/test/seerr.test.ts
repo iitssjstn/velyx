@@ -225,7 +225,7 @@ describe('Seerr', () => {
 
   it('is off until an administrator sets it up, and contacts nothing before', async () => {
     const viewer = await createUser(env.app, admin, 'viewer');
-    expect((await env.app.inject({ url: '/api/seerr', headers: { cookie: viewer.cookie } })).json()).toEqual({ enabled: false });
+    expect((await env.app.inject({ url: '/api/seerr', headers: { cookie: viewer.cookie } })).json()).toMatchObject({ enabled: false, via: { movie: null, tv: null } });
     const search = await env.app.inject({ url: '/api/seerr/search?q=matrix', headers: { cookie: viewer.cookie } });
     expect(search.statusCode).toBe(409);
     expect(calls).toEqual([]);
@@ -299,11 +299,11 @@ describe('Seerr', () => {
     await setUp({ url: 'http://seerr.local:5055', apiKey: KEY });
     const viewer = await createUser(env.app, admin, 'reviewer');
     const status = async (cookie: string) => (await env.app.inject({ url: '/api/seerr', headers: { cookie } })).json();
-    expect(await status(viewer.cookie)).toEqual({ enabled: true });
+    expect(await status(viewer.cookie)).toEqual({ enabled: true, via: { movie: 'seerr', tv: 'seerr' }, instant: false });
 
     const off = await env.app.inject({ method: 'PUT', url: `/api/users/${viewer.id}`, headers: { cookie: admin }, payload: { seerrAccess: false } });
     expect(off.json().seerrAccess).toBe(false);
-    expect(await status(viewer.cookie)).toEqual({ enabled: false });
+    expect(await status(viewer.cookie)).toMatchObject({ enabled: false });
     const before = calls.length;
     for (const url of ['/api/seerr/search?q=matrix', '/api/seerr/discover?row=trending&page=1', '/api/seerr/movie/603', '/api/seerr/movie/603/trailer', '/api/seerr/movie/603/recommendations', '/api/seerr/movie/603/download', '/api/seerr/requests'])
       expect((await env.app.inject({ url, headers: { cookie: viewer.cookie } })).statusCode, url).toBe(403);
@@ -312,11 +312,11 @@ describe('Seerr', () => {
     expect(calls.length).toBe(before);
 
     // Administrators always see it; a user cannot turn it back on for themselves.
-    expect(await status(admin)).toEqual({ enabled: true });
+    expect(await status(admin)).toEqual({ enabled: true, via: { movie: 'seerr', tv: 'seerr' }, instant: true });
     expect((await env.app.inject({ method: 'PUT', url: `/api/users/${viewer.id}`, headers: { cookie: viewer.cookie }, payload: { seerrAccess: true } })).statusCode).toBe(403);
 
     await env.app.inject({ method: 'PUT', url: `/api/users/${viewer.id}`, headers: { cookie: admin }, payload: { seerrAccess: true } });
-    expect(await status(viewer.cookie)).toEqual({ enabled: true });
+    expect(await status(viewer.cookie)).toEqual({ enabled: true, via: { movie: 'seerr', tv: 'seerr' }, instant: false });
     expect((await env.app.inject({ url: '/api/seerr/search?q=matrix', headers: { cookie: viewer.cookie } })).statusCode).toBe(200);
   });
 

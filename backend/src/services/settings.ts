@@ -51,7 +51,7 @@ export interface CustomCleanupRule {
   graceDays: number;
 }
 
-export const NOTIFICATION_EVENTS = ['cleanupPlanned', 'cleanupDeleted', 'newMedia', 'scanFailed', 'backupFailed', 'newDevice', 'storageLow', 'inviteAccepted', 'segmentReport'] as const;
+export const NOTIFICATION_EVENTS = ['cleanupPlanned', 'cleanupDeleted', 'newMedia', 'scanFailed', 'backupFailed', 'newDevice', 'storageLow', 'inviteAccepted', 'segmentReport', 'requestNew'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 /** Messages for administrators: which events, and optionally a Discord channel (a webhook URL). */
@@ -64,7 +64,7 @@ export interface NotificationSettings {
 }
 
 export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
-  events: { cleanupPlanned: true, cleanupDeleted: true, newMedia: false, scanFailed: true, backupFailed: true, newDevice: false, storageLow: true, inviteAccepted: true, segmentReport: true },
+  events: { cleanupPlanned: true, cleanupDeleted: true, newMedia: false, scanFailed: true, backupFailed: true, newDevice: false, storageLow: true, inviteAccepted: true, segmentReport: true, requestNew: true },
   discordWebhook: '',
   discordLanguage: 'en',
 };
@@ -201,8 +201,12 @@ export interface RequestSettings {
   sonarr: ArrTarget;
 }
 
+/**
+ * A new server starts with Vidalune taking requests (it falls back to Seerr until Radarr or Sonarr has a
+ * profile and folder). Servers from before 0.20.27 keep Seerr: migration 0038 saved that for them.
+ */
 export const DEFAULT_REQUESTS: RequestSettings = {
-  via: 'seerr',
+  via: 'vidalune',
   autoApprove: false,
   radarr: { qualityProfileId: null, rootFolder: '' },
   sonarr: { qualityProfileId: null, rootFolder: '' },

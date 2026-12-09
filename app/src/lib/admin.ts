@@ -74,6 +74,8 @@ export interface AdminRequest {
   via?: 'seerr' | 'vidalune';
   /** Why sending it to Sonarr/Radarr failed. */
   error?: string | null;
+  /** Why an administrator declined it (when they said). */
+  declineReason?: string | null;
 }
 
 export type OptimizationStatus = 'queued' | 'processing' | 'ready' | 'failed' | 'stale' | 'paused';

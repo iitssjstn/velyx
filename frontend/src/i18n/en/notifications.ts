@@ -14,6 +14,7 @@ export const notifications = {
     storageLow: 'Disk space runs low',
     inviteAccepted: 'Someone accepts an invitation',
     segmentReport: 'A viewer reports that an intro, recap or credits are wrong',
+    requestNew: 'Someone requests a movie or show that waits for your approval',
   },
   saved: 'Notification settings saved.',
   discordTitle: 'Discord (optional)',

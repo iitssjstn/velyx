@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { seasonsToRequest, tickSeason } from '../lib/request-seasons';
 import { ConfirmModal } from './Modal';
 import type { Download } from '../lib/download';
-import { StateBadge, type MyRequest, type RequestState, type SeerrResult } from './Discover';
+import { StateBadge, useRequestStatus, type MyRequest, type RequestState, type RequestStatus, type SeerrResult } from './Discover';
 import { toast } from './Toast';
 import { useT } from '../i18n';
 
@@ -33,6 +33,7 @@ export function RequestDialog({ details: d, open, onClose }: { details: SeerrDet
   const { t } = useT();
   const qc = useQueryClient();
   const [chosen, setChosen] = useState<number[]>([]);
+  const status = useRequestStatus();
   const seasons = d.seasons ?? [];
   const openNumbers = seasons.filter((s) => openState(s.state)).map((s) => s.seasonNumber);
   const picked = chosen.filter((n) => openNumbers.includes(n));
@@ -62,9 +63,7 @@ export function RequestDialog({ details: d, open, onClose }: { details: SeerrDet
       onConfirm={() => request.mutate()}
       onClose={close}
     >
-      {d.mediaType === 'movie' ? (
-        <p>{t('requests.page.confirmMovie')}</p>
-      ) : (
+      {d.mediaType === 'movie' ? null : (
         <>
           <div className="flex items-center justify-between gap-3">
             <p>{t('requests.page.pickSeasons')}</p>
@@ -90,7 +89,14 @@ export function RequestDialog({ details: d, open, onClose }: { details: SeerrDet
           </ul>
         </>
       )}
-      <p className="mt-3 text-sm">{t('requests.page.requestHint')}</p>
+      <p className={d.mediaType === 'movie' ? 'text-sm' : 'mt-3 text-sm'}>{requestHint(status.data, d.mediaType, t)}</p>
     </ConfirmModal>
   );
+}
+
+/** Where a request goes, in the words the person sees: Seerr, or Radarr/Sonarr through Vidalune. */
+export function requestHint(status: RequestStatus | undefined, mediaType: 'movie' | 'tv', t: ReturnType<typeof useT>['t']): string {
+  if (status?.via?.[mediaType] !== 'vidalune') return t('requests.page.requestHint');
+  const service = mediaType === 'movie' ? 'Radarr' : 'Sonarr';
+  return status.instant ? t('requests.page.viaInstant', { service }) : t('requests.page.viaApprove', { service });
 }

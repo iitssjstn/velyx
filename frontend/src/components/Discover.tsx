@@ -33,6 +33,17 @@ export function seerrDetailsHref(item: SeerrResult): string {
   return `/request/${item.mediaType}/${item.tmdbId}`;
 }
 
+/** Whether requests are on for this person, who takes each kind, and whether theirs go out without approval. */
+export interface RequestStatus {
+  enabled: boolean;
+  /** Absent from an older server. */
+  via?: { movie: 'seerr' | 'vidalune' | null; tv: 'seerr' | 'vidalune' | null };
+  instant?: boolean;
+}
+
+export const useRequestStatus = () =>
+  useQuery({ queryKey: ['seerr', 'status'], queryFn: () => api.get<RequestStatus>('/api/seerr'), staleTime: 5 * 60_000 });
+
 /**
  * Titles from Seerr for a search, when Seerr is set up: only what is not here (the library has
  * results of its own). Nothing is asked of Seerr without it.
@@ -60,6 +71,8 @@ export interface MyRequest {
   /** How far fetching it is (null: nothing is being fetched). */
   download?: Download | null;
   createdAt: number;
+  /** Why an administrator declined it (when they said). */
+  declineReason?: string | null;
 }
 
 const TONE: Record<RequestState, string> = {

@@ -34,13 +34,14 @@ describe('requests through Seerr', () => {
   it('searches, shows what is in the library already, and requests chosen seasons', async () => {
     const calls = setup(<RequestsPage />, (method, url) => {
       if (url === '/api/seerr') return { enabled: true };
-      if (url === '/api/seerr/requests' && method === 'GET') return [{ id: 1, mediaType: 'movie', tmdbId: 1, title: 'Old Request', posterPath: null, state: 'declined', createdAt: 0 }];
+      if (url === '/api/seerr/requests' && method === 'GET') return [{ id: 1, mediaType: 'movie', tmdbId: 1, title: 'Old Request', posterPath: null, state: 'declined', createdAt: 0, declineReason: 'Not out yet' }];
       if (url.startsWith('/api/seerr/search')) return { results: [matrix, show, { ...matrix, tmdbId: 550, title: 'Already Here', inLibrary: true }] };
       if (url === '/api/seerr/tv/1399') return { ...show, state: null, genres: ['Drama'], runtime: null, seasons: [{ seasonNumber: 1, episodeCount: 10, name: null, state: null }, { seasonNumber: 2, episodeCount: 8, name: null, state: null }], backdropPath: null, tagline: null, rating: null, releaseDate: null, cast: [] };
       if (url === '/api/seerr/requests' && method === 'POST') return { id: 2, title: 'A Show', state: 'requested' };
       return {};
     });
     expect((await screen.findAllByText('Old Request')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Why: Not out yet')).toBeTruthy();
     expect(screen.getByText('Declined')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Search movies and shows'), 'show');
     await userEvent.click(screen.getByRole('button', { name: 'Search movies and shows' }));
@@ -88,7 +89,7 @@ describe('requests through Seerr', () => {
     expect(screen.getByText(/bram/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel the request for The Matrix' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/requested by bram/)).toBeTruthy();
+    expect(within(dialog).getByText(/(by bram)/)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
     expect(calls.some((c) => c.call === 'DELETE /api/admin/seerr/requests/7')).toBe(true);
   });
@@ -124,8 +125,13 @@ describe('requests through Seerr', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Approve the request for A Show' }));
     expect(calls.some((c) => c.call === 'POST /api/admin/seerr/requests/8/approve')).toBe(true);
+    // Declining asks first, and may say why; whoever asked is told.
     await userEvent.click(screen.getByRole('button', { name: 'Decline the request for A Show' }));
-    expect(calls.some((c) => c.call === 'POST /api/admin/seerr/requests/8/decline')).toBe(true);
+    const dialog = screen.getByRole('dialog', { name: 'Decline “A Show”?' });
+    expect(calls.some((c) => c.call === 'POST /api/admin/seerr/requests/8/decline')).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText('Why (optional)'), 'Not out yet');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Decline' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.call === 'POST /api/admin/seerr/requests/8/decline')?.body).toEqual({ reason: 'Not out yet' }));
     // Only for what waits: an approved request can only be cancelled.
     expect(screen.queryByRole('button', { name: 'Approve the request for The Matrix' })).toBeNull();
   });

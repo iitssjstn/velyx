@@ -90,13 +90,14 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
       }
       next[service] = { qualityProfileId: t.qualityProfileId, rootFolder: t.rootFolder };
     }
-    const wasVidalune = current.via === 'vidalune';
+    // Whether Vidalune took any requests before (chosen and set up), not only chosen.
+    const wasVidalune = ctx.requests.vidaluneActive();
     ctx.settings.update({ requests: next });
     if (next.via === 'vidalune' && !ctx.requests.ready('radarr') && !ctx.requests.ready('sonarr')) {
       ctx.settings.update({ requests: { ...next, via: current.via } });
       throw new HttpError(400, 'Choose a quality profile and folder for Radarr or Sonarr first.');
     }
-    // From Seerr to Vidalune: the requests made through Seerr are followed by Vidalune from now on.
+    // Vidalune starts taking requests: the ones made through Seerr are followed by Vidalune from now on.
     const imported = next.via === 'vidalune' && !wasVidalune ? await ctx.requests.importFromSeerr() : 0;
     ctx.discover.forget();
     ctx.audit.record('settings.updated', {

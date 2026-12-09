@@ -50,7 +50,7 @@ describe('who handles requests', () => {
     expect(await screen.findByLabelText('Seerr')).toHaveProperty('checked', true);
     expect(screen.queryByLabelText('Quality profile')).toBeNull();
     await user.click(screen.getByLabelText('Vidalune (Sonarr and Radarr)'));
-    expect(screen.getByText('Connect Sonarr above first.')).toBeTruthy();
+    expect(screen.getByText('Connect Sonarr below first.')).toBeTruthy();
     await user.selectOptions(await screen.findByLabelText('Quality profile'), '4');
     await user.selectOptions(screen.getByLabelText('Folder'), '/movies');
     expect(screen.getByText('Ready: requests go to Radarr.')).toBeTruthy();

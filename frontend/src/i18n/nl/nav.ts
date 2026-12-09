@@ -29,6 +29,11 @@ export const nav: Messages['nav'] = {
   updateOther: 'Werk hem bij zoals je hem geïnstalleerd hebt.',
   updateNotes: 'Wat is er nieuw',
   updateLater: 'Niet nu',
+  notices: 'Meldingen',
+  noticesUnread: 'Meldingen ({count} nieuw)',
+  noticeAvailable: '{title} staat er nu',
+  noticeDeclined: 'Je aanvraag voor {title} is afgewezen',
+  noticeReason: 'Waarom: {reason}',
   updateCopy: 'Kopiëren',
   updateCopied: 'Gekopieerd',
 };

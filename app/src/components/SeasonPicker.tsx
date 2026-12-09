@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Modal, Platform, ScrollView, Text, View } from 'react-native';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, FocusPressable, styles } from './ui';
 import { errorMessage } from '../lib/connection';
-import { openSeasons, seasonsToRequest, toggleSeason, type SeerrDetails } from '../lib/discover';
+import { openSeasons, requestHint, seasonsToRequest, toggleSeason, type RequestStatus, type SeerrDetails } from '../lib/discover';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import { dialog } from '../lib/dialog';
@@ -17,6 +17,8 @@ export function SeasonPicker({ details: d, visible, onClose, onRequested }: { de
   const { api, t, serverUrl } = useSession();
   const qc = useQueryClient();
   const [chosen, setChosen] = useState<number[]>([]);
+  const status = useQuery({ queryKey: [serverUrl, 'seerr'], queryFn: () => api.get<RequestStatus>('/api/seerr'), staleTime: 5 * 60_000 });
+  const hint = requestHint(status.data, 'tv');
   const all = openSeasons(d);
   const picked = chosen.filter((n) => all.includes(n));
   const allPicked = all.length > 0 && picked.length === all.length;
@@ -69,7 +71,7 @@ export function SeasonPicker({ details: d, visible, onClose, onRequested }: { de
               );
             })}
           </ScrollView>
-          <Text style={[styles.muted, { fontSize: 13 }]}>{t('request.requestHint')}</Text>
+          <Text style={[styles.muted, { fontSize: 13 }]}>{t(hint.key, hint.params)}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
             <Button label={t('common.cancel')} variant="ghost" onPress={close} />
             <Button

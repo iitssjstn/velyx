@@ -922,6 +922,29 @@ export const invites = sqliteTable('invites', {
  * Requests made through Seerr from Vidalune: who asked for what, so everyone sees their own
  * requests and where they stand (the state is Seerr's, last seen).
  */
+/**
+ * Messages for one viewer (not only administrators): a title they asked for is on the server now, or
+ * an administrator declined it (with why, when given). Kept 90 days.
+ */
+export const userNotices = sqliteTable(
+  'user_notices',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['requestAvailable', 'requestDeclined'] }).notNull(),
+    mediaType: text('media_type', { enum: ['movie', 'tv'] }).notNull(),
+    tmdbId: integer('tmdb_id').notNull(),
+    title: text('title').notNull(),
+    posterPath: text('poster_path'),
+    reason: text('reason'),
+    createdAt: integer('created_at').notNull().default(now),
+    readAt: integer('read_at'),
+  },
+  (t) => [index('user_notices_user_idx').on(t.userId, t.createdAt)],
+);
+
 export const seerrRequests = sqliteTable(
   'seerr_requests',
   {
@@ -942,6 +965,10 @@ export const seerrRequests = sqliteTable(
     state: text('state').notNull(),
     /** Why sending it to Sonarr/Radarr failed (shown to administrators). */
     error: text('error'),
+    /** Why an administrator declined it (optional; shown to whoever asked). */
+    declineReason: text('decline_reason'),
+    /** When whoever asked was told it is on the server (null: not yet). */
+    toldAt: integer('told_at'),
     createdAt: integer('created_at').notNull().default(now),
     updatedAt: integer('updated_at').notNull().default(now),
   },

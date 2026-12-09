@@ -79,6 +79,7 @@ async function main(): Promise<void> {
   ctx.cleanupScheduler.start();
   ctx.cloud.start();
   ctx.updates.start();
+  ctx.requests.start();
   directHttps.start();
   // A backup missed while Vidalune was off runs shortly after start, not in the middle of it.
   setTimeout(() => void ctx.backups.tick(), 2 * 60 * 1000).unref();

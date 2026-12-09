@@ -28,6 +28,11 @@ export const nav = {
   updateOther: 'Update it the way you installed it.',
   updateNotes: "What's new",
   updateLater: 'Later',
+  notices: 'Messages',
+  noticesUnread: 'Messages ({count} new)',
+  noticeAvailable: '{title} is here now',
+  noticeDeclined: 'Your request for {title} was declined',
+  noticeReason: 'Why: {reason}',
   updateCopy: 'Copy',
   updateCopied: 'Copied',
 };

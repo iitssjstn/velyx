@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { AdminScreen, Card, confirmThen, Pill, SmallButton, useAdminAction } from '../../components/Admin';
 import { DownloadBar } from '../../components/DownloadBar';
 import { Artwork } from '../../components/media';
-import { ErrorState, Loading, styles } from '../../components/ui';
+import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
 import { requestActions, type AdminRequest, type RequestAction } from '../../lib/admin';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
 import { useSession } from '../../lib/session';
@@ -18,16 +19,23 @@ export default function Requests() {
     refetchInterval: (query) => (query.state.data?.some((r) => r.download) ? DOWNLOAD_POLL_MS : false),
   });
   const act = useAdminAction(
-    ({ r, action }: { r: AdminRequest; action: RequestAction }) =>
-      action === 'cancel' ? api.del(`/api/admin/seerr/requests/${r.id}`) : api.post(`/api/admin/seerr/requests/${r.id}/${action}`),
+    ({ r, action, reason }: { r: AdminRequest; action: RequestAction; reason?: string }) =>
+      action === 'cancel' ? api.del(`/api/admin/seerr/requests/${r.id}`) : api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && reason?.trim() ? { reason: reason.trim() } : {}),
     [[serverUrl, 'admin'], [serverUrl, 'seerr']],
   );
+  // Declining asks first, with room to say why (whoever asked sees it).
+  const [declining, setDeclining] = useState<AdminRequest | null>(null);
+  const [reason, setReason] = useState('');
   if (q.isLoading) return <Loading />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const run = (r: AdminRequest, action: RequestAction) => {
     if (action === 'approve') return act.mutate({ r, action });
-    const message = action === 'cancel' ? t('admin.cancelConfirm', { title: r.title }) : t('admin.declineConfirm', { title: r.title });
-    confirmThen(message, action === 'cancel' ? t('admin.cancelRequest') : t('admin.decline'), t('common.cancel'), () => act.mutate({ r, action }));
+    if (action === 'decline') {
+      setReason('');
+      setDeclining(r);
+      return;
+    }
+    confirmThen(t('admin.cancelConfirm', { title: r.title }), t('admin.cancelRequest'), t('common.cancel'), () => act.mutate({ r, action }));
   };
   const label = { approve: t('admin.approve'), decline: t('admin.decline'), cancel: t('admin.cancelRequest') };
   return (
@@ -56,6 +64,26 @@ export default function Requests() {
           )}
         </Card>
       ))}
+      <Modal visible={!!declining} transparent animationType="fade" onRequestClose={() => setDeclining(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 }}>
+          <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 20, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+            <Text style={styles.title} accessibilityRole="header">{t('admin.declineConfirm', { title: declining?.title ?? '' })}</Text>
+            <Field label={t('admin.declineReason')} value={reason} onChangeText={setReason} maxLength={300} placeholder={t('admin.declineReasonHint')} multiline />
+            <Text style={[styles.muted, { fontSize: 13 }]}>{t('admin.declineTold')}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+              <Button label={t('common.cancel')} variant="ghost" onPress={() => setDeclining(null)} />
+              <Button
+                label={t('admin.decline')}
+                busy={act.isPending && act.variables?.action === 'decline'}
+                onPress={() => {
+                  if (!declining) return;
+                  act.mutate({ r: declining, action: 'decline', reason }, { onSettled: () => setDeclining(null) });
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </AdminScreen>
   );
 }
