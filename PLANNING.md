@@ -2317,6 +2317,8 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   App Store-beoordeling). Nog niet bouwen tot de eigenaar kiest.
   Besluit eigenaar (5 dec): AirPlay en Apple laten liggen; "ik ben het tot nu toe nog steeds voor mijzelf aan het maken",
   pas bekijken als er meer gebruikers komen.
+  Eigenaar (9 dec): een iOS-app kost nu te veel (Apple Developer Program, 100 dollar per jaar) en is "het nu nog niet
+  waard voor mij alleen". Niet voorstellen tot er meer gebruikers zijn; iPhone en iPad gebruiken de website.
 
 - **Foutcode 2100 bij wisselen tijdens casten bestaat nog** (eigenaar 22 okt, na 0.19.90: vanuit de app casten, een
   serie afspelen, tijdens het afspelen een andere serie kiezen → "Media control channel status code 2100" in de app).
