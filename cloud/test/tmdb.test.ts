@@ -174,6 +174,35 @@ describe('metadata through vidalune.com', () => {
     expect(tmdb.asked.some((a) => a.startsWith('/tv/1396/content_ratings'))).toBe(true);
   });
 
+  it('passes on the catalog questions (rows, search, recommendations) and nothing beyond them', () => {
+    const ok: Array<{ path: string; params: Record<string, string | number> }> = [
+      { path: '/trending/all/day', params: { page: 2, language: 'nl-NL' } },
+      { path: '/discover/movie', params: { page: 1, language: 'en-US', sort_by: 'popularity.desc', include_adult: 'false', with_genres: '28' } },
+      { path: '/discover/tv', params: { page: 1, language: 'en-US', sort_by: 'popularity.desc', include_adult: 'false', 'first_air_date.gte': '2026-12-09' } },
+      { path: '/discover/movie', params: { page: 3, 'primary_release_date.gte': '2026-12-09' } },
+      { path: '/search/multi', params: { query: 'matrix', page: 1, language: 'nl-NL', include_adult: 'false' } },
+      { path: '/movie/603/recommendations', params: { page: 1, language: 'nl-NL' } },
+      { path: '/tv/1399/recommendations', params: {} },
+    ];
+    for (const q of ok) expect(() => questionKey(q), JSON.stringify(q)).not.toThrow();
+    const bad: Array<{ path: string; params: Record<string, string | number> }> = [
+      { path: '/trending/all/week', params: {} },
+      { path: '/trending/person/day', params: {} },
+      { path: '/discover/movie', params: { include_adult: 'true' } },
+      { path: '/discover/movie', params: { sort_by: 'revenue.desc' } },
+      { path: '/discover/movie', params: { with_genres: '28|12' } },
+      { path: '/discover/movie', params: { 'primary_release_date.gte': 'today' } },
+      { path: '/discover/movie', params: { with_cast: '31' } },
+      { path: '/discover/movie', params: { page: 501 } },
+      { path: '/search/multi', params: {} },
+      { path: '/search/multi', params: { query: 'x', include_adult: 'true' } },
+      { path: '/search/person', params: { query: 'x' } },
+      { path: '/movie/603/recommendations', params: { query: 'x' } },
+      { path: '/movie/603/similar', params: {} },
+    ];
+    for (const q of bad) expect(() => questionKey(q), JSON.stringify(q)).toThrow();
+  });
+
   it('keeps the same cache key for the same question, whatever order its parameters come in', () => {
     expect(questionKey({ path: '/search/tv', params: { query: 'Severance', language: 'en-US', first_air_date_year: 2022 } })).toBe(questionKey({ path: '/search/tv', params: { first_air_date_year: '2022', language: 'en-US', query: 'Severance' } }));
   });

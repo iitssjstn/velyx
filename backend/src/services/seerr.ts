@@ -8,7 +8,12 @@ const TIMEOUT_MS = 8000;
 /** How long a catalog row is kept before Seerr is asked again. */
 const DISCOVER_FRESH_MS = 30 * 60_000;
 /** Rows scroll on, but not without end. */
-const MAX_PAGES = 20;
+export const MAX_PAGES = 20;
+/** Where requests stand is read from this many of Seerr's newest requests (pages of this size). */
+const STATE_PAGES = 5;
+const STATE_PAGE_SIZE = 100;
+/** How long where requests stand is used for catalog rows from TMDB. */
+const STATES_FRESH_MS = 60_000;
 
 /** Where a request stands, as Vidalune shows it. */
 export type RequestState = 'requested' | 'approved' | 'processing' | 'available' | 'partiallyAvailable' | 'declined' | 'failed';
@@ -133,6 +138,28 @@ export function requestState(requestStatus: number | undefined, mediaStatus: num
 
 const yearOf = (d: unknown) => (typeof d === 'string' && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null);
 
+/** Where one season of a show stands in Seerr (null: nothing asked for it). */
+function seasonStateOf(media: RawMedia | undefined, n: number): RequestState | null {
+  const st = media?.seasons?.find((m) => m.seasonNumber === n)?.status;
+  // Seasons carry the media numbers: 2 pending, 3 processing, 4 partly, 5 available.
+  if (st === 5) return 'available';
+  if (st === 4) return 'partiallyAvailable';
+  if (st === 3) return 'processing';
+  // Requested but not approved yet: only the request names the season (Seerr adds it to the
+  // title's seasons once approved). The latest request for it says where it stands.
+  const asked = ownRequests(media).filter((r) => r.seasons?.some((s) => s.seasonNumber === n));
+  const last = asked[asked.length - 1];
+  if (last) return requestState(last.status, undefined);
+  return st === 2 ? 'requested' : null;
+}
+
+/** What Seerr knows of one title: where it (and each season) stands, and how far fetching it is. */
+export interface SeerrRecord {
+  state: RequestState | null;
+  season: (n: number) => RequestState | null;
+  download: Download | null;
+}
+
 function mediaState(media: RawMedia | undefined): RequestState | null {
   if (!media) return null;
   const requests = ownRequests(media);
@@ -247,19 +274,7 @@ export class SeerrService {
     const x = await this.call<Record<string, unknown>>('GET', `/${mediaType}/${tmdbId}?language=${encodeURIComponent(language)}`);
     const seasons = Array.isArray(x.seasons) ? (x.seasons as Array<{ seasonNumber?: number; episodeCount?: number; name?: string }>) : [];
     const media = x.mediaInfo as RawMedia | undefined;
-    const seasonState = (n: number): RequestState | null => {
-      const st = media?.seasons?.find((m) => m.seasonNumber === n)?.status;
-      // Seasons carry the media numbers: 2 pending, 3 processing, 4 partly, 5 available.
-      if (st === 5) return 'available';
-      if (st === 4) return 'partiallyAvailable';
-      if (st === 3) return 'processing';
-      // Requested but not approved yet: only the request names the season (Seerr adds it to the
-      // title's seasons once approved). The latest request for it says where it stands.
-      const asked = ownRequests(media).filter((r) => r.seasons?.some((s) => s.seasonNumber === n));
-      const last = asked[asked.length - 1];
-      if (last) return requestState(last.status, undefined);
-      return st === 2 ? 'requested' : null;
-    };
+    const seasonState = (n: number) => seasonStateOf(media, n);
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
     const credits = (x.credits as { cast?: Array<Record<string, unknown>> } | undefined)?.cast ?? [];
     const votes = typeof x.voteCount === 'number' ? x.voteCount : 0;
@@ -295,6 +310,46 @@ export class SeerrService {
   async recommendations(mediaType: 'movie' | 'tv', tmdbId: number, language: string): Promise<SeerrPage> {
     return this.list(`/${mediaType}/${tmdbId}/recommendations?page=1&language=${encodeURIComponent(language)}`, 1, mediaType);
   }
+
+  /**
+   * Where one title stands in Seerr, for a catalog page whose details come from TMDB (Seerr is asked
+   * nothing about the title itself, only about its requests).
+   */
+  async record(mediaType: 'movie' | 'tv', tmdbId: number): Promise<SeerrRecord> {
+    const media = (await this.media(mediaType, tmdbId)) ?? undefined;
+    return { state: mediaState(media), season: (n) => seasonStateOf(media, n), download: downloadProgress(media?.downloadStatus) };
+  }
+
+  /**
+   * Where the titles asked for through Seerr stand ("movie:603" → state), for catalog rows that come
+   * from TMDB: the latest requests (a few pages), kept a minute and forgotten when one is made or
+   * cancelled here. What is in the library is not in it: this server decides that itself.
+   */
+  async knownStates(): Promise<Map<string, RequestState>> {
+    const now = Date.now();
+    if (this.states && this.states.until > now) return this.states.map;
+    const map = new Map<string, RequestState>();
+    for (let page = 0; page < STATE_PAGES; page++) {
+      const r = await this.call<{ pageInfo?: { pages?: number }; results?: Array<{ status?: number; is4k?: boolean; media?: { tmdbId?: number; mediaType?: string; status?: number } }> }>(
+        'GET',
+        `/request?take=${STATE_PAGE_SIZE}&skip=${page * STATE_PAGE_SIZE}&filter=all&sort=added`,
+      );
+      // Newest first: the first request seen for a title is the latest one.
+      for (const req of r.results ?? []) {
+        const m = req.media;
+        if (req.is4k || !m || (m.mediaType !== 'movie' && m.mediaType !== 'tv') || !Number.isInteger(m.tmdbId)) continue;
+        const key = `${m.mediaType}:${m.tmdbId}`;
+        if (map.has(key)) continue;
+        const state = requestState(req.status, m.status);
+        if (state) map.set(key, state);
+      }
+      if ((r.results?.length ?? 0) < STATE_PAGE_SIZE || page + 1 >= (r.pageInfo?.pages ?? 1)) break;
+    }
+    this.states = { until: now + STATES_FRESH_MS, map };
+    return map;
+  }
+
+  private states: { until: number; map: Map<string, RequestState> } | null = null;
 
   /** Seerr's own record of a title: its id there, where it stands, and its requests (null: none). */
   private async media(mediaType: 'movie' | 'tv', tmdbId: number): Promise<RawMedia | null> {
@@ -365,6 +420,7 @@ export class SeerrService {
   /** Something was requested or cancelled: the catalog rows show it at once, not in half an hour. */
   forget(): void {
     this.cache.clear();
+    this.states = null;
   }
 
   /** Requests a movie, or (all or some) seasons of a show. Returns Seerr's request id and its state. */

@@ -306,6 +306,11 @@ export class TmdbClient {
     return pickTrailer(r.results ?? [], base);
   }
 
+  /** Any other question Vidalune asks TMDB (the catalog: trending, discover, search, recommendations). */
+  ask<T>(pathname: string, params: Record<string, string | number | undefined>): Promise<T> {
+    return this.request<T>(pathname, params);
+  }
+
   /** The metadata language setting ("en-US"). */
   language(): string {
     return this.opts.getLanguage();

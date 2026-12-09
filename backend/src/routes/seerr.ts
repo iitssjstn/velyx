@@ -150,7 +150,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   app.get('/api/seerr/search', seerrUser, async (request) => {
     const q = z.object({ q: z.string().trim().min(1).max(100), page: z.coerce.number().int().min(1).max(20).default(1) }).parse(request.query);
-    const r = await ctx.seerr.search(q.q, q.page, lang(request.user!.language));
+    const r = await ctx.discover.search(q.q, q.page, lang(request.user!.language));
     return { ...r, results: withLibrary(r.results, request.user!) };
   });
 
@@ -164,7 +164,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       })
       .refine((x) => x.genre === undefined || x.row === 'movies' || x.row === 'tv', 'Only movies and shows have genres.')
       .parse(request.query);
-    const r = await ctx.seerr.discover({ kind: q.row, genre: q.genre }, q.page, lang(request.user!.language));
+    const r = await ctx.discover.discover({ kind: q.row, genre: q.genre }, q.page, lang(request.user!.language));
     return { ...r, results: withLibrary(r.results, request.user!) };
   });
 
@@ -173,7 +173,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
    * Seerr knows is kept a few minutes (the page asks on every visit); what is here is looked up fresh.
    * Seerr away: the button stays (true), as before.
    */
-  const showDetails = new Map<number, { at: number; details: Awaited<ReturnType<typeof ctx.seerr.details>> }>();
+  const showDetails = new Map<number, { at: number; details: Awaited<ReturnType<typeof ctx.discover.title>> }>();
   const forget = (mediaType: string, id: number) => {
     if (mediaType === 'tv') showDetails.delete(id);
   };
@@ -182,7 +182,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     let hit = showDetails.get(p.id);
     if (!hit || Date.now() - hit.at > SHOW_FRESH_MS) {
       try {
-        hit = { at: Date.now(), details: await ctx.seerr.details('tv', p.id, lang(request.user!.language)) };
+        hit = { at: Date.now(), details: await ctx.discover.title('tv', p.id, lang(request.user!.language)) };
       } catch {
         return { open: true };
       }
@@ -196,7 +196,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   app.get('/api/seerr/:type/:id', seerrUser, async (request) => {
     const p = z.object({ type: mediaType, id: tmdbId }).parse(request.params);
-    const d = await ctx.seerr.details(p.type, p.id, lang(request.user!.language));
+    const d = await ctx.discover.title(p.type, p.id, lang(request.user!.language));
     return withLibrary([d], request.user!)[0];
   });
 
@@ -211,7 +211,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const key = `${p.type}/${p.id}`;
     let hit = titleDownloads.get(key);
     if (!hit || Date.now() - hit.at > DOWNLOAD_FRESH_MS) {
-      hit = { at: Date.now(), download: ctx.seerr.details(p.type, p.id, 'en').then((d) => d.download, () => null) };
+      hit = { at: Date.now(), download: ctx.seerr.record(p.type, p.id).then((r) => r.download, () => null) };
       titleDownloads.delete(key);
       titleDownloads.set(key, hit);
       if (titleDownloads.size > 500) titleDownloads.delete(titleDownloads.keys().next().value!);
@@ -228,7 +228,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   /** Titles like this one, for its page (what is here opens straight away). */
   app.get('/api/seerr/:type/:id/recommendations', seerrUser, async (request) => {
     const p = z.object({ type: mediaType, id: tmdbId }).parse(request.params);
-    const r = await ctx.seerr.recommendations(p.type, p.id, lang(request.user!.language));
+    const r = await ctx.discover.recommendations(p.type, p.id, lang(request.user!.language));
     return { ...r, results: withLibrary(r.results, request.user!) };
   });
 
@@ -239,15 +239,15 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const now = Date.now();
     const mine = (recent.get(user.id) ?? []).filter((t) => t > now - 3_600_000);
     if (mine.length >= REQUESTS_PER_HOUR) throw new HttpError(429, 'You made many requests in the last hour. Try again later.');
-    // Title and poster from Seerr itself (never taken from the browser).
-    let d = await ctx.seerr.details(body.mediaType, body.tmdbId, lang(user.language));
+    // Title and poster from the catalog itself (never taken from the browser).
+    let d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
     // A movie here is here; of a show, only the seasons that are here (the others can be requested).
     // Here in a library this user cannot see: not fetched twice, but not said where it is either.
     if (body.mediaType === 'movie' && inLibrary([d], user)(d) !== null) throw new HttpError(409, 'This is already in the library.');
     if (body.mediaType === 'movie' && inLibrary([d])(d) !== null) throw new HttpError(409, 'This cannot be requested.');
     // Removed from this library but still (partly) available in Seerr: Seerr forgets it first, so it
     // can be requested again.
-    if (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId)) d = await ctx.seerr.details(body.mediaType, body.tmdbId, lang(user.language));
+    if (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId)) d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
     // A show with seasons requested before: only the others can be asked for.
     let seasons = body.seasons;
     if (body.mediaType === 'tv') {

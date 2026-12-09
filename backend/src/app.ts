@@ -54,6 +54,7 @@ import { NotificationService } from './services/notifications.js';
 import { CleanupScheduler } from './services/cleanup-scheduler.js';
 import { CloudService } from './services/cloud.js';
 import { SeerrService } from './services/seerr.js';
+import { DiscoverCatalog } from './services/discover-catalog.js';
 import { ArrService } from './services/arr.js';
 import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
@@ -124,6 +125,8 @@ export interface AppContext {
   sharedDetection: SharedDetection;
   /** Requests through Seerr (optional). */
   seerr: SeerrService;
+  /** Titles outside the library (rows, search, their pages): from TMDB, or from Seerr without it. */
+  discover: DiscoverCatalog;
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
   /** Serial queue for persistent playback-compatible media copies. */
@@ -284,8 +287,13 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   for (const k of ['openSubtitlesApiKey', 'openSubtitlesUsername', 'openSubtitlesPassword'] as const) if (settings.get()[k]) settings.delete(k);
   const openSubtitles = new OpenSubtitlesClient({ vidalune: cloud });
   const seerr = new SeerrService({ settings, fetchImpl: opts.fetchImpl });
+  // Its own queue to TMDB: browsing the catalog does not wait behind a library scan.
+  const discover = new DiscoverCatalog(
+    new TmdbClient({ getApiKey: () => settings.tmdbKey(), vidalune: vidaluneTmdb, getLanguage: () => settings.tmdbLanguage(), fetchImpl: opts.fetchImpl, minIntervalMs: opts.tmdbMinIntervalMs }),
+    seerr,
+  );
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, arr, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

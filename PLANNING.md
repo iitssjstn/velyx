@@ -1678,6 +1678,25 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Eigenaar (9 dec): "Alles is geupdate" (server, accountservice en app op 0.20.25). Aftellen en datum op telefoon en
   tv nog te bekijken.
 
+## Versie 0.20.26 (catalogus rechtstreeks van TMDB; stap 1 van Seerr eruit)
+
+- Eigenaar (9 dec): "Ja doe maar", na het voorstel om Seerr in drie stappen eruit te halen (zie "Seerr eruit" onder
+  "Gemeld tijdens het testen"). Dit is stap 1: de catalogus komt van TMDB, Seerr blijft voor de aanvragen.
+- Server: `DiscoverCatalog` (`services/discover-catalog.ts`) haalt rijen (trending, populair, binnenkort, genres), zoeken
+  buiten de bibliotheek, de pagina van een titel en vergelijkbare titels bij TMDB (eigen sleutel of via vidalune.com,
+  eigen wachtrij, in de taal van de kijker); rijen 30 minuten, details 10 minuten bewaard. Waar een aanvraag staat komt
+  van Seerr: één lijst met de recente aanvragen (5 × 100, een minuut bewaard, gewist na aanvragen/annuleren;
+  `SeerrService.knownStates`) en per titel status, seizoenen en voortgang (`record`). Seerr plat: rijen en pagina's
+  blijven, zonder status. Zonder TMDB alles via Seerr zoals voorheen. Antwoorden ongewijzigd, dus website en app niet
+  veranderd.
+- Accountservice: de nieuwe vragen toegestaan in `cloud/src/tmdb.ts` (`/trending/all/day`, `/discover/movie|tv`,
+  `/search/multi`, `/{type}/{id}/recommendations`, Zod strikt).
+- Tests: backend `discover-catalog.test.ts` (6), cloud `tmdb.test.ts`. Backend 766, cloud 243 tests; typechecks slagen.
+- Versie 0.20.26 in alle `package.json`'s, `app/app.json` (versionCode 20026) en beide lockfiles. Server en
+  accountservice veranderen, de app niet. Na de release: **eerst de accountservice bijwerken** (anders geeft
+  vidalune.com 400 op de nieuwe vragen en blijven de rijen leeg), dan de server.
+- Stap 2 (aanvragen rechtstreeks naar Sonarr/Radarr) en stap 3 (Seerr weg) pas als de eigenaar het zegt.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
