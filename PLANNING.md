@@ -1771,6 +1771,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   op verzoek van de eigenaar ("Merge het maar als alles groen is"; alle checks groen). Eigenaar (9 dec): "Alles is
   geupdate". Meldingen, reden bij afwijzen en anime nog te bekijken met een echte Sonarr/Radarr.
 
+## Versie 0.20.28 (vensters vanuit de bovenbalk vallen niet meer buiten beeld)
+
+- Eigenaar (9 dec, screenshot van het meldingenvenster bovenin half buiten beeld: "denk dat dit de issue is"; daarna
+  "Ja bouw het maar"). Oorzaak: de bovenbalk heeft `backdrop-blur`, waardoor een `fixed` venster dat daarin geopend wordt
+  de balk als kader krijgt; het venster stond gecentreerd op de 64 hoge balk, bovenkant buiten beeld. Gold voor het
+  meldingenvenster (0.20.27) en het venster van een nieuwe versie (0.20.24). Nu tekent `Modal` zich met `createPortal`
+  op de pagina zelf (`document.body`), dus elk venster staat in het midden van het scherm, waar het ook geopend wordt.
+  Alleen de website. Test (`components.test.tsx`) faalt op de oude code. Frontend 474 tests, typecheck en lint (0 fouten,
+  4 bekende waarschuwingen) slagen. Los hiervan: het strookje onder de zijbalk van Beheer (nog niet bouwen).
+- Oude meldingen na de update ("Oppenheimer is here now, 2 minutes ago"): bij de eerste ronde telden Seerr-aanvragen
+  die al beschikbaar waren maar nog niet als beschikbaar bewaard stonden als nieuw. Eenmalig; niet aangepast.
+- Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Alleen de website
+  verandert. Na de release: server en accountservice (website) bijwerken.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
