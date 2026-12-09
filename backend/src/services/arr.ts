@@ -151,7 +151,7 @@ export class ArrService {
    * has the show already, those seasons looked for too (the others stay as they are).
    */
   async addSeries(
-    show: { tvdbId: number; title: string; year: number | null; seasons: number[] },
+    show: { tvdbId: number; title: string; year: number | null; seasons: number[]; anime?: boolean },
     wanted: number[],
     target: { qualityProfileId: number; rootFolder: string },
   ): Promise<void> {
@@ -180,7 +180,8 @@ export class ArrService {
         ...(languageProfileId ? { languageProfileId } : {}),
         rootFolderPath: target.rootFolder,
         seasonFolder: true,
-        seriesType: 'standard',
+        // Anime: Sonarr numbers its episodes the way anime releases do (absolute), so none are missed.
+        seriesType: show.anime ? 'anime' : 'standard',
         monitored: true,
         seasons: all.map((n) => ({ seasonNumber: n, monitored: want.has(n) })),
         addOptions: { ignoreEpisodesWithFiles: true, searchForMissingEpisodes: true },

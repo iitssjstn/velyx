@@ -45,6 +45,7 @@ export default function MyRequests() {
                 <Text style={styles.muted}>{r.mediaType === 'movie' ? t('request.movie') : t('request.show')} · {new Date(r.createdAt).toLocaleDateString()}</Text>
                 <Pill text={t(`admin.state.${r.state}`)} tone={r.state === 'removed' ? 'muted' : requestTone(r.state)} />
                 {r.download ? <DownloadBar download={r.download} title={r.title} /> : null}
+                {r.state === 'declined' && r.declineReason ? <Text style={styles.muted}>{t('notices.why', { reason: r.declineReason })}</Text> : null}
               </View>
             </View>
           </Card>

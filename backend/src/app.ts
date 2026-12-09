@@ -57,6 +57,7 @@ import { SeerrService } from './services/seerr.js';
 import { DiscoverCatalog } from './services/discover-catalog.js';
 import { ArrService } from './services/arr.js';
 import { RequestDesk } from './services/requests.js';
+import { UserNotices } from './services/user-notices.js';
 import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
 import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
@@ -131,6 +132,7 @@ export interface AppContext {
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
   requests: RequestDesk;
+  notices: UserNotices;
   /** Serial queue for persistent playback-compatible media copies. */
   optimizations: OptimizationService;
   /** Converting video (opt-in) and the encoders this server has. */
@@ -192,6 +194,8 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const probe = limitProber(opts.prober ?? createFfprobe(config.ffprobePath), config.scanConcurrency);
   const scanner = new LibraryScanner(db, probe, metadata, config.scanConcurrency);
   const streams = new StreamTracker(db);
+  // Set once the request desk exists (below): after a scan, what was asked for may be here now.
+  let sweepRequests = () => {};
   const scans: ScanManager = new ScanManager(db, scanner, {
     playbackActive: () => streams.active().length > 0,
     deferWhilePlaying: () => settings.get().deferScansWhilePlaying,
@@ -202,6 +206,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
       cleanupScheduler.run();
       subtitlePrefetch.poke();
       thumbnails.poke();
+      sweepRequests();
     },
     onScanDone: (libraryId, summary) => {
       if (summary.added > 0) notifications.notify('newMedia', { library: libraryName(libraryId), count: summary.added });
@@ -295,9 +300,11 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     seerr,
   );
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  const requests = new RequestDesk(db, settings, arr, seerr, tmdb);
+  const notices = new UserNotices(db);
+  const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices);
+  sweepRequests = () => void requests.sweep();
   discover.states = requests;
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, requests, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {
@@ -338,7 +345,10 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     trustProxy: trustProxy(ctx.config.trustProxy),
     bodyLimit: 4 * 1024 * 1024,
   });
-  app.addHook('onClose', async () => ctx.optimizations.stop());
+  app.addHook('onClose', async () => {
+    ctx.requests.stop();
+    await ctx.optimizations.stop();
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: {

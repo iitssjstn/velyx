@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
-import { seerrRequests } from '../src/db/schema.js';
+import { readFileSync } from 'node:fs';
+import { libraries, mediaFiles, movies, seerrRequests, settings } from '../src/db/schema.js';
+import { isAnime } from '../src/services/requests.js';
+import { eq } from 'drizzle-orm';
 
 // Stand-ins for TMDB, Seerr, Radarr and Sonarr. Requests go to Seerr until Vidalune is chosen; then
 // Vidalune keeps them and sends approved ones to Radarr/Sonarr itself.
@@ -40,6 +43,8 @@ const fake = async (url: string, init?: RequestInit) => {
           { season_number: 3, episode_count: 10 },
         ],
       });
+    if (p === '/tv/1429')
+      return json({ id: 1429, name: 'Attack on Titan', first_air_date: '2013-04-07', overview: 'z', poster_path: '/a.jpg', genres: [{ id: 16, name: 'Animation' }], original_language: 'ja', origin_country: ['JP'], external_ids: { tvdb_id: 267440 }, seasons: [{ season_number: 1, episode_count: 25 }] });
     if (p === '/trending/all/day') return json({ page: 1, total_pages: 1, results: [{ id: 603, media_type: 'movie', title: 'The Matrix', release_date: '1999-03-30' }] });
     return json({ status_message: 'not found' }, 404);
   }
@@ -126,15 +131,16 @@ describe('requests without Seerr', () => {
     expect((await req('GET', '/api/admin/requests', viewer.cookie)).statusCode).toBe(403);
     expect((await req('PUT', '/api/admin/requests', viewer.cookie, { via: 'vidalune', autoApprove: true })).statusCode).toBe(403);
     expect((await req('GET', '/api/admin/requests/radarr/options', viewer.cookie)).statusCode).toBe(403);
-    // Seerr stays the default: nothing changes until an administrator chooses Vidalune.
-    expect((await req('GET', '/api/admin/requests')).json()).toMatchObject({ via: 'seerr', autoApprove: false, seerr: true, radarr: { connected: true, ready: false } });
+    // A new server starts on Vidalune, but requests go to Seerr until Radarr or Sonarr has a profile and folder.
+    expect((await req('GET', '/api/admin/requests')).json()).toMatchObject({ via: 'vidalune', autoApprove: false, seerr: true, radarr: { connected: true, ready: false } });
+    expect((await req('GET', '/api/seerr', viewer.cookie)).json().via).toEqual({ movie: 'seerr', tv: 'seerr' });
     expect((await req('GET', '/api/admin/requests/radarr/options')).json()).toEqual({ profiles: [{ id: 4, name: 'HD-1080p' }, { id: 6, name: 'Ultra-HD' }], folders: [{ path: '/movies', freeSpace: 1e12 }] });
     // Not without a profile and folder; not with ones Radarr does not have; nothing extra.
     expect((await req('PUT', '/api/admin/requests', admin, { via: 'vidalune', autoApprove: false })).statusCode).toBe(400);
     expect((await vidalune({ radarr: { qualityProfileId: 99, rootFolder: '/movies' } })).statusCode).toBe(400);
     expect((await vidalune({ radarr: { qualityProfileId: 4, rootFolder: '/elsewhere' } })).statusCode).toBe(400);
     expect((await vidalune({ extra: true })).statusCode).toBe(400);
-    expect((await req('GET', '/api/admin/requests')).json().via).toBe('seerr');
+    expect((await req('GET', '/api/admin/requests')).json().via).toBe('vidalune');
     const ok = await vidalune();
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ via: 'vidalune', radarr: { qualityProfileId: 4, rootFolder: '/movies', ready: true }, sonarr: { ready: true }, imported: 0 });
@@ -274,5 +280,92 @@ describe('requests without Seerr', () => {
     const row = await req('GET', '/api/seerr/discover?row=trending', viewer.cookie);
     expect(row.statusCode).toBe(200);
     expect(row.json().results[0]).toMatchObject({ tmdbId: 604, title: 'From Seerr' });
+  });
+
+  const movieHere = (tmdbId: number, title: string) => {
+    const lib = env.ctx.db.insert(libraries).values({ name: 'Movies', type: 'movies', path: env.mediaDir }).returning().get();
+    const m = env.ctx.db.insert(movies).values({ libraryId: lib.id, groupKey: title, title, sortTitle: title.toLowerCase(), parsedTitle: title, tmdbId }).returning().get();
+    env.ctx.db.insert(mediaFiles).values({ libraryId: lib.id, movieId: m.id, path: `${env.mediaDir}/${title}.mkv`, size: 1, mtimeMs: 1 }).run();
+    return m;
+  };
+
+  it('tells whoever asked, once, when it is on the server', async () => {
+    await vidalune({ autoApprove: true });
+    await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 });
+    expect((await req('GET', '/api/notices', viewer.cookie)).json()).toEqual({ items: [], unread: 0 });
+    const m = movieHere(603, 'The Matrix');
+    // Nobody looks at a list: the round after a scan (or every quarter of an hour) finds it.
+    await env.ctx.requests.sweep();
+    const mine = (await req('GET', '/api/notices', viewer.cookie)).json();
+    expect(mine.unread).toBe(1);
+    expect(mine.items).toEqual([expect.objectContaining({ kind: 'requestAvailable', title: 'The Matrix', mediaType: 'movie', tmdbId: 603, local: { type: 'movie', id: m.id }, read: false })]);
+    expect(env.ctx.db.select().from(seerrRequests).get()!.state).toBe('available');
+    // Not twice, also not through the list of requests.
+    await env.ctx.requests.sweep();
+    env.ctx.db.update(seerrRequests).set({ updatedAt: 0 }).run();
+    await req('GET', '/api/seerr/requests', viewer.cookie);
+    expect((await req('GET', '/api/notices', viewer.cookie)).json().items).toHaveLength(1);
+    // Someone else sees none of it; reading clears the count.
+    expect((await req('GET', '/api/notices', admin)).json().items).toEqual([]);
+    expect((await req('POST', '/api/notices/read', viewer.cookie, { extra: 1 })).statusCode).toBe(400);
+    expect((await req('POST', '/api/notices/read', viewer.cookie, {})).statusCode).toBe(200);
+    expect((await req('GET', '/api/notices', viewer.cookie)).json()).toMatchObject({ unread: 0, items: [{ read: true }] });
+    expect((await env.app.inject({ url: '/api/notices' })).statusCode).toBe(401);
+  });
+
+  it('tells whoever asked through the list as well, when it arrived while they looked', async () => {
+    await vidalune({ autoApprove: true });
+    await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 });
+    movieHere(603, 'The Matrix');
+    env.ctx.db.update(seerrRequests).set({ updatedAt: 0 }).run();
+    expect((await req('GET', '/api/seerr/requests', viewer.cookie)).json()[0].state).toBe('available');
+    expect((await req('GET', '/api/notices', viewer.cookie)).json().unread).toBe(1);
+  });
+
+  it('lets an administrator say why a request is declined, which whoever asked sees', async () => {
+    await vidalune();
+    const made = (await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json();
+    expect((await req('POST', `/api/admin/seerr/requests/${made.id}/decline`, admin, { reason: 'x'.repeat(301) })).statusCode).toBe(400);
+    expect((await req('POST', `/api/admin/seerr/requests/${made.id}/decline`, admin, { reason: 'ok', other: 1 })).statusCode).toBe(400);
+    const declined = await req('POST', `/api/admin/seerr/requests/${made.id}/decline`, admin, { reason: '  Not on any service  ' });
+    expect(declined.json()).toMatchObject({ state: 'declined', declineReason: 'Not on any service' });
+    expect((await req('GET', '/api/seerr/requests', viewer.cookie)).json()[0]).toMatchObject({ state: 'declined', declineReason: 'Not on any service' });
+    expect((await req('GET', '/api/notices', viewer.cookie)).json().items).toEqual([expect.objectContaining({ kind: 'requestDeclined', title: 'The Matrix', reason: 'Not on any service', local: null })]);
+    // Without a reason it may be declined too.
+    const next = (await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json();
+    expect((await req('POST', `/api/admin/seerr/requests/${next.id}/decline`)).json()).toMatchObject({ state: 'declined', declineReason: null });
+    expect((await req('GET', '/api/notices', viewer.cookie)).json().items[0]).toMatchObject({ kind: 'requestDeclined', reason: null });
+  });
+
+  it('tells administrators about a request that waits for them, not about one approved straight away', async () => {
+    await vidalune();
+    await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 });
+    const bell = (await req('GET', '/api/admin/notifications')).json();
+    expect(bell.items).toEqual([expect.objectContaining({ event: 'requestNew', title: 'New request: The Matrix (1999)', body: 'viewer asked for it. Approve or decline it under Requests.' })]);
+    await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [1] });
+    expect((await req('GET', '/api/admin/notifications')).json().items).toHaveLength(1);
+  });
+
+  it('keeps Seerr for a server from before (with users), Vidalune for a new one', async () => {
+    expect(env.ctx.settings.get().requests.via).toBe('vidalune');
+    // The last statement of migration 0038, on a server that has users already.
+    const sql = readFileSync(new URL('../drizzle/0038_request_notices.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').map((x) => x.trim());
+    env.ctx.db.delete(settings).where(eq(settings.key, 'requests')).run();
+    env.ctx.db.run(sql[sql.length - 1]!);
+    env.ctx.settings.update({});
+    expect(env.ctx.settings.get().requests).toMatchObject({ via: 'seerr', radarr: { qualityProfileId: null } });
+  });
+
+  it('adds Japanese animation to Sonarr as anime, other shows as standard', async () => {
+    await vidalune();
+    await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1429, seasons: [1] });
+    expect(arrCalls.find((c) => c.method === 'POST' && c.path === 'series')?.body).toMatchObject({ tvdbId: 267440, seriesType: 'anime' });
+    arrCalls = [];
+    await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [1] });
+    expect(arrCalls.find((c) => c.method === 'POST' && c.path === 'series')?.body).toMatchObject({ tvdbId: 121361, seriesType: 'standard' });
+    // Animation from elsewhere, or a Japanese drama, is not anime.
+    expect(isAnime({ genres: [{ id: 16, name: 'Animation' }], original_language: 'en', origin_country: ['US'] })).toBe(false);
+    expect(isAnime({ genres: [{ id: 18, name: 'Drama' }], original_language: 'ja', origin_country: ['JP'] })).toBe(false);
+    expect(isAnime({ genres: [{ id: 16, name: 'Animation' }], origin_country: ['JP'] })).toBe(true);
   });
 });

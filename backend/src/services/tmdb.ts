@@ -68,6 +68,8 @@ export interface TmdbTvDetails {
   id: number;
   name: string;
   original_name?: string;
+  original_language?: string;
+  origin_country?: string[];
   overview?: string;
   first_air_date?: string;
   status?: string;

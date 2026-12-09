@@ -15,6 +15,7 @@ export const notifications: Messages['notifications'] = {
     storageLow: 'De schijfruimte raakt op',
     inviteAccepted: 'Iemand neemt een uitnodiging aan',
     segmentReport: 'Een kijker meldt dat een intro, recap of aftiteling niet klopt',
+    requestNew: 'Iemand vraagt een film of serie aan die op jouw goedkeuring wacht',
   },
   saved: 'Meldingsinstellingen opgeslagen.',
   discordTitle: 'Discord (optioneel)',

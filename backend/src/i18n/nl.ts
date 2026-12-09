@@ -361,6 +361,8 @@ export const nl: Record<string, string> = {
   'Signed in with {email} as user {username}. You can change their libraries under Users.': 'Ingelogd met {email} als gebruiker {username}. Bibliotheken pas je aan onder Gebruikers.',
   '{part} of {show} {episode}: a viewer says it is not right': '{part} van {show} {episode}: een kijker meldt dat het niet klopt',
   '{user}: the {part} {problem}. Check it under Intros & credits.': '{user}: de {part} {problem}. Bekijk het onder Intro\'s en aftiteling.',
+  'New request: {title}': 'Nieuwe aanvraag: {title}',
+  '{user} asked for it. Approve or decline it under Requests.': '{user} vroeg erom. Keur hem goed of wijs hem af onder Aanvragen.',
   Recap: 'Recap',
   Intro: 'Intro',
   Credits: 'Aftiteling',

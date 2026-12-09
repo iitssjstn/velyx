@@ -12,6 +12,7 @@ import { TV } from '../../components/screen';
 import { TvHome } from '../../components/TvHome';
 import { CastIcon } from '../../components/CastIcon';
 import { UpdateBadge } from '../../components/UpdateBadge';
+import { NoticeBadge } from '../../components/NoticeBadge';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
 import type { HomeData } from '../../lib/types';
@@ -38,6 +39,7 @@ export default function Home() {
             <Logo />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <UpdateBadge size={26} />
+              <NoticeBadge size={26} />
               <CastIcon size={26} color={colors.ink} />
             </View>
           </View>
@@ -64,6 +66,7 @@ export default function Home() {
             <Logo />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <UpdateBadge size={26} />
+              <NoticeBadge size={26} />
               <CastIcon size={26} color={colors.ink} />
             </View>
           </View>

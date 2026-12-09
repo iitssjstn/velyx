@@ -71,6 +71,8 @@ export interface MyRequest {
   /** How far fetching it is (null: nothing is being fetched). */
   download?: Download | null;
   createdAt: number;
+  /** Why an administrator declined it (when they said). */
+  declineReason?: string | null;
 }
 
 const TONE: Record<RequestState, string> = {

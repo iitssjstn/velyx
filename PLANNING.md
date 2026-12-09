@@ -1739,6 +1739,32 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Tests: backend (`via`/`instant` in `seerr.test.ts` en `requests-vidalune.test.ts`), website (`RequestDetail.test.tsx`:
   Radarr na goedkeuren, Sonarr meteen, Seerr), app (`requestHint`). Backend 774, frontend 470, app 490 tests;
   typechecks en lint slagen.
+- Eigenaar (9 dec): "Misschien iets extra's meenemen wat hier bij kan?"; na het voorstel "Doe 1 tot en met 5 maar, bouw
+  het maar". Gebouwd (website, telefoon en tv):
+  1. **Melding aan de aanvrager**: tabel `user_notices` (migratie `0038_request_notices`, `UserNotices` in
+     `services/user-notices.ts`, 90 dagen bewaard). Staat een aangevraagde titel op de server (`RequestDesk.settle`,
+     één keer per aanvraag via `seerr_requests.told_at`), of wijst een beheerder hem af, dan een melding.
+     `RequestDesk.sweep()` kijkt na elke scan en elk kwartier (ook zonder dat iemand een lijst opent; Seerr-aanvragen
+     hooguit 20 per ronde). `GET /api/notices`, `POST /api/notices/read` (ingelogd, Zod strikt, per account; een
+     kinderprofiel ziet niets). Website: belletje naast Account (`NoticeBell`), alleen als er meldingen zijn; telefoon:
+     belletje op Home (`NoticeBadge`), tv en telefoon: regel Meldingen onder Account; scherm `notices.tsx`. Tikken
+     opent de titel hier, anders de aanvraagpagina. Bij de upgrade krijgen al beschikbare aanvragen geen melding.
+  2. **Nieuwe installaties standaard Vidalune** (`DEFAULT_REQUESTS.via`); migratie 0038 zet `requests` op Seerr voor
+     een server die al gebruikers heeft. Zolang Radarr/Sonarr geen profiel en map hebben gaat alles naar Seerr. Seerr
+     overnemen gebeurt nu zodra Vidalune echt aanvragen aanneemt (`vidaluneActive`), niet alleen bij omzetten van de
+     keuze. Website: "Koppel eerst {name} hieronder" (paneel staat nu bovenaan).
+  3. **Melding aan beheerders bij een nieuwe aanvraag die wacht** (`requestNew`, standaard aan, Beheer > Meldingen en
+     Discord), via Vidalune en via Seerr; niet als hij meteen goedgekeurd is.
+  4. **Reden bij afwijzen**: `POST …/decline` neemt optioneel `{ reason }` (Zod strikt, hooguit 300 tekens);
+     `seerr_requests.decline_reason`, in de eigen lijst (`declineReason`) en in de melding. Website: venster met
+     tekstveld; app: venster met veld in Beheer > Aanvragen.
+  5. **Anime in Sonarr**: Japanse animatie volgens TMDB (genre Animation en taal `ja` of land JP, `isAnime`) gaat als
+     `seriesType: 'anime'` naar Sonarr.
+  Tests: backend `requests-vidalune.test.ts` (melding één keer na scan/lijst, alleen voor de aanvrager, lezen,
+  afwijzen met reden, beheerdersmelding, standaard nieuw/bestaand via de migratie, anime), website
+  `NoticeBell.test.tsx`, `Requests.test.tsx` (afwijzen met reden, reden in eigen lijst), app `notices.test.ts`.
+  Backend 780, frontend 473, cloud 243, app 492 tests; typechecks, lint en website-build slagen. Niet tegen een echte
+  Sonarr getest (anime).
 - Versie 0.20.27 in alle `package.json`'s, `app/app.json` (versionCode 20027) en beide lockfiles. Server, website en app
   veranderen.
 

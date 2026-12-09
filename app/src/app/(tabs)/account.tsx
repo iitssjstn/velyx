@@ -12,11 +12,13 @@ import { colors, radius } from '../../lib/theme';
 import type { User } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
 import { showsAdminTab } from '../../lib/admin';
+import { useNotices } from '../../components/useNotices';
 
 export default function Account() {
   const { t, api, user, serverName, serverVersion, appVersion, deviceName, signOut, forgetServer, updateUser, serverUrl } = useSession();
   const qc = useQueryClient();
   const seerr = useQuery({ queryKey: [serverUrl, 'seerr'], queryFn: () => api.get<{ enabled: boolean }>('/api/seerr'), staleTime: 5 * 60_000 });
+  const notices = useNotices();
   const [busy, setBusy] = useState(false);
 
   const leave = async (thenForget: boolean) => {
@@ -75,6 +77,7 @@ export default function Account() {
         {TV && <Row icon="heart" label={t('lists.favorites')} href="/list/favorites" />}
         {TV && <Row icon="layers" label={t('account.collections')} href="/collections" />}
         {seerr.data?.enabled && <Row icon="inbox" label={t('account.requests')} href="/requests" />}
+        {(notices.data?.items?.length ?? 0) > 0 && <Row icon="bell" label={notices.data!.unread > 0 ? t('notices.unread', { count: notices.data!.unread }) : t('notices.title')} href="/notices" />}
         <Row icon="clock" label={t('account.history')} href="/account/history" />
       </Section>
 

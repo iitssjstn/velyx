@@ -72,6 +72,7 @@ export default function RootLayout() {
             <Stack.Screen name="collections/[id]" options={{ title: '' }} />
             <Stack.Screen name="browse" options={{ title: '' }} />
             <Stack.Screen name="requests" options={{ title: '' }} />
+            <Stack.Screen name="notices" options={{ title: '' }} />
             <Stack.Screen name="discover/[row]" options={{ title: '' }} />
             <Stack.Screen name="admin/requests" options={{ title: '' }} />
             <Stack.Screen name="admin/libraries" options={{ title: '' }} />

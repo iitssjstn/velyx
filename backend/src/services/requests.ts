@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { episodes, mediaFiles, movies, seerrRequests, shows } from '../db/schema.js';
 import { HttpError } from '../http-error.js';
@@ -6,7 +6,8 @@ import { createLogger } from '../logger.js';
 import type { ArrService, ArrServiceName } from './arr.js';
 import type { Download, RequestState, SeerrRecord, SeerrService } from './seerr.js';
 import type { SettingsService } from './settings.js';
-import type { TmdbClient } from './tmdb.js';
+import type { TmdbClient, TmdbTvDetails } from './tmdb.js';
+import type { UserNotices } from './user-notices.js';
 
 const log = createLogger('requests');
 
@@ -16,6 +17,10 @@ type Row = typeof seerrRequests.$inferSelect;
 const FETCHING = new Set<string>(['approved', 'processing', 'partiallyAvailable']);
 /** States of a request that Vidalune sent to Sonarr/Radarr. */
 const SENT = new Set<string>(['approved', 'processing', 'partiallyAvailable', 'available']);
+/** A stored state is asked again after this long (also when it did not change). */
+export const STATE_FRESH_MS = 5 * 60_000;
+/** Requests of Seerr's asked about per round of looking (Seerr is not flooded). */
+const SEERR_PER_SWEEP = 20;
 
 export const serviceFor = (mediaType: 'movie' | 'tv'): ArrServiceName => (mediaType === 'movie' ? 'radarr' : 'sonarr');
 
@@ -43,7 +48,79 @@ export class RequestDesk {
     private readonly arr: ArrService,
     private readonly seerr: SeerrService,
     private readonly tmdb: TmdbClient,
+    private readonly notices: UserNotices,
   ) {}
+
+  private sweeping = false;
+  private timer: NodeJS.Timeout | null = null;
+
+  /** Looks every quarter of an hour whether what was asked for has come (besides after each scan). */
+  start(everyMs = 15 * 60_000): void {
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.sweep(), everyMs);
+    this.timer.unref();
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /**
+   * Stores where a request stands now; the first time it is on the server, whoever asked for it is
+   * told (once).
+   */
+  settle(row: Row, state: RequestState | 'removed'): void {
+    const at = Date.now();
+    const tell = state === 'available' && row.toldAt === null;
+    if (state !== row.state || tell || at - row.updatedAt > STATE_FRESH_MS) {
+      this.db.update(seerrRequests).set({ state, updatedAt: at, ...(tell ? { toldAt: at } : {}) }).where(eq(seerrRequests.id, row.id)).run();
+      row.state = state;
+      row.updatedAt = at;
+    }
+    if (tell) {
+      row.toldAt = at;
+      this.notices.add({ userId: row.userId, kind: 'requestAvailable', mediaType: row.mediaType, tmdbId: row.tmdbId, title: row.title, posterPath: row.posterPath });
+    }
+  }
+
+  /** Tells whoever asked that an administrator declined their request (with why, when given). */
+  declined(row: Row, reason: string | null): void {
+    this.notices.add({ userId: row.userId, kind: 'requestDeclined', mediaType: row.mediaType, tmdbId: row.tmdbId, title: row.title, posterPath: row.posterPath, reason });
+  }
+
+  /**
+   * Goes over the requests that are under way (also nobody looking at a list): what is on the server
+   * now is marked so, and whoever asked is told. Seerr is asked about a few of its own per round.
+   */
+  async sweep(): Promise<void> {
+    if (this.sweeping) return;
+    this.sweeping = true;
+    try {
+      const rows = this.db
+        .select()
+        .from(seerrRequests)
+        .where(and(isNull(seerrRequests.toldAt), notInArray(seerrRequests.state, ['requested', 'declined', 'failed', 'removed'])))
+        .orderBy(desc(seerrRequests.createdAt))
+        .limit(500)
+        .all();
+      let askedSeerr = 0;
+      for (const r of rows) {
+        try {
+          if (r.via === 'vidalune') this.settle(r, this.stateHere(r));
+          else if (r.seerrId !== null && this.seerr.configured() && askedSeerr < SEERR_PER_SWEEP) {
+            askedSeerr++;
+            const status = await this.seerr.requestStatus(r.seerrId);
+            this.settle(r, status?.state ?? 'removed');
+          }
+        } catch (err) {
+          log.debug(`Could not check request "${r.title}": ${(err as Error).message}`);
+        }
+      }
+    } finally {
+      this.sweeping = false;
+    }
+  }
 
   /** Whether Vidalune can send this kind of title to Sonarr/Radarr: connected, with a profile and folder. */
   ready(service: ArrServiceName): boolean {
@@ -88,7 +165,7 @@ export class RequestDesk {
         if (!tvdbId) throw new HttpError(409, 'Sonarr cannot add this show: TMDB does not know its TVDB id.');
         const all = (s.seasons ?? []).map((x) => x.season_number).filter((n): n is number => Number.isInteger(n) && n > 0);
         const wanted = seasonsOf(row) ?? all;
-        await this.arr.addSeries({ tvdbId, title: s.name ?? row.title, year: yearOf(s.first_air_date), seasons: all }, wanted, to);
+        await this.arr.addSeries({ tvdbId, title: s.name ?? row.title, year: yearOf(s.first_air_date), seasons: all, anime: isAnime(s) }, wanted, to);
       }
     } catch (err) {
       const reason = err instanceof HttpError ? err.message : (err as Error).message;
@@ -107,14 +184,7 @@ export class RequestDesk {
   async follow(row: Row): Promise<{ state: RequestState; download: Download | null }> {
     const state = row.state as RequestState;
     if (!SENT.has(state)) return { state, download: null };
-    const here = this.here(row.mediaType, row.tmdbId);
-    let next: RequestState;
-    if (row.mediaType === 'movie') next = here.size > 0 ? 'available' : 'processing';
-    else {
-      const wanted = seasonsOf(row);
-      const got = wanted ? wanted.filter((n) => here.has(n)).length : here.size;
-      next = wanted ? (got === wanted.length && got > 0 ? 'available' : got > 0 ? 'partiallyAvailable' : 'processing') : got > 0 ? 'partiallyAvailable' : 'processing';
-    }
+    const next = this.stateHere(row);
     const download = next === 'available' ? null : await this.downloadOf(row.mediaType, row.tmdbId);
     return { state: next, download };
   }
@@ -206,6 +276,17 @@ export class RequestDesk {
     return taken;
   }
 
+  /** Where a request Vidalune sent stands, from what is on this server. */
+  private stateHere(row: Row): RequestState {
+    if (!SENT.has(row.state)) return row.state as RequestState;
+    const here = this.here(row.mediaType, row.tmdbId);
+    if (row.mediaType === 'movie') return here.size > 0 ? 'available' : 'processing';
+    const wanted = seasonsOf(row);
+    const got = wanted ? wanted.filter((n) => here.has(n)).length : here.size;
+    if (wanted) return got === wanted.length && got > 0 ? 'available' : got > 0 ? 'partiallyAvailable' : 'processing';
+    return got > 0 ? 'partiallyAvailable' : 'processing';
+  }
+
   /** Movies (a set with one 0) or seasons of a show (by TMDB id) that have a file on this server. */
   private here(mediaType: 'movie' | 'tv', tmdbId: number): Set<number> {
     if (mediaType === 'movie') {
@@ -227,4 +308,13 @@ export class RequestDesk {
 
 function yearOf(date: unknown): number | null {
   return typeof date === 'string' && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null;
+}
+
+/** TMDB's genre "Animation". */
+const ANIMATION = 16;
+
+/** Japanese animation, as TMDB describes a show: Sonarr follows it as anime. */
+export function isAnime(s: Pick<TmdbTvDetails, 'genres' | 'original_language' | 'origin_country'>): boolean {
+  const animated = (s.genres ?? []).some((g) => g.id === ANIMATION);
+  return animated && (s.original_language === 'ja' || (s.origin_country ?? []).includes('JP'));
 }
