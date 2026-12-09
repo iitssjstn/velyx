@@ -1622,6 +1622,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           next={item.next}
           countdown={countdown}
           countdownTotal={autoNext ?? NEXT_COUNTDOWN}
+          running={playing || ended}
           ended={ended}
           tv={TV}
           focus={tv.nextFocus}

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addLibrary, createTestEnv, rescan, setupAdmin, touch, type TestEnv } from './helpers.js';
 import { createMockTmdb, type MockTmdb } from './tmdb-mock.js';
+import { nextAirDateOf } from '../src/services/metadata.js';
 
 let env: TestEnv;
 let tmdb: MockTmdb;
@@ -103,6 +104,25 @@ describe('TMDB metadata', () => {
     expect(m.files).toHaveLength(2);
   });
 
+  it('keeps when the next episode airs for a show that still runs, on the page and the poster', async () => {
+    await start();
+    tmdb.show = { status: 'Returning Series', nextAirDate: '2026-12-16' };
+    touch(path.join(env.mediaDir, 'tv', 'Breaking Bad', 'Season 01', 'Breaking.Bad.S01E01.mkv'));
+    await addLibrary(env, admin, 'shows', 'tv');
+    const [card] = (await get('/api/shows')).items;
+    expect(card.nextAirDate).toBe('2026-12-16');
+    expect((await get(`/api/shows/${card.id}`)).nextAirDate).toBe('2026-12-16');
+  });
+
+  it('has no next episode date for a show that ended or has no date', () => {
+    expect(nextAirDateOf({ status: 'Returning Series', next_episode_to_air: { air_date: '2026-12-16' } })).toBe('2026-12-16');
+    expect(nextAirDateOf({ status: 'Ended', next_episode_to_air: { air_date: '2026-12-16' } })).toBeNull();
+    expect(nextAirDateOf({ status: 'Canceled', next_episode_to_air: { air_date: '2026-12-16' } })).toBeNull();
+    expect(nextAirDateOf({ status: 'Returning Series', next_episode_to_air: null })).toBeNull();
+    expect(nextAirDateOf({ status: 'Returning Series', next_episode_to_air: { air_date: '' } })).toBeNull();
+    expect(nextAirDateOf({ status: 'In Production', next_episode_to_air: { air_date: 'soon' } })).toBeNull();
+  });
+
   it('matches shows and fills in season and episode metadata', async () => {
     await start();
     const root = path.join(env.mediaDir, 'tv');
@@ -111,7 +131,7 @@ describe('TMDB metadata', () => {
     const lib = await addLibrary(env, admin, 'shows', 'tv');
     const [card] = (await get('/api/shows')).items;
     const show = await get(`/api/shows/${card.id}`);
-    expect(show).toMatchObject({ title: 'Breaking Bad', network: 'AMC', status: 'Ended', tmdbId: 1396, imdbId: 'tt0903747' });
+    expect(show).toMatchObject({ title: 'Breaking Bad', network: 'AMC', status: 'Ended', tmdbId: 1396, imdbId: 'tt0903747', nextAirDate: null });
     expect(show.cast[0].name).toBe('Bryan Cranston');
     const s1 = await get(`/api/shows/${card.id}/seasons/1`);
     expect(s1.episodes[0]).toMatchObject({ title: 'Episode title 1x1', runtime: 58, stillPath: '/still-1-1.jpg' });

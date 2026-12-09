@@ -20,6 +20,7 @@ import type { SeerrDetails } from '../../lib/discover';
 import { Button, ErrorState, FocusPressable, ProgressLine, styles } from '../../components/ui';
 import { episodeCode, formatRuntime, progressFraction } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { nextAirDay } from '../../lib/nextAir';
 import { colors, radius } from '../../lib/theme';
 import type { SeasonDetail, ShowDetail } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
@@ -28,7 +29,7 @@ import { seriesAction } from '../../lib/series';
 
 export default function Show() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { api, t, serverUrl } = useSession();
+  const { api, t, serverUrl, language } = useSession();
   const wide = useWide();
   const { width } = useWindowDimensions();
   const q = useQuery({ queryKey: [serverUrl, 'show', id], queryFn: () => api.get<ShowDetail>(`/api/shows/${id}`) });
@@ -67,11 +68,14 @@ export default function Show() {
   if (q.isLoading) return <DetailSkeleton wide={wide} kind="show" id={id} />;
   if (!s) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const regular = s.seasons.filter((x) => x.seasonNumber > 0).length || s.seasons.length;
+  const airDay = nextAirDay(s.nextAirDate, language);
+  const airs = airDay ? t('library.nextAirs', { day: airDay }) : null;
   const facts = [s.year, s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })].filter(Boolean).join(' · ');
   const heading = (
     <View style={{ gap: 4 }}>
       <Text style={styles.title} accessibilityRole="header">{s.title}</Text>
       <Text style={styles.muted}>{facts}</Text>
+      {airs && <Text style={[styles.muted, { fontSize: 13 }]}>{airs}</Text>}
       {s.watchedCount > 0 && <Text style={styles.muted}>{t('show.watched', { watched: s.watchedCount, total: s.episodeCount })}</Text>}
     </View>
   );
@@ -111,6 +115,7 @@ export default function Show() {
           title={s.title}
           year={s.year}
           facts={factLine([s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })])}
+          note={airs}
           overview={s.overview}
           above={download}
           below={

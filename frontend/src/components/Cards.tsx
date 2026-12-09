@@ -11,15 +11,18 @@ import { t, useT } from '../i18n';
 import { useKeepOnScreen } from '../lib/hooks';
 import { useTitlePrefetch } from '../lib/prefetch';
 import { newLabel } from '../lib/newLabel';
+import { nextAirDay } from '../lib/nextAir';
 
 export function PosterCard({ item, className = '' }: { item: Card; className?: string }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const href = item.type === 'movie' ? `/movies/${item.id}` : `/shows/${item.id}`;
   const watched = item.type === 'movie' ? item.progress?.completed : item.episodeCount > 0 && item.watchedCount >= item.episodeCount;
   const fraction = item.type === 'movie' ? (item.progress && !item.progress.completed ? progressFraction(item.progress) : 0) : 0;
   const unwatchedEpisodes = item.type === 'show' ? item.episodeCount - item.watchedCount : 0;
   const ahead = useTitlePrefetch(item.type, item.id, item);
   const label = newLabel(item);
+  // A series with a planned episode: when it comes, instead of the year.
+  const airs = item.type === 'show' ? nextAirDay(item.nextAirDate, lang) : null;
   return (
     <Link to={href} {...ahead} className={`group block focus-visible:outline-none ${className}`}>
       <div className="relative overflow-hidden rounded-[var(--radius-card)] ring-1 ring-white/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lift group-hover:ring-accent/60 group-focus-visible:shadow-lift group-focus-visible:ring-2 group-focus-visible:ring-accent">
@@ -43,7 +46,7 @@ export function PosterCard({ item, className = '' }: { item: Card; className?: s
         {fraction > 0 && <ProgressBar value={fraction} className="absolute inset-x-2 bottom-2 z-10 w-auto" />}
       </div>
       <p className="mt-2 truncate text-sm font-medium text-ink/90 group-hover:text-ink">{item.title}</p>
-      <p className="text-xs text-faint">{item.year ?? (item.type === 'show' ? t('series.episodeCount', { count: item.episodeCount }) : '\u00a0')}</p>
+      <p className="text-xs text-faint">{airs ? t('library.nextAirsShort', { day: airs }) : item.year ?? (item.type === 'show' ? t('series.episodeCount', { count: item.episodeCount }) : '\u00a0')}</p>
     </Link>
   );
 }

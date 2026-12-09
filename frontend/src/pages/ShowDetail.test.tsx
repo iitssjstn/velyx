@@ -34,11 +34,11 @@ const seerrShow = {
   ],
 };
 
-function setup(opts: { tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null } = {}) {
+function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null } = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : null });
-    if (url === '/api/shows/7') return new Response(JSON.stringify({ ...show, tmdbId: opts.tmdbId ?? null }), { status: 200 });
+    if (url === '/api/shows/7') return new Response(JSON.stringify({ ...show, tmdbId: opts.tmdbId ?? null, nextAirDate: opts.nextAirDate ?? null }), { status: 200 });
     if (url === '/api/seerr') return new Response(JSON.stringify({ enabled: opts.seerr ?? false }), { status: 200 });
     if (url === '/api/seerr/tv/1399/open') return new Response(JSON.stringify({ open: opts.open ?? true }), { status: 200 });
     if (url === '/api/seerr/tv/1399/download') return new Response(JSON.stringify({ download: opts.download ?? null }), { status: 200 });
@@ -61,6 +61,17 @@ function setup(opts: { tmdbId?: number; seerr?: boolean; seasonOverview?: string
 }
 
 describe('series page', () => {
+  it('says when the next episode airs, in small grey under the facts, and nothing without a date', async () => {
+    const d = new Date(Date.now() + 86_400_000);
+    const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    setup({ nextAirDate: tomorrow });
+    expect(await screen.findByText('New episode tomorrow')).toBeTruthy();
+    cleanup();
+    setup({ nextAirDate: null });
+    await screen.findByRole('heading', { name: 'Reacher' });
+    expect(screen.queryByText(/^New episode /)).toBeNull();
+  });
+
   it('requests the seasons that are not here yet on the show page itself, with Seerr', async () => {
     const calls = setup({ tmdbId: 1399, seerr: true });
     await userEvent.click(await screen.findByRole('button', { name: 'Request seasons' }));

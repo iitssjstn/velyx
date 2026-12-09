@@ -48,13 +48,27 @@ export function countdownFill(countdown: number | null, total: number): number {
 }
 
 /**
- * Where the fill heads during the current second: one second further than `countdownFill`, so the
- * button fills in one smooth line (reaching full exactly when the next episode starts) instead of a
- * jump each second. Paused, it stops there and waits.
+ * One glide for the whole countdown: from where the fill is now to full, over the seconds that are
+ * left, so it never waits for the timer's tick (each tick comes a little later than a second).
  */
-export function countdownAhead(countdown: number | null, total: number): number {
-  if (countdown === null) return 0;
-  return countdownFill(countdown - 1, total);
+export function countdownGlide(countdown: number): { toValue: number; duration: number } {
+  return { toValue: 1, duration: Math.max(0, countdown) * 1000 };
+}
+
+/** How far a glide that started at `from` (lasting `duration` ms) is after `elapsed` ms. */
+export function glideAt(from: number, duration: number, elapsed: number): number {
+  if (duration <= 0) return 1;
+  return Math.min(1, from + (1 - from) * Math.max(0, elapsed) / duration);
+}
+
+/**
+ * Whether the countdown jumped away from the glide (restarted, or set to another number), so the
+ * glide starts again; a timer that runs a little late is not a jump. `remainingMs` is what is left
+ * of the glide.
+ */
+export function countdownJumped(countdown: number, remainingMs: number): boolean {
+  const behind = countdown * 1000 - remainingMs;
+  return behind < -500 || behind > 2500;
 }
 
 /**

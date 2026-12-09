@@ -73,6 +73,8 @@ export interface ShowCard {
   /** When the newest episode came, and when the series itself came (older servers: missing). */
   addedAt?: number;
   showAddedAt?: number;
+  /** When the next episode airs (YYYY-MM-DD); null or missing when none is planned. */
+  nextAirDate?: string | null;
   seasonCount: number;
   episodeCount: number;
   watchedCount: number;
@@ -166,6 +168,8 @@ export interface ShowDetail {
   title: string;
   year: number | null;
   overview: string | null;
+  /** When the next episode airs (YYYY-MM-DD); null or missing when none is planned. */
+  nextAirDate?: string | null;
   network: string | null;
   rating: number | null;
   posterPath: string | null;

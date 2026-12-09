@@ -22,6 +22,7 @@ import { ErrorState, Spinner } from '../components/States';
 import { toast } from '../components/Toast';
 import { TitleDownload } from '../components/Discover';
 import { useT } from '../i18n';
+import { nextAirDay } from '../lib/nextAir';
 
 function EpisodeRow({ ep, onToggleWatched }: { ep: EpisodeSummary; onToggleWatched: (ep: EpisodeSummary) => void }) {
   const { t } = useT();
@@ -94,7 +95,7 @@ export function ShowPage() {
 
 function ShowScreen({ id }: { id: number }) {
   const { user } = useAuth();
-  const { t } = useT();
+  const { t, lang } = useT();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const q = useQuery({ queryKey: ['show', id], queryFn: () => api.get<ShowDetail>(`/api/shows/${id}`) });
@@ -146,6 +147,7 @@ function ShowScreen({ id }: { id: number }) {
   const next = seriesContinue(s);
   const regularSeasons = seasons.filter((x) => x.seasonNumber > 0).length || seasons.length;
   const creators = s.crew.filter((c) => c.role === 'Creator').map((c) => c.name);
+  const airs = nextAirDay(s.nextAirDate, lang);
 
   return (
     <div>
@@ -166,6 +168,7 @@ function ShowScreen({ id }: { id: number }) {
             ) : null,
           ]}
         />
+        {airs && <p className="mt-1.5 text-sm text-muted">{t('library.nextAirs', { day: airs })}</p>}
         {s.genres.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {s.genres.map((g) => (

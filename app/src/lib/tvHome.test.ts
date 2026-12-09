@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { translator } from './i18n';
-import { cardFacts, cardTile, discoverTile, heroPick, hiddenTab, newLabelText, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
+import { airsLine, cardFacts, cardTile, discoverTile, heroPick, hiddenTab, newLabelText, overHeroStore, returnGate, RETURN_SETTLE_MS, rowScroll, tvPosterWidth } from './tvHome';
 import type { ContinueItem, HomeData, MovieCard, ShowCard } from './types';
 
 const t = translator('nl');
@@ -10,6 +10,16 @@ const cw: ContinueItem = { type: 'episode', id: 9, title: 'Serie', subtitle: 'S0
 const home = (over: Partial<HomeData>): HomeData => ({ continueWatching: [], recentlyAdded: [], watchlist: [], favorites: [], movies: [], shows: [], counts: { movies: 0, shows: 0, libraries: 0 }, ...over });
 
 describe('tv home', () => {
+  it('says under a series poster when its next episode airs, instead of the year', () => {
+    const d = new Date(Date.now() + 86_400_000);
+    const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    expect(airsLine({ ...show, nextAirDate: tomorrow }, t, 'nl')).toBe('Nieuw: morgen');
+    expect(cardTile({ ...show, nextAirDate: tomorrow }, t, 'nl')).toMatchObject({ sub: 'Nieuw: morgen', airs: 'Nieuw: morgen' });
+    expect(cardTile({ ...show, nextAirDate: null }, t, 'nl')).toMatchObject({ sub: '2016', airs: null });
+    expect(airsLine({ ...show, nextAirDate: '2001-01-01' }, t, 'nl')).toBeNull();
+    expect(airsLine(movie, t, 'nl')).toBeNull();
+  });
+
   it('shows the facts of a poster as on the website: year and length or seasons', () => {
     expect(cardFacts(movie, t)).toBe('2024 • 2h 5m');
     expect(cardFacts(show, t)).toBe('2016 • 8 seizoenen');

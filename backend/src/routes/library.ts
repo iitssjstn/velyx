@@ -566,6 +566,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       overview: localized(s, request.user!.language).overview,
       firstAirDate: s.firstAirDate,
       status: s.status,
+      nextAirDate: s.nextAirDate,
       network: s.network,
       rating: s.rating,
       posterPath: s.posterPath,

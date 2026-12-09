@@ -6,7 +6,7 @@ import { Artwork } from './media';
 import { useSession } from '../lib/session';
 import { episodeCode, formatRuntime, imagePath } from '../lib/format';
 import { colors, radius } from '../lib/theme';
-import { countdownAhead, countdownFill, movieEndButtons, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
+import { countdownFill, countdownGlide, countdownJumped, glideAt, movieEndButtons, nextMinutes, upNextButtons, type NextEpisodeInfo } from '../lib/upNext';
 
 /**
  * Behind the small picture at the end of an episode: the next episode's picture (or the show's),
@@ -28,11 +28,13 @@ export function UpNextBackdrop({ path }: { path: string | null | undefined }) {
  * long, and the buttons. On a TV the remote moves between the buttons (`focus`); on a phone they are
  * tapped. *Next episode* fills up while the countdown runs.
  */
-export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus, compact, insets, onPlay, onStay, onEpisodes }: {
+export function UpNextPanel({ next, countdown, countdownTotal, running, ended, tv, focus, compact, insets, onPlay, onStay, onEpisodes }: {
   next: NextEpisodeInfo;
   /** Seconds until it starts on its own; null when it does not. */
   countdown: number | null;
   countdownTotal: number;
+  /** Whether the countdown runs now (playing, or at the end); paused, the fill waits. */
+  running: boolean;
   ended: boolean;
   tv: boolean;
   /** TV: the button with the focus, counted in `upNextButtons`. */
@@ -48,18 +50,47 @@ export function UpNextPanel({ next, countdown, countdownTotal, ended, tv, focus,
   const { t } = useSession();
   const title = next.title ?? episodeCode(next.seasonNumber, next.episodeNumber);
   const length = formatRuntime(nextMinutes(next));
-  // The fill runs on the native thread in one line: each second it glides to where the next second
-  // ends (linear, 1 s), so it never jumps. Paused, the countdown waits and the fill stops there.
+  // The fill runs on the native thread in one glide over the seconds that are left (`countdownGlide`),
+  // not one step per tick: the timer ticks a little later than each second, so per-tick steps stopped
+  // for a moment every second. Paused, the fill stops where it is and goes on from there; only when
+  // the countdown jumps (starts over, another number) does it start again from the countdown.
   const fill = useRef(new Animated.Value(countdownFill(countdown, countdownTotal))).current;
+  const glide = useRef<{ anim: Animated.CompositeAnimation; from: number; duration: number; at: number } | null>(null);
+  const shown = useRef<number | null>(null);
   useEffect(() => {
+    const now = Date.now();
+    const at = glide.current ? glideAt(glide.current.from, glide.current.duration, now - glide.current.at) : shown.current;
     if (countdown === null) {
+      glide.current?.anim.stop();
+      glide.current = null;
+      shown.current = null;
       fill.setValue(0);
       return;
     }
-    const run = Animated.timing(fill, { toValue: countdownAhead(countdown, countdownTotal), duration: 1000, easing: Easing.linear, useNativeDriver: true });
-    run.start();
-    return () => run.stop();
-  }, [countdown, countdownTotal, fill]);
+    if (!running) {
+      glide.current?.anim.stop();
+      glide.current = null;
+      if (at !== null) {
+        shown.current = at;
+        fill.setValue(at);
+      }
+      return;
+    }
+    if (glide.current && !countdownJumped(countdown, glide.current.duration - (now - glide.current.at))) return;
+    glide.current?.anim.stop();
+    // Going on after a pause: from where it stopped, unless the countdown moved meanwhile.
+    const timerAt = countdownFill(countdown, countdownTotal);
+    const step = 1 / Math.max(1, countdownTotal);
+    const resume = !glide.current && at !== null && at > timerAt - step / 2 && at < timerAt + 2.5 * step;
+    const from = resume && at !== null ? at : timerAt;
+    const { toValue, duration } = countdownGlide(countdown);
+    fill.setValue(from);
+    const anim = Animated.timing(fill, { toValue, duration, easing: Easing.linear, useNativeDriver: true });
+    glide.current = { anim, from, duration, at: now };
+    shown.current = null;
+    anim.start();
+  }, [countdown, countdownTotal, running, fill]);
+  useEffect(() => () => glide.current?.anim.stop(), []);
   const buttons = upNextButtons(ended, Boolean(onEpisodes));
   const focused = tv && focus !== undefined ? buttons[Math.min(focus, buttons.length - 1)] : null;
   // TV: a compact card (the still small next to the text) so the credits keep the room; a phone keeps the big still.

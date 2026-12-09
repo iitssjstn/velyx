@@ -42,6 +42,8 @@ export interface ShowCard {
   addedAt: number;
   /** When the series itself came: "New" on its poster, or "New episode" when only addedAt is recent. */
   showAddedAt: number;
+  /** When the next episode airs (YYYY-MM-DD); null when none is planned or the show ended. */
+  nextAirDate: string | null;
   /** Regular seasons with at least one episode in the library (specials not counted). */
   seasonCount: number;
   episodeCount: number;
@@ -181,6 +183,7 @@ export class Catalog {
       genres: genreMap.get(s.id) ?? [],
       addedAt: s.lastEpisodeAddedAt,
       showAddedAt: s.addedAt,
+      nextAirDate: s.nextAirDate,
       seasonCount: seasonMap.get(s.id) ?? 0,
       episodeCount: countMap.get(s.id) ?? 0,
       watchedCount: watchedMap.get(s.id) ?? 0,

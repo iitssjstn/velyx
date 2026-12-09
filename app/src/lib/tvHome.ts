@@ -1,6 +1,7 @@
 import { formatRuntime } from './format';
 import type { RequestState, SeerrResult } from './discover';
-import type { Translate } from './i18n';
+import type { Language, Translate } from './i18n';
+import { nextAirDay } from './nextAir';
 import type { Card, ContinueItem, HomeData } from './types';
 import { newLabel } from './newLabel';
 
@@ -24,6 +25,8 @@ export interface TvTile {
   state: RequestState | null;
   /** "New" or "New episode" for what came this week (library titles). */
   label: string | null;
+  /** "New: Wed 9 Dec": when a series' next episode airs. */
+  airs: string | null;
 }
 
 /** The poster label for what came this week, in the viewer's language (or null). */
@@ -38,13 +41,21 @@ export function cardFacts(card: Card, t: Translate): string {
   return [card.year ? String(card.year) : null, second].filter(Boolean).join(' • ');
 }
 
-export function cardTile(card: Card, t: Translate): TvTile {
+/** "New: Wed 9 Dec" under a series' poster when its next episode is planned; null otherwise. */
+export function airsLine(card: Card, t: Translate, lang: Language): string | null {
+  if (card.type !== 'show') return null;
+  const day = nextAirDay(card.nextAirDate, lang);
+  return day ? t('library.nextAirsShort', { day }) : null;
+}
+
+export function cardTile(card: Card, t: Translate, lang: Language = 'en'): TvTile {
+  const airs = airsLine(card, t, lang);
   const progress = card.type === 'movie' && card.progress && card.progress.durationSec > 0 && !card.progress.completed ? Math.min(1, card.progress.positionSec / card.progress.durationSec) : 0;
   return {
     key: `${card.type}-${card.id}`,
     title: card.title,
     poster: card.posterPath,
-    sub: card.year ? String(card.year) : '',
+    sub: airs ?? (card.year ? String(card.year) : ''),
     facts: cardFacts(card, t),
     rating: card.rating,
     genres: (card.genres ?? []).join(' • '),
@@ -52,6 +63,7 @@ export function cardTile(card: Card, t: Translate): TvTile {
     here: false,
     state: null,
     label: newLabelText(card, t),
+    airs,
   };
 }
 
@@ -69,6 +81,7 @@ export function discoverTile(item: SeerrResult, t: Translate): TvTile {
     here: item.inLibrary,
     state: item.inLibrary ? null : item.state,
     label: null,
+    airs: null,
   };
 }
 

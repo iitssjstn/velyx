@@ -66,6 +66,18 @@ describe('PosterCard', () => {
     expect(screen.queryByText('New')).toBeNull();
   });
 
+  it('says when the next episode of a series airs instead of the year, and the year without a date', () => {
+    const d = new Date(Date.now() + 86_400_000);
+    const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const show: ShowCard = { type: 'show', id: 3, title: 'Slow Horses', year: 2022, posterPath: null, backdropPath: null, rating: null, overview: null, genres: [], addedAt: 0, nextAirDate: tomorrow, seasonCount: 5, episodeCount: 30, watchedCount: 0, favorite: false };
+    const { unmount } = render(<MemoryRouter><PosterCard item={show} /></MemoryRouter>);
+    expect(screen.getByText('New: tomorrow')).toBeTruthy();
+    expect(screen.queryByText('2022')).toBeNull();
+    unmount();
+    render(<MemoryRouter><PosterCard item={{ ...show, nextAirDate: null }} /></MemoryRouter>);
+    expect(screen.getByText('2022')).toBeTruthy();
+  });
+
 });
 
 describe('PosterCard hover details', () => {
