@@ -55,6 +55,58 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     return { ok: true };
   });
 
+  // ---- requests without Seerr: who handles them, and where Radarr/Sonarr put what is requested
+
+  const requestSettings = () => {
+    const r = ctx.settings.get().requests;
+    const side = (service: ArrServiceName) => ({ ...r[service], connected: ctx.arr.configured(service), ready: ctx.requests.ready(service) });
+    return { via: r.via, autoApprove: r.autoApprove, radarr: side('radarr'), sonarr: side('sonarr'), seerr: ctx.seerr.configured(), catalog: ctx.discover.fromTmdb };
+  };
+
+  app.get('/api/admin/requests', { preHandler: requireAdmin }, async () => requestSettings());
+
+  /** The quality profiles and root folders of Radarr or Sonarr, to choose from. */
+  app.get<{ Params: { service: string } }>('/api/admin/requests/:service/options', { preHandler: requireAdmin }, async (request) => {
+    const service = serviceParam.parse(request.params.service) as ArrServiceName;
+    const [profiles, folders] = await Promise.all([ctx.arr.qualityProfiles(service), ctx.arr.rootFolders(service)]);
+    return { profiles, folders };
+  });
+
+  const target = z.object({ qualityProfileId: z.number().int().positive().nullable(), rootFolder: z.string().trim().max(1000) }).strict();
+  const requestBody = z.object({ via: z.enum(['seerr', 'vidalune']), autoApprove: z.boolean(), radarr: target.optional(), sonarr: target.optional() }).strict();
+
+  app.put('/api/admin/requests', { preHandler: requireAdmin }, async (request) => {
+    const body = requestBody.parse(request.body);
+    const current = ctx.settings.get().requests;
+    const next = { ...current, via: body.via, autoApprove: body.autoApprove };
+    for (const service of ['radarr', 'sonarr'] as const) {
+      const t = body[service];
+      if (!t) continue;
+      // Only what Radarr/Sonarr really have: a profile or folder that is not there would fail every request.
+      if ((t.qualityProfileId || t.rootFolder) && ctx.arr.configured(service)) {
+        const [profiles, folders] = await Promise.all([ctx.arr.qualityProfiles(service), ctx.arr.rootFolders(service)]);
+        if (t.qualityProfileId && !profiles.some((p) => p.id === t.qualityProfileId)) throw new HttpError(400, `${service === 'sonarr' ? 'Sonarr' : 'Radarr'} has no such quality profile.`);
+        if (t.rootFolder && !folders.some((f) => f.path === t.rootFolder)) throw new HttpError(400, `${service === 'sonarr' ? 'Sonarr' : 'Radarr'} has no such folder.`);
+      }
+      next[service] = { qualityProfileId: t.qualityProfileId, rootFolder: t.rootFolder };
+    }
+    const wasVidalune = current.via === 'vidalune';
+    ctx.settings.update({ requests: next });
+    if (next.via === 'vidalune' && !ctx.requests.ready('radarr') && !ctx.requests.ready('sonarr')) {
+      ctx.settings.update({ requests: { ...next, via: current.via } });
+      throw new HttpError(400, 'Choose a quality profile and folder for Radarr or Sonarr first.');
+    }
+    // From Seerr to Vidalune: the requests made through Seerr are followed by Vidalune from now on.
+    const imported = next.via === 'vidalune' && !wasVidalune ? await ctx.requests.importFromSeerr() : 0;
+    ctx.discover.forget();
+    ctx.audit.record('settings.updated', {
+      actor: request.user,
+      ip: request.ip,
+      detail: `requests via ${next.via === 'vidalune' ? 'Vidalune (Sonarr/Radarr)' : 'Seerr'}${next.autoApprove ? ', approved automatically' : ''}${imported ? `, ${imported} taken over from Seerr` : ''}`,
+    });
+    return { ...requestSettings(), imported };
+  });
+
   function save(service: ArrServiceName, url: string, apiKey: string): void {
     if (service === 'sonarr') ctx.settings.update({ sonarr: { url, apiKey } });
     else ctx.settings.update({ radarr: { url, apiKey } });

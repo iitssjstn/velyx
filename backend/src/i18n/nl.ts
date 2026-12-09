@@ -434,4 +434,8 @@ export const nl: Record<string, string> = {
   'Sign in first.': 'Log eerst in.',
   'The catalog could not be loaded. Try again later.': 'De catalogus kon niet geladen worden. Probeer het later opnieuw.',
   'This title is not known.': 'Deze titel is onbekend.',
+  'Choose a quality profile and folder for Radarr or Sonarr first.': 'Kies eerst een kwaliteitsprofiel en map voor Radarr of Sonarr.',
+  'Requests are not set up on this server.': 'Aanvragen zijn niet ingesteld op deze server.',
+  'Sonarr cannot add this show: TMDB does not know its TVDB id.': 'Sonarr kan deze serie niet toevoegen: TMDB kent het TVDB-id niet.',
+  'This request was handled already.': 'Deze aanvraag is al afgehandeld.',
 };

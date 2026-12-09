@@ -56,6 +56,7 @@ import { CloudService } from './services/cloud.js';
 import { SeerrService } from './services/seerr.js';
 import { DiscoverCatalog } from './services/discover-catalog.js';
 import { ArrService } from './services/arr.js';
+import { RequestDesk } from './services/requests.js';
 import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
 import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
@@ -129,6 +130,7 @@ export interface AppContext {
   discover: DiscoverCatalog;
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
+  requests: RequestDesk;
   /** Serial queue for persistent playback-compatible media copies. */
   optimizations: OptimizationService;
   /** Converting video (opt-in) and the encoders this server has. */
@@ -293,7 +295,9 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     seerr,
   );
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, transcoding, optimizations, hls, startedAt: Date.now() };
+  const requests = new RequestDesk(db, settings, arr, seerr, tmdb);
+  discover.states = requests;
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, requests, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

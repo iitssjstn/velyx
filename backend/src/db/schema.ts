@@ -929,13 +929,19 @@ export const seerrRequests = sqliteTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** Seerr's own id of the request. */
-    seerrId: integer('seerr_id').notNull(),
+    /** Seerr's own id of the request (null: made in Vidalune itself, without Seerr). */
+    seerrId: integer('seerr_id'),
+    /** Who handles it: Seerr, or Vidalune itself (approved ones go to Sonarr/Radarr). */
+    via: text('via', { enum: ['seerr', 'vidalune'] }).notNull().default('seerr'),
     mediaType: text('media_type', { enum: ['movie', 'tv'] }).notNull(),
     tmdbId: integer('tmdb_id').notNull(),
     title: text('title').notNull(),
     posterPath: text('poster_path'),
+    /** Of a show: JSON array of the season numbers asked for (null: a movie, or not known). */
+    seasons: text('seasons'),
     state: text('state').notNull(),
+    /** Why sending it to Sonarr/Radarr failed (shown to administrators). */
+    error: text('error'),
     createdAt: integer('created_at').notNull().default(now),
     updatedAt: integer('updated_at').notNull().default(now),
   },

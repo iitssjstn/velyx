@@ -58,9 +58,17 @@ export function rowQuestion(row: DiscoverRow, page: number, language: string): {
  * vidalune.com) when it can; where requests stand comes from Seerr. Without TMDB, all of it comes
  * from Seerr as before.
  */
+export interface RequestStates {
+  knownStates(): Promise<Map<string, RequestState>>;
+  record(mediaType: 'movie' | 'tv', tmdbId: number): Promise<SeerrRecord | null>;
+}
+
 export class DiscoverCatalog {
   private readonly pages = new Map<string, { until: number; page: Omit<SeerrPage, 'results'> & { results: Array<Omit<SeerrResult, 'state'>> } }>();
   private readonly details = new Map<string, { until: number; details: Omit<SeerrDetails, 'state' | 'seasons' | 'download'> & { seasons: Array<{ seasonNumber: number; episodeCount: number; name: string | null }> } }>();
+
+  /** Where requests stand: Seerr's word and Vidalune's own requests (set once the request desk exists). */
+  states: RequestStates | null = null;
 
   constructor(
     private readonly tmdb: TmdbClient,
@@ -68,31 +76,60 @@ export class DiscoverCatalog {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
+  /**
+   * TMDB first; when it cannot be asked (vidalune.com not updated yet, or away) and Seerr is set up,
+   * the catalog comes from Seerr as before.
+   */
+  private async either<T>(fromTmdb: () => Promise<T>, fromSeerr: () => Promise<T>): Promise<T> {
+    if (!this.fromTmdb) return fromSeerr();
+    try {
+      return await fromTmdb();
+    } catch (err) {
+      if (err instanceof HttpError && err.statusCode === 502 && this.seerr.configured()) {
+        log.debug('Catalog from Seerr: TMDB could not be asked.');
+        return fromSeerr();
+      }
+      throw err;
+    }
+  }
+
   /** Whether the catalog comes from TMDB (else from Seerr). */
   get fromTmdb(): boolean {
     return this.tmdb.configured;
   }
 
   async search(query: string, page: number, language: string): Promise<SeerrPage> {
-    if (!this.fromTmdb) return this.seerr.search(query, page, language);
-    return this.withStates(await this.page('/search/multi', { query, page, language: tmdbLanguage(language), include_adult: 'false' }, page));
+    return this.either(
+      async () => this.withStates(await this.page('/search/multi', { query, page, language: tmdbLanguage(language), include_adult: 'false' }, page)),
+      () => this.seerr.search(query, page, language),
+    );
   }
 
   async discover(row: DiscoverRow, page: number, language: string): Promise<SeerrPage> {
-    if (!this.fromTmdb) return this.seerr.discover(row, page, language);
     const q = rowQuestion(row, page, tmdbLanguage(language));
     const type = row.kind === 'movies' || row.kind === 'upcomingMovies' ? 'movie' : row.kind === 'tv' || row.kind === 'upcomingTv' ? 'tv' : undefined;
-    return this.withStates(await this.page(q.path, q.params, page, type));
+    return this.either(
+      async () => this.withStates(await this.page(q.path, q.params, page, type)),
+      () => this.seerr.discover(row, page, language),
+    );
   }
 
   async recommendations(mediaType: 'movie' | 'tv', tmdbId: number, language: string): Promise<SeerrPage> {
-    if (!this.fromTmdb) return this.seerr.recommendations(mediaType, tmdbId, language);
-    return this.withStates(await this.page(`/${mediaType}/${tmdbId}/recommendations`, { page: 1, language: tmdbLanguage(language) }, 1, mediaType));
+    return this.either(
+      async () => this.withStates(await this.page(`/${mediaType}/${tmdbId}/recommendations`, { page: 1, language: tmdbLanguage(language) }, 1, mediaType)),
+      () => this.seerr.recommendations(mediaType, tmdbId, language),
+    );
   }
 
   /** A title's page: what TMDB says of it, and where it (and each season) stands in Seerr. */
   async title(mediaType: 'movie' | 'tv', tmdbId: number, language: string): Promise<SeerrDetails> {
-    if (!this.fromTmdb) return this.seerr.details(mediaType, tmdbId, language);
+    return this.either(
+      () => this.titleFromTmdb(mediaType, tmdbId, language),
+      () => this.seerr.details(mediaType, tmdbId, language),
+    );
+  }
+
+  private async titleFromTmdb(mediaType: 'movie' | 'tv', tmdbId: number, language: string): Promise<SeerrDetails> {
     const key = `${mediaType}:${tmdbId}:${language}`;
     let hit = this.details.get(key);
     if (!hit || hit.until <= this.now()) {
@@ -138,8 +175,9 @@ export class DiscoverCatalog {
 
   /** What Seerr knows of one title (null: Seerr is not set up or did not answer; the page still opens). */
   private async record(mediaType: 'movie' | 'tv', tmdbId: number): Promise<SeerrRecord | null> {
-    if (!this.seerr.configured()) return null;
     try {
+      if (this.states) return await this.states.record(mediaType, tmdbId);
+      if (!this.seerr.configured()) return null;
       return await this.seerr.record(mediaType, tmdbId);
     } catch (err) {
       log.debug(`Seerr did not say where ${mediaType} ${tmdbId} stands: ${(err as Error).message}`);
@@ -165,9 +203,9 @@ export class DiscoverCatalog {
   /** Where each title stands in Seerr (nothing when Seerr is not set up or does not answer). */
   private async withStates(page: Omit<SeerrPage, 'results'> & { results: Array<Omit<SeerrResult, 'state'>> }): Promise<SeerrPage> {
     let states = new Map<string, RequestState>();
-    if (this.seerr.configured()) {
+    if (this.states || this.seerr.configured()) {
       try {
-        states = await this.seerr.knownStates();
+        states = this.states ? await this.states.knownStates() : await this.seerr.knownStates();
       } catch (err) {
         log.debug(`Seerr did not say where requests stand: ${(err as Error).message}`);
       }

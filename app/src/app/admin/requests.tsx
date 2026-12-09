@@ -7,7 +7,7 @@ import { ErrorState, Loading, styles } from '../../components/ui';
 import { requestActions, type AdminRequest, type RequestAction } from '../../lib/admin';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
 import { useSession } from '../../lib/session';
-import { radius } from '../../lib/theme';
+import { colors, radius } from '../../lib/theme';
 
 /** Admin → Requests: everyone's requests; approve or decline one waiting for it, or cancel one. */
 export default function Requests() {
@@ -44,11 +44,12 @@ export default function Requests() {
               </Text>
               <Pill text={t(`admin.state.${r.state}`)} tone={r.state === 'requested' ? 'warn' : r.state === 'declined' || r.state === 'failed' ? 'danger' : r.state === 'available' ? 'ok' : 'muted'} />
               {r.download ? <DownloadBar download={r.download} title={r.title} /> : null}
+              {r.state === 'failed' && r.error ? <Text style={[styles.muted, { color: colors.danger }]}>{r.error}</Text> : null}
             </View>
           </View>
-          {requestActions(r.state).length > 0 && (
+          {requestActions(r.state, r.via).length > 0 && (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              {requestActions(r.state).map((a) => (
+              {requestActions(r.state, r.via).map((a) => (
                 <SmallButton key={a} label={label[a]} filled={a === 'approve'} danger={a !== 'approve'} busy={act.isPending && act.variables?.r.id === r.id && act.variables.action === a} disabled={act.isPending && act.variables?.r.id === r.id} onPress={() => run(r, a)} />
               ))}
             </View>

@@ -456,10 +456,11 @@ export class SeerrService {
   }
 
   /** Where a request stands now and how far fetching it is (null: Seerr no longer has it). */
-  async requestStatus(id: number): Promise<{ state: RequestState | null; download: Download | null } | null> {
+  async requestStatus(id: number): Promise<{ state: RequestState | null; download: Download | null; seasons: number[] } | null> {
     try {
-      const r = await this.call<{ status?: number; media?: RawMedia }>('GET', `/request/${id}`);
-      return { state: requestState(r.status, r.media?.status), download: downloadProgress(r.media?.downloadStatus) };
+      const r = await this.call<{ status?: number; media?: RawMedia; seasons?: Array<{ seasonNumber?: number }> }>('GET', `/request/${id}`);
+      const seasons = (Array.isArray(r.seasons) ? r.seasons : []).map((x) => x.seasonNumber).filter((n): n is number => Number.isInteger(n));
+      return { state: requestState(r.status, r.media?.status), download: downloadProgress(r.media?.downloadStatus), seasons };
     } catch (err) {
       if (err instanceof HttpError && err.statusCode === 404) return null;
       throw err;

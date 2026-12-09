@@ -6,6 +6,7 @@ import { requireAdmin, requireUser } from '../app.js';
 import { episodes, mediaFiles, movies, seerrRequests, shows, users } from '../db/schema.js';
 import { HttpError, parseId } from '../http-error.js';
 import type { Download, RequestState } from '../services/seerr.js';
+import { seasonsOf } from '../services/requests.js';
 import { canSee } from '../services/access.js';
 import { sameOrigin } from './arr.js';
 import { accountOf, type SessionUser } from '../auth/sessions.js';
@@ -81,7 +82,10 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   /** Signed in, and Seerr is not turned off for this person. */
   const seerrUser = { preHandler: [requireUser, mayUseSeerr] };
 
-  app.get('/api/seerr', { preHandler: requireUser }, async (request) => ({ enabled: ctx.seerr.configured() && seerrAllowed(request.user!) }));
+  // Requests are on when Seerr or Vidalune itself (Sonarr/Radarr) takes them, and there is a catalog
+  // to request from (TMDB, or Seerr's).
+  const requestsOn = () => ctx.requests.configured() && (ctx.seerr.configured() || ctx.discover.fromTmdb);
+  app.get('/api/seerr', { preHandler: requireUser }, async (request) => ({ enabled: requestsOn() && seerrAllowed(request.user!) }));
 
   /**
    * Which of these are in the library already (by TMDB id), and where: a movie opens its player,
@@ -211,7 +215,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const key = `${p.type}/${p.id}`;
     let hit = titleDownloads.get(key);
     if (!hit || Date.now() - hit.at > DOWNLOAD_FRESH_MS) {
-      hit = { at: Date.now(), download: ctx.seerr.record(p.type, p.id).then((r) => r.download, () => null) };
+      hit = { at: Date.now(), download: ctx.requests.record(p.type, p.id).then((r) => r?.download ?? null, () => null) };
       titleDownloads.delete(key);
       titleDownloads.set(key, hit);
       if (titleDownloads.size > 500) titleDownloads.delete(titleDownloads.keys().next().value!);
@@ -245,9 +249,12 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     // Here in a library this user cannot see: not fetched twice, but not said where it is either.
     if (body.mediaType === 'movie' && inLibrary([d], user)(d) !== null) throw new HttpError(409, 'This is already in the library.');
     if (body.mediaType === 'movie' && inLibrary([d])(d) !== null) throw new HttpError(409, 'This cannot be requested.');
+    const handler = ctx.requests.handler(body.mediaType);
+    if (!handler) throw new HttpError(409, 'Requests are not set up on this server.');
     // Removed from this library but still (partly) available in Seerr: Seerr forgets it first, so it
     // can be requested again.
-    if (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId)) d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
+    if (handler === 'seerr' && (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId))) d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
+    if (handler === 'vidalune' && body.mediaType === 'movie' && !open(d.state)) throw new HttpError(409, 'This has already been requested.');
     // A show with seasons requested before: only the others can be asked for.
     let seasons = body.seasons;
     if (body.mediaType === 'tv') {
@@ -262,6 +269,31 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
         throw new HttpError(409, asked.some((n) => here.has(n) && !visible.has(n)) ? 'This cannot be requested.' : 'This has already been requested.');
       }
     }
+    const target = `${d.title}${d.year ? ` (${d.year})` : ''}`;
+    if (handler === 'vidalune') {
+      // Vidalune keeps it; an administrator's request (or everyone's, when so set) is sent to
+      // Sonarr/Radarr straight away.
+      const asked = body.mediaType === 'tv' ? (seasons ?? d.seasons.map((x) => x.seasonNumber)) : null;
+      let row = db
+        .insert(seerrRequests)
+        .values({ userId: accountOf(user), via: 'vidalune', mediaType: body.mediaType, tmdbId: body.tmdbId, title: d.title.slice(0, 300), posterPath: d.posterPath, seasons: asked ? JSON.stringify(asked) : null, state: 'requested', createdAt: now, updatedAt: now })
+        .returning()
+        .get();
+      forget(body.mediaType, body.tmdbId);
+      mine.push(now);
+      recent.set(accountOf(user), mine);
+      ctx.discover.forget();
+      ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target });
+      if (user.role === 'admin' || ctx.settings.get().requests.autoApprove) {
+        try {
+          row = await ctx.requests.send(row);
+          ctx.audit.record('seerr.approved', { actor: user, ip: request.ip, target, detail: 'automatically' });
+        } catch {
+          row = db.select().from(seerrRequests).where(eq(seerrRequests.id, row.id)).get()!;
+        }
+      }
+      return view(row);
+    }
     const r = await ctx.seerr.request(body.mediaType, body.tmdbId, body.mediaType === 'tv' ? seasons : null);
     forget(body.mediaType, body.tmdbId);
     mine.push(now);
@@ -271,30 +303,42 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .values({ userId: accountOf(user), seerrId: r.id, mediaType: body.mediaType, tmdbId: body.tmdbId, title: d.title.slice(0, 300), posterPath: d.posterPath, state: r.state, createdAt: now, updatedAt: now })
       .returning()
       .get();
-    ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target: `${d.title}${d.year ? ` (${d.year})` : ''}` });
+    ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target });
     return view(row);
   });
 
-  /** How far fetching each request is (by Seerr's request id), as last asked; kept in memory only. */
+  /** How far fetching each request is (by our request id), as last asked; kept in memory only. */
   const downloads = new Map<number, { at: number; download: Download | null }>();
-  const downloadOf = (r: typeof seerrRequests.$inferSelect) => (FETCHING.has(r.state) ? (downloads.get(r.seerrId)?.download ?? null) : null);
-  const view = (r: typeof seerrRequests.$inferSelect) => ({ id: r.id, mediaType: r.mediaType, tmdbId: r.tmdbId, title: r.title, posterPath: r.posterPath, state: r.state as RequestState | 'removed', download: downloadOf(r), createdAt: r.createdAt, updatedAt: r.updatedAt });
+  const downloadOf = (r: typeof seerrRequests.$inferSelect) => (FETCHING.has(r.state) ? (downloads.get(r.id)?.download ?? null) : null);
+  const view = (r: typeof seerrRequests.$inferSelect) => ({
+    id: r.id,
+    mediaType: r.mediaType,
+    tmdbId: r.tmdbId,
+    title: r.title,
+    posterPath: r.posterPath,
+    state: r.state as RequestState | 'removed',
+    download: downloadOf(r),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    via: r.via,
+    seasons: seasonsOf(r),
+  });
 
   /**
    * Asks Seerr where requests stand: every few minutes each, and every few seconds while one is being
    * fetched (for its progress). A few per list at most; Seerr away: the last known state.
    */
   const follow = async (rows: Array<typeof seerrRequests.$inferSelect>) => {
-    if (!ctx.seerr.configured()) return;
     const now = Date.now();
     const due = rows
       .filter((r) => r.state !== 'available' && r.state !== 'removed')
-      .filter((r) => now - r.updatedAt > STATE_FRESH_MS || (FETCHING.has(r.state) && now - (downloads.get(r.seerrId)?.at ?? 0) > DOWNLOAD_FRESH_MS))
+      .filter((r) => r.via === 'vidalune' || (ctx.seerr.configured() && r.seerrId !== null))
+      .filter((r) => now - r.updatedAt > STATE_FRESH_MS || (FETCHING.has(r.state) && now - (downloads.get(r.id)?.at ?? 0) > DOWNLOAD_FRESH_MS))
       .slice(0, REFRESH_PER_LIST);
     await Promise.all(
       due.map(async (r) => {
         try {
-          const status = await ctx.seerr.requestStatus(r.seerrId);
+          const status = r.via === 'vidalune' ? await ctx.requests.follow(r) : await ctx.seerr.requestStatus(r.seerrId!);
           const state = status?.state ?? 'removed';
           const at = Date.now();
           if (state !== r.state || at - r.updatedAt > STATE_FRESH_MS) {
@@ -302,8 +346,8 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
             r.state = state;
             r.updatedAt = at;
           }
-          downloads.delete(r.seerrId);
-          downloads.set(r.seerrId, { at, download: status?.download ?? null });
+          downloads.delete(r.id);
+          downloads.set(r.id, { at, download: status?.download ?? null });
           if (downloads.size > 1000) downloads.delete(downloads.keys().next().value!);
         } catch {
           /* Seerr unreachable: the last known state */
@@ -330,7 +374,7 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .limit(200)
       .all();
     await follow(rows.map((x) => x.r));
-    return rows.map((x) => ({ ...view(x.r), user: x.displayName || x.username || null }));
+    return rows.map((x) => ({ ...view(x.r), user: x.displayName || x.username || null, error: x.r.state === 'failed' ? x.r.error : null }));
   });
 
   /**
@@ -341,17 +385,22 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const id = parseId(request.params.id);
     const row = db.select().from(seerrRequests).where(eq(seerrRequests.id, id)).get();
     if (!row) throw new HttpError(404, 'Request not found.');
-    // Seerr no longer having it is fine: it is removed here too.
-    const inSeerr = await ctx.seerr.cancel(row.seerrId);
+    // Seerr no longer having it is fine: it is removed here too. A request of Vidalune's own is only
+    // removed here (what Sonarr/Radarr already fetch stays; deleting the title does that).
+    const viaSeerr = row.via === 'seerr' && row.seerrId !== null;
+    const inSeerr = viaSeerr ? await ctx.seerr.cancel(row.seerrId!) : false;
     db.delete(seerrRequests).where(eq(seerrRequests.id, id)).run();
     forget(row.mediaType, row.tmdbId);
+    ctx.discover.forget();
     // No other request left for it: requestable again (instead of "being added" for good).
-    try {
-      await ctx.seerr.resetIfUnrequested(row.mediaType as 'movie' | 'tv', row.tmdbId);
-    } catch {
-      /* Seerr away: the request itself is gone; resetting the title is possible from its page */
+    if (viaSeerr) {
+      try {
+        await ctx.seerr.resetIfUnrequested(row.mediaType as 'movie' | 'tv', row.tmdbId);
+      } catch {
+        /* Seerr away: the request itself is gone; resetting the title is possible from its page */
+      }
     }
-    ctx.audit.record('seerr.cancelled', { actor: request.user, ip: request.ip, target: row.title, detail: inSeerr ? undefined : 'no longer at Seerr' });
+    ctx.audit.record('seerr.cancelled', { actor: request.user, ip: request.ip, target: row.title, detail: viaSeerr && !inSeerr ? 'no longer at Seerr' : undefined });
     return { ok: true, inSeerr };
   });
 
@@ -361,6 +410,22 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const { action } = z.object({ action: z.enum(['approve', 'decline']) }).strict().parse({ action: request.params.action });
     const row = db.select().from(seerrRequests).where(eq(seerrRequests.id, id)).get();
     if (!row) throw new HttpError(404, 'Request not found.');
+    if (row.via === 'vidalune') {
+      // Waiting, or failed before (tried again); what is under way already is not sent twice.
+      if (row.state !== 'requested' && row.state !== 'failed' && !(action === 'decline' && row.state === 'approved')) throw new HttpError(409, 'This request was handled already.');
+      let next: typeof row;
+      if (action === 'approve') next = await ctx.requests.send(row);
+      else {
+        const now = Date.now();
+        db.update(seerrRequests).set({ state: 'declined', updatedAt: now }).where(eq(seerrRequests.id, id)).run();
+        next = { ...row, state: 'declined', updatedAt: now };
+      }
+      forget(row.mediaType, row.tmdbId);
+      ctx.discover.forget();
+      ctx.audit.record(action === 'approve' ? 'seerr.approved' : 'seerr.declined', { actor: request.user, ip: request.ip, target: row.title });
+      return view(next);
+    }
+    if (row.seerrId === null) throw new HttpError(404, 'Seerr no longer has this request.');
     const state = await ctx.seerr.decide(row.seerrId, action === 'approve');
     const now = Date.now();
     db.update(seerrRequests).set({ state: state ?? 'removed', updatedAt: now }).where(eq(seerrRequests.id, id)).run();
@@ -376,11 +441,13 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
    */
   app.delete('/api/admin/seerr/media/:type/:id', { preHandler: requireAdmin }, async (request) => {
     const p = z.object({ type: mediaType, id: tmdbId }).parse(request.params);
-    const r = await ctx.seerr.reset(p.type, p.id);
+    const r = ctx.seerr.configured() ? await ctx.seerr.reset(p.type, p.id) : { requests: 0 };
     forget(p.type, p.id);
+    ctx.discover.forget();
     const mine = db.select().from(seerrRequests).where(and(eq(seerrRequests.mediaType, p.type), eq(seerrRequests.tmdbId, p.id))).all();
     db.delete(seerrRequests).where(and(eq(seerrRequests.mediaType, p.type), eq(seerrRequests.tmdbId, p.id))).run();
-    ctx.audit.record('seerr.reset', { actor: request.user, ip: request.ip, target: mine[0]?.title ?? `${p.type} ${p.id}`, detail: `${r.requests} request(s)` });
-    return { ok: true, requests: r.requests };
+    const requests = Math.max(r.requests, mine.length);
+    ctx.audit.record('seerr.reset', { actor: request.user, ip: request.ip, target: mine[0]?.title ?? `${p.type} ${p.id}`, detail: `${requests} request(s)` });
+    return { ok: true, requests };
   });
 }

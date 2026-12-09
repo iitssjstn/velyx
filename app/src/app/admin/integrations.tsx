@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminScreen, Card, confirmThen, SmallButton } from '../../components/Admin';
-import { Hint, StatusLine, useFailed } from '../../components/AdminSettings';
+import { Hint, OptionList, StatusLine, SwitchRow, useFailed } from '../../components/AdminSettings';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
-import { canSaveService, filterItems, serviceBody, type ArrItem, type ServiceConfig } from '../../lib/adminSettings';
+import { canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
 
@@ -32,10 +32,88 @@ export default function Integrations() {
     >
       <Text style={styles.muted}>{t('settings2.integrations.intro')}</Text>
       <SeerrPanel config={seerr.data} />
+      <RequestPanel />
       <Text style={styles.muted}>{t('settings2.arr.intro')}</Text>
       <ArrPanel service="sonarr" config={arr.data.sonarr} />
       <ArrPanel service="radarr" config={arr.data.radarr} />
     </AdminScreen>
+  );
+}
+
+/** Who handles requests: Seerr, or Vidalune itself with Radarr and Sonarr (as on the website). */
+function RequestPanel() {
+  const { api, t, serverUrl } = useSession();
+  const qc = useQueryClient();
+  const failed = useFailed();
+  const key = [serverUrl, 'admin', 'requests', 'handling'];
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<RequestSettings>('/api/admin/requests') });
+  const [form, setForm] = useState<RequestForm | null>(null);
+  const save = useMutation({
+    mutationFn: (body: RequestForm) => api.put<RequestSettings>('/api/admin/requests', body),
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      void qc.invalidateQueries({ queryKey: [serverUrl, 'seerr'] });
+      setForm(null);
+      dialog.alert('Vidalune', d.imported ? t('settings2.requests.imported', { count: d.imported }) : t('settings2.requests.saved'));
+    },
+    onError: failed,
+  });
+  if (!q.data) return null;
+  const d = q.data;
+  const f = form ?? requestForm(d);
+  const set = (patch: Partial<RequestForm>) => setForm({ ...f, ...patch });
+  return (
+    <Card title={t('settings2.requests.title')}>
+      <Text style={styles.muted}>{t('settings2.requests.description')}</Text>
+      <OptionList
+        value={f.via}
+        options={[
+          { value: 'seerr', label: t('settings2.requests.viaSeerr'), note: d.seerr ? null : t('settings2.requests.noSeerr') },
+          { value: 'vidalune', label: t('settings2.requests.viaVidalune'), note: !d.catalog && !d.seerr ? t('settings2.requests.noCatalog') : null },
+        ]}
+        onChange={(via) => set({ via })}
+      />
+      {f.via === 'vidalune' && (
+        <>
+          {(['radarr', 'sonarr'] as const).map((s) => (
+            <RequestTargetRows key={s} service={s} connected={d[s].connected} value={f[s]} onChange={(v) => set({ [s]: v })} />
+          ))}
+          <SwitchRow label={t('settings2.requests.autoApprove')} hint={t('settings2.requests.autoApproveHint')} value={f.autoApprove} onChange={(autoApprove) => set({ autoApprove })} />
+        </>
+      )}
+      <Button label={t('settings2.service.save')} busy={save.isPending} disabled={!form || !canSaveRequests(f, d)} onPress={() => save.mutate(f)} />
+    </Card>
+  );
+}
+
+function RequestTargetRows({ service, connected, value, onChange }: { service: ArrService; connected: boolean; value: RequestForm['radarr']; onChange: (v: RequestForm['radarr']) => void }) {
+  const { api, t, serverUrl } = useSession();
+  const name = service === 'sonarr' ? 'Sonarr' : 'Radarr';
+  const o = useQuery({
+    queryKey: [serverUrl, 'admin', 'requests', service, 'options'],
+    queryFn: () => api.get<{ profiles: Array<{ id: number; name: string }>; folders: Array<{ path: string }> }>(`/api/admin/requests/${service}/options`),
+    enabled: connected,
+    retry: false,
+  });
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={[styles.body, { fontWeight: '600' }]}>{name}</Text>
+      {!connected ? (
+        <Hint>{t('settings2.requests.notConnected', { name })}</Hint>
+      ) : o.isError ? (
+        <StatusLine text={t('settings2.requests.loadFailed', { name })} tone="danger" />
+      ) : o.data ? (
+        <>
+          <Hint>{t('settings2.requests.profile')}</Hint>
+          <OptionList value={String(value.qualityProfileId ?? '')} options={o.data.profiles.map((p) => ({ value: String(p.id), label: p.name }))} onChange={(id) => onChange({ ...value, qualityProfileId: Number(id) })} />
+          <Hint>{t('settings2.requests.folder')}</Hint>
+          <OptionList value={value.rootFolder} options={o.data.folders.map((x) => ({ value: x.path, label: x.path }))} onChange={(rootFolder) => onChange({ ...value, rootFolder })} />
+          {value.qualityProfileId && value.rootFolder ? <StatusLine text={t('settings2.requests.ready', { name })} tone="ok" /> : null}
+        </>
+      ) : (
+        <StatusLine text={t('settings2.arr.loadingItems')} />
+      )}
+    </View>
   );
 }
 

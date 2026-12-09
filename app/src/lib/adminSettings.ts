@@ -202,3 +202,35 @@ export function thumbnailsLine(s: Pick<ServerSettings, 'thumbnails' | 'thumbnail
   const n = s.thumbnailsStatus.pending;
   return { key: n === 0 ? 'done' : n === 1 ? 'one' : 'other', count: n, waitsForWindow: n > 0 && s.thumbnailsStatus.waitingFor === 'window' };
 }
+
+/** Where Radarr or Sonarr put what Vidalune sends them. */
+export interface RequestTarget {
+  qualityProfileId: number | null;
+  rootFolder: string;
+}
+
+/** Admin → Integrations: who handles requests (GET /api/admin/requests). */
+export interface RequestSettings {
+  via: 'seerr' | 'vidalune';
+  autoApprove: boolean;
+  radarr: RequestTarget & { connected: boolean; ready: boolean };
+  sonarr: RequestTarget & { connected: boolean; ready: boolean };
+  seerr: boolean;
+  catalog: boolean;
+  imported?: number;
+}
+
+export type RequestForm = Pick<RequestSettings, 'via' | 'autoApprove'> & { radarr: RequestTarget; sonarr: RequestTarget };
+
+/** The form as it is saved now (only what the server takes). */
+export function requestForm(s: RequestSettings): RequestForm {
+  const target = (t: RequestTarget): RequestTarget => ({ qualityProfileId: t.qualityProfileId, rootFolder: t.rootFolder });
+  return { via: s.via, autoApprove: s.autoApprove, radarr: target(s.radarr), sonarr: target(s.sonarr) };
+}
+
+/** Vidalune can only be chosen with a profile and folder for Radarr or Sonarr (connected). */
+export function canSaveRequests(f: RequestForm, s: Pick<RequestSettings, 'radarr' | 'sonarr'>): boolean {
+  if (f.via === 'seerr') return true;
+  const ready = (k: 'radarr' | 'sonarr') => s[k].connected && !!f[k].qualityProfileId && !!f[k].rootFolder;
+  return ready('radarr') || ready('sonarr');
+}

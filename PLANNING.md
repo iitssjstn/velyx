@@ -1678,26 +1678,42 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Eigenaar (9 dec): "Alles is geupdate" (server, accountservice en app op 0.20.25). Aftellen en datum op telefoon en
   tv nog te bekijken.
 
-## Versie 0.20.26 (catalogus rechtstreeks van TMDB; stap 1 van Seerr eruit)
+## Versie 0.20.26 (catalogus van TMDB en aanvragen via Sonarr/Radarr, Seerr als opvang; stap 1 en 2 van Seerr eruit)
 
 - Eigenaar (9 dec): "Ja doe maar", na het voorstel om Seerr in drie stappen eruit te halen (zie "Seerr eruit" onder
-  "Gemeld tijdens het testen"). Dit is stap 1: de catalogus komt van TMDB, Seerr blijft voor de aanvragen.
-- Server: `DiscoverCatalog` (`services/discover-catalog.ts`) haalt rijen (trending, populair, binnenkort, genres), zoeken
-  buiten de bibliotheek, de pagina van een titel en vergelijkbare titels bij TMDB (eigen sleutel of via vidalune.com,
-  eigen wachtrij, in de taal van de kijker); rijen 30 minuten, details 10 minuten bewaard. Waar een aanvraag staat komt
-  van Seerr: één lijst met de recente aanvragen (5 × 100, een minuut bewaard, gewist na aanvragen/annuleren;
-  `SeerrService.knownStates`) en per titel status, seizoenen en voortgang (`record`). Seerr plat: rijen en pagina's
-  blijven, zonder status. Zonder TMDB alles via Seerr zoals voorheen. Antwoorden ongewijzigd, dus website en app niet
-  veranderd.
-- Accountservice: de nieuwe vragen toegestaan in `cloud/src/tmdb.ts` (`/trending/all/day`, `/discover/movie|tv`,
-  `/search/multi`, `/{type}/{id}/recommendations`, Zod strikt).
-- Tests: backend `discover-catalog.test.ts` (6), cloud `tmdb.test.ts`. Backend 766, cloud 243 tests; typechecks slagen.
-- Versie 0.20.26 in alle `package.json`'s, `app/app.json` (versionCode 20026) en beide lockfiles. Server en
-  accountservice veranderen, de app niet. Na de release: **eerst de accountservice bijwerken** (anders geeft
-  vidalune.com 400 op de nieuwe vragen en blijven de rijen leeg), dan de server.
-- Stap 2 (aanvragen rechtstreeks naar Sonarr/Radarr) en stap 3 (Seerr weg) pas als de eigenaar het zegt.
-- PR #215 aangemaakt 9 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Release
-  `v0.20.25` was compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). De eigenaar merget zelf.
+  "Gemeld tijdens het testen"); daarna "Doe stap 1 en 2 samen maar zolang er maar seerr tijdelijke opvang is, daarna
+  kunnen we seerr weg halen als alles werkt". Stap 3 (Seerr weg) pas als het op de eigen server werkt.
+- **Stap 1, catalogus van TMDB**: `DiscoverCatalog` (`services/discover-catalog.ts`) haalt rijen (trending, populair,
+  binnenkort, genres), zoeken buiten de bibliotheek, de pagina van een titel en vergelijkbare titels bij TMDB (eigen
+  sleutel of via vidalune.com, eigen wachtrij, taal van de kijker); rijen 30 minuten, details 10 minuten bewaard.
+  Kan TMDB niet gevraagd worden (vidalune.com nog niet bijgewerkt, of plat) en is Seerr gekoppeld, dan komt de catalogus
+  van Seerr zoals voorheen: de volgorde van bijwerken (accountservice/server) maakt dus niet meer uit. Accountservice:
+  `/trending/all/day`, `/discover/movie|tv`, `/search/multi`, `/{type}/{id}/recommendations` toegestaan (Zod strikt).
+- **Stap 2, aanvragen zonder Seerr**: Beheer > Koppelingen > "Wie aanvragen afhandelt" (website en app): Seerr
+  (standaard, niets verandert vanzelf) of Vidalune (Sonarr en Radarr), met per dienst een kwaliteitsprofiel en map
+  (alleen wat Radarr/Sonarr hebben, gecontroleerd) en "Aanvragen van iedereen meteen goedkeuren"
+  (`requests` in de instellingen; `GET/PUT /api/admin/requests`, `GET /api/admin/requests/:service/options`, alleen
+  beheerder, Zod strikt, auditlog). `RequestDesk` (`services/requests.ts`): bewaart de aanvraag zelf (tabel
+  `seerr_requests` met `via`, `seasons`, `error`; `seerr_id` mag leeg; migratie `0037_requests_vidalune`), beheerder
+  keurt goed (website en app, Aanvragen) en dan stuurt Vidalune hem naar Radarr (`POST /movie`, zoekt meteen) of Sonarr
+  (`POST /series` met alleen de gekozen seizoenen gevolgd, TVDB-id van TMDB; bestaande serie: seizoenen erbij en
+  `SeriesSearch`). Beheerder altijd meteen goedgekeurd. Weigert Radarr/Sonarr hem: "Mislukt" met de reden, "Goedkeuren"
+  probeert opnieuw. Status volgt uit de bibliotheek en de wachtrij van Sonarr/Radarr (zelfde voortgangsbalk). Annuleren
+  haalt alleen de aanvraag weg. Seerr als opvang: overstappen neemt de via Seerr gedane aanvragen over (Seerr zelf
+  ongemoeid), terugzetten stuurt nieuwe aanvragen weer naar Seerr, en zonder ingestelde Radarr/Sonarr gaat die soort
+  naar Seerr. Tv ongewijzigd (heeft geen Beheer).
+- Niet in deze versie: melding aan de aanvrager als het er staat, quotum per gebruiker anders dan 20 per uur, keuze
+  van profiel per aanvraag, anime-type in Sonarr. Niet tegen een echte Sonarr/Radarr getest (nagebootst): op de eigen
+  server te bevestigen (Sonarr 3 vraagt een taalprofiel; Vidalune neemt dan het eerste).
+- Tests: backend `discover-catalog.test.ts` (6), `requests-vidalune.test.ts` (8: instellingen alleen beheerder en
+  gecontroleerd, wachten en goedkeuren naar Radarr met voortgang, serie met gekozen seizoenen en bestaande serie,
+  geweigerd en opnieuw, afwijzen/annuleren zonder Radarr, overnemen uit Seerr en terug, Radarr weg dan Seerr, catalogus
+  van Seerr als TMDB faalt), cloud `tmdb.test.ts`, website `RequestHandling.test.tsx`, app `adminSettings.test.ts` en
+  `admin.test.ts`. Backend 774, frontend 468, cloud 243, app 489 tests; typechecks, lint en website-build slagen.
+- Versie 0.20.26 in alle `package.json`'s, `app/app.json` (versionCode 20026) en beide lockfiles. Server, website,
+  app en accountservice veranderen. Na de release: accountservice en server bijwerken (volgorde maakt niet uit), app.
+- PR #215 aangemaakt 9 dec op verzoek van de eigenaar ("Maak de PR maar"), met stap 1; stap 2 erbij op dezelfde PR.
+  Geen sessielink in de tekst. Release `v0.20.25` was compleet. De eigenaar merget zelf.
 
 ## Versie 0.19.11
 

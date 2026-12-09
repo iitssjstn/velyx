@@ -198,10 +198,15 @@ describe('catalog straight from TMDB', () => {
     expect(tmdbAsked[0]).toBe('/search/multi?query=matrix&page=1&language=en-US&include_adult=false');
     expect((await get('/api/seerr/movie/603/recommendations')).json().results[0]).toMatchObject({ tmdbId: 604, title: 'The Matrix Reloaded' });
     expect((await get('/api/seerr/movie/999')).statusCode).toBe(404);
+    // TMDB away (or vidalune.com not updated yet): Seerr's catalog stands in; both away is said.
     tmdbUp = false;
-    const down = await get('/api/seerr/search?q=other');
+    seerrAsked = [];
+    await get('/api/seerr/search?q=other');
+    expect(seerrAsked.some((c) => c.startsWith('GET /search'))).toBe(true);
+    seerrUp = false;
+    const down = await get('/api/seerr/search?q=other2');
     expect(down.statusCode).toBe(502);
-    expect(down.json().error).toMatch(/catalog could not be loaded/);
+    expect(down.json().error).toMatch(/Could not reach Seerr/);
   }, 20_000);
 
   it('asks in the viewer’s language', async () => {
