@@ -1696,6 +1696,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   accountservice veranderen, de app niet. Na de release: **eerst de accountservice bijwerken** (anders geeft
   vidalune.com 400 op de nieuwe vragen en blijven de rijen leeg), dan de server.
 - Stap 2 (aanvragen rechtstreeks naar Sonarr/Radarr) en stap 3 (Seerr weg) pas als de eigenaar het zegt.
+- PR #215 aangemaakt 9 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Release
+  `v0.20.25` was compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). De eigenaar merget zelf.
 
 ## Versie 0.19.11
 
