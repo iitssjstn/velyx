@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdownAhead, countdownFill, movieEndButtons, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
+import { countdownFill, countdownGlide, countdownJumped, glideAt, movieEndButtons, nextMinutes, shrunkFrame, skipOffered, upNextButtons } from './upNext';
 
 describe('shrunkFrame', () => {
   it('puts the small picture in the top left, half of a TV screen', () => {
@@ -44,12 +44,34 @@ describe('countdownFill', () => {
   });
 });
 
-describe('countdownAhead', () => {
-  it('heads one second further, so the button is full when the next episode starts', () => {
-    expect(countdownAhead(10, 10)).toBeCloseTo(0.1);
-    expect(countdownAhead(1, 10)).toBe(1);
-    expect(countdownAhead(0, 10)).toBe(1);
-    expect(countdownAhead(null, 10)).toBe(0);
+describe('countdownGlide', () => {
+  it('glides to full over the seconds that are left', () => {
+    expect(countdownGlide(8)).toEqual({ toValue: 1, duration: 8000 });
+    expect(countdownGlide(0)).toEqual({ toValue: 1, duration: 0 });
+    expect(countdownGlide(-1)).toEqual({ toValue: 1, duration: 0 });
+  });
+});
+
+describe('glideAt', () => {
+  it('follows the glide in one line, also after a pause', () => {
+    expect(glideAt(0, 10000, 0)).toBe(0);
+    expect(glideAt(0, 10000, 2500)).toBeCloseTo(0.25);
+    expect(glideAt(0.4, 6000, 3000)).toBeCloseTo(0.7);
+    expect(glideAt(0.4, 6000, 9000)).toBe(1);
+    expect(glideAt(0.4, 0, 0)).toBe(1);
+  });
+});
+
+describe('countdownJumped', () => {
+  it('lets a timer that ticks a little late keep the glide going', () => {
+    // 10 s glide, 3 ticks of 1020 ms: countdown 7, 3200 ms in.
+    expect(countdownJumped(7, 10000 - 3200)).toBe(false);
+    // Just before the next tick.
+    expect(countdownJumped(7, 10000 - 4050)).toBe(false);
+  });
+  it('restarts when the countdown starts over or is set to another number', () => {
+    expect(countdownJumped(10, 2000)).toBe(true);
+    expect(countdownJumped(3, 8000)).toBe(true);
   });
 });
 

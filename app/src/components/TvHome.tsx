@@ -143,6 +143,7 @@ function Poster({ tile, width, onPress, onFocus }: { tile: TvTile; width: number
                 <View style={{ position: 'absolute', left: 10, right: 10, bottom: tile.progress > 0 ? 16 : 10 }}>
                   <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 14, fontWeight: '700' }}>{tile.title}</Text>
                   {tile.facts ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 3 }}>{tile.facts}</Text> : null}
+                  {tile.airs ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 2 }}>{tile.airs}</Text> : null}
                   {tile.rating ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 2 }}>★ {tile.rating.toFixed(1)}</Text> : null}
                   {tile.genres ? <Text numberOfLines={1} style={{ color: 'rgba(236,232,244,0.65)', fontSize: 12, marginTop: 2 }}>{tile.genres}</Text> : null}
                 </View>
@@ -252,7 +253,7 @@ function DiscoverTvRow({ spec, width, onFocus, onOpen }: { spec: DiscoverRow; wi
  * with the focus moves to the middle of the screen, so it is never half in view.
  */
 export function TvHome({ data }: { data: HomeData }) {
-  const { api, t, serverUrl } = useSession();
+  const { api, t, serverUrl, language } = useSession();
   const { height } = useWindowDimensions();
   const width = tvPosterWidth(height);
   const shift = useRef(new Animated.Value(0)).current;
@@ -308,7 +309,7 @@ export function TvHome({ data }: { data: HomeData }) {
     </View>
   );
   const cards = (key: string, title: string, list: Card[]) =>
-    section(key, <Row title={title} items={list} keyOf={(c) => `${c.type}-${c.id}`} render={(c) => <Poster tile={cardTile(c, t)} width={width} onFocus={focusRow(key)} onPress={() => openCard(c)} />} />);
+    section(key, <Row title={title} items={list} keyOf={(c) => `${c.type}-${c.id}`} render={(c) => <Poster tile={cardTile(c, t, language)} width={width} onFocus={focusRow(key)} onPress={() => openCard(c)} />} />);
 
   const d = data;
   return (

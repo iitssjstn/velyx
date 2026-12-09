@@ -212,6 +212,7 @@ export class MetadataService {
           translations: JSON.stringify(mergeTranslations(parseTranslations(current.translations), fromTmdb(d.translations))),
           firstAirDate: d.first_air_date || null,
           status: d.status ?? null,
+          nextAirDate: nextAirDateOf(d),
           network: d.networks?.[0]?.name ?? null,
           rating: d.vote_average ?? null,
           voteCount: d.vote_count ?? null,
@@ -467,4 +468,14 @@ export class MetadataService {
   resetMovies(ids: number[]): void {
     if (ids.length) this.db.update(movies).set({ tmdbId: null, matchStatus: 'pending' }).where(inArray(movies.id, ids)).run();
   }
+}
+
+/**
+ * When the next episode airs (YYYY-MM-DD), from TMDB's `next_episode_to_air`; null for a show that
+ * ended or was cancelled, or when no date is known.
+ */
+export function nextAirDateOf(d: { status?: string; next_episode_to_air?: { air_date?: string | null } | null }): string | null {
+  if (d.status === 'Ended' || d.status === 'Canceled') return null;
+  const date = d.next_episode_to_air?.air_date;
+  return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
 }

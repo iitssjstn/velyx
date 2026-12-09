@@ -24,8 +24,9 @@ describe('Next episode card', () => {
   it('offers Watch credits during the credits, and a Next episode button that fills while counting down', async () => {
     const { onPlay, onStay } = setup();
     const play = screen.getByRole('button', { name: 'Next episode, starts in 7 seconds' });
-    // It starts where the countdown is and glides on to the end of this second.
-    await waitFor(() => expect((screen.getByTestId('countdown-fill') as HTMLElement).style.width).toBe('40%'));
+    // It starts where the countdown is and glides on to full in one line over the 7 seconds left.
+    await waitFor(() => expect((screen.getByTestId('countdown-fill') as HTMLElement).style.width).toBe('100%'));
+    expect((screen.getByTestId('countdown-fill') as HTMLElement).style.transition).toBe('width 7000ms linear');
     await userEvent.click(screen.getByRole('button', { name: 'Watch credits' }));
     expect(onStay).toHaveBeenCalledOnce();
     await userEvent.click(play);
@@ -70,4 +71,26 @@ describe('Next episode card at the end of an episode', () => {
     expect(screen.queryByText(/starts in/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Episodes' })).toBeNull();
   });
+
+  it('keeps one glide while the countdown ticks, and stops where it is when paused', async () => {
+    let now = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const props = { next, countdownTotal: 10, credits: true, ended: false, onPlay: vi.fn(), onStay: vi.fn() };
+    const { rerender } = render(<UpNext {...props} countdown={7} />);
+    const fill = () => screen.getByTestId('countdown-fill') as HTMLElement;
+    await waitFor(() => expect(fill().style.width).toBe('100%'));
+    // The next tick does not start a new glide (that was the stop every second).
+    now += 1020;
+    rerender(<UpNext {...props} countdown={6} />);
+    expect(fill().style.transition).toBe('width 7000ms linear');
+    now += 2000;
+    // Paused: the fill stands still somewhere between where it began and full.
+    rerender(<UpNext {...props} countdown={6} running={false} />);
+    expect(fill().style.transition).toBe('none');
+    const w = parseFloat(fill().style.width);
+    expect(w).toBeGreaterThanOrEqual(30);
+    expect(w).toBeCloseTo(30 + 70 * (3020 / 7000));
+    clock.mockRestore();
+  });
 });
+

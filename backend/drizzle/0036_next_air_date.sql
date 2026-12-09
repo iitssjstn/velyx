@@ -1,0 +1,1 @@
+ALTER TABLE `shows` ADD `next_air_date` text;

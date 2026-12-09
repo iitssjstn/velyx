@@ -184,6 +184,8 @@ export const shows = sqliteTable(
   translations: text('translations'),
     firstAirDate: text('first_air_date'),
     status: text('status'),
+    /** When the next episode airs (TMDB `next_episode_to_air`, YYYY-MM-DD); null when none is planned. */
+    nextAirDate: text('next_air_date'),
     network: text('network'),
     rating: real('rating'),
     voteCount: integer('vote_count'),

@@ -7,6 +7,8 @@ export const library = {
   },
   newTitle: 'New',
   newEpisode: 'New episode',
+  nextAirsShort: 'New: {day}',
+  nextAirs: 'New episode {day}',
   markWatched: 'Mark as watched',
   markUnwatched: 'Mark as unwatched',
   seeAll: 'See all',

@@ -7,6 +7,8 @@ export interface MockTmdb {
   fetch: FetchLike;
   calls: string[];
   offline: boolean;
+  /** Breaking Bad's status and next episode, for a show that still runs. */
+  show: { status: string; nextAirDate: string | null };
 }
 
 /** A tiny fake of the TMDB API covering the endpoints Vidalune uses. */
@@ -14,6 +16,7 @@ export function createMockTmdb(validKey = 'test-key'): MockTmdb {
   const state: MockTmdb = {
     calls: [],
     offline: false,
+    show: { status: 'Ended', nextAirDate: null },
     fetch: async (input) => {
       const url = new URL(input);
       state.calls.push(url.pathname + url.search);
@@ -118,7 +121,8 @@ export function createMockTmdb(validKey = 'test-key'): MockTmdb {
           original_name: 'Breaking Bad',
           overview: 'A chemistry teacher...',
           first_air_date: '2008-01-20',
-          status: 'Ended',
+          status: state.show.status,
+          next_episode_to_air: state.show.nextAirDate ? { air_date: state.show.nextAirDate, season_number: 6, episode_number: 1 } : null,
           vote_average: 8.9,
           poster_path: '/bb.jpg',
           backdrop_path: '/bb-back.jpg',

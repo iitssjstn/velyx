@@ -8,7 +8,7 @@ import { ARTWORK_RETRY_MS, rememberPreview } from '../lib/preview';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { Card } from '../lib/types';
-import { newLabelText } from '../lib/tvHome';
+import { airsLine, newLabelText } from '../lib/tvHome';
 import { FocusPressable, FocusRing, Lift, shelfPadding, Heading, ProgressLine, styles } from './ui';
 
 /** Artwork from the server's image cache (the request carries the app's token). */
@@ -57,7 +57,8 @@ export function PosterCard({ card, width, onFocus }: { card: Card; width?: numbe
   const wide = useWide();
   width = width ?? (wide ? 150 : 120);
   const progress = card.type === 'movie' ? progressFraction(card.progress) : 0;
-  const { t } = useSession();
+  const { t, language } = useSession();
+  const airs = airsLine(card, t, language);
   return (
     <FocusPressable accessibilityRole="button" accessibilityLabel={card.title} onPress={() => openCard(card)} onFocus={onFocus} style={{ width }}>
       {(focused) => (
@@ -73,7 +74,7 @@ export function PosterCard({ card, width, onFocus }: { card: Card; width?: numbe
             </View>
           )}
           <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 13, marginTop: 6 }}>{card.title}</Text>
-          {card.year ? <Text style={{ color: colors.faint, fontSize: 12 }}>{card.year}</Text> : null}
+          {airs || card.year ? <Text numberOfLines={1} style={{ color: colors.faint, fontSize: 12 }}>{airs ?? card.year}</Text> : null}
         </>
       )}
     </FocusPressable>

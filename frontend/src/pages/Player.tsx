@@ -1630,6 +1630,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
           next={next}
           countdown={countdown}
           countdownTotal={prefs.autoplayCountdown}
+          running={playing || ended}
           credits={creditsPlaying(item.data?.segments, file?.id, time)}
           ended={ended}
           onPlay={goNext}
