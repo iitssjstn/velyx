@@ -17,6 +17,8 @@ describe('the Admin tab', () => {
     expect(requestActions('declined')).toEqual(['cancel']);
     expect(requestActions('available')).toEqual([]);
     expect(requestActions('removed')).toEqual([]);
+    expect(requestActions('failed')).toEqual(['cancel']);
+    expect(requestActions('failed', 'vidalune')).toEqual(['approve', 'cancel']);
   });
 
   it('stops a copy that waits or is being made, and starts one again that stopped', () => {

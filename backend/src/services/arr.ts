@@ -2,8 +2,10 @@ import { z } from 'zod';
 import { HttpError } from '../http-error.js';
 import type { SettingsService } from './settings.js';
 import type { FetchLike } from './tmdb.js';
+import { downloadProgress, type Download } from './seerr.js';
 
 export type ArrServiceName = 'sonarr' | 'radarr';
+type QueueRecord = z.infer<typeof queueSchema>['records'][number];
 
 export interface ArrItem {
   id: number;
@@ -27,6 +29,40 @@ const itemSchema = z.object({
 const episodeSchema = z.array(z.object({ id: z.number().int().positive(), seasonNumber: z.number().int(), episodeNumber: z.number().int() })).max(20_000);
 const itemsSchema = z.array(itemSchema).max(10_000);
 const statusSchema = z.object({ version: z.string().max(80).optional() });
+const profilesSchema = z.array(z.object({ id: z.number().int().positive(), name: z.string().max(200) })).max(500);
+const foldersSchema = z.array(z.object({ id: z.number().int().positive(), path: z.string().max(1000), freeSpace: z.number().nullable().optional() })).max(500);
+const fullItemSchema = z.object({ id: z.number().int().positive(), monitored: z.boolean().optional(), hasFile: z.boolean().optional() }).passthrough();
+const seriesSeasonsSchema = z.object({ id: z.number().int().positive(), monitored: z.boolean().optional(), seasons: z.array(z.object({ seasonNumber: z.number().int(), monitored: z.boolean() }).passthrough()).max(1000) }).passthrough();
+const queueSchema = z.object({
+  records: z
+    .array(
+      z.object({
+        movieId: z.number().int().nullable().optional(),
+        seriesId: z.number().int().nullable().optional(),
+        size: z.number().nullable().optional(),
+        sizeleft: z.number().nullable().optional(),
+        status: z.string().max(80).nullable().optional(),
+        trackedDownloadStatus: z.string().max(80).nullable().optional(),
+        estimatedCompletionTime: z.string().max(80).nullable().optional(),
+        seasonNumber: z.number().int().nullable().optional(),
+        episode: z.object({ seasonNumber: z.number().int().optional() }).nullable().optional(),
+      }),
+    )
+    .max(5000),
+});
+/** How long the queue of Sonarr or Radarr is used before asking again. */
+const QUEUE_FRESH_MS = 15_000;
+/** How long the list of what Sonarr or Radarr have is used before asking again. */
+const LIST_FRESH_MS = 60_000;
+
+export interface ArrChoice {
+  id: number;
+  name: string;
+}
+export interface ArrFolder {
+  path: string;
+  freeSpace: number | null;
+}
 const TIMEOUT_MS = 8000;
 
 export function normalizeArrUrl(value: string): string {
@@ -47,7 +83,147 @@ export function normalizeArrUrl(value: string): string {
 
 /** Talks to Sonarr/Radarr only from the server; browser clients never receive the API key. */
 export class ArrService {
-  constructor(private readonly deps: { settings: SettingsService; fetchImpl?: FetchLike }) {}
+  private lists = new Map<ArrServiceName, { at: number; items: Promise<ArrItem[]> }>();
+  private queues = new Map<ArrServiceName, { at: number; queue: Promise<QueueRecord[]> }>();
+
+  constructor(private readonly deps: { settings: SettingsService; fetchImpl?: FetchLike; now?: () => number }) {}
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  /** What Sonarr or Radarr have, kept a minute (for where requests stand). Forgotten after adding. */
+  cachedList(service: ArrServiceName): Promise<ArrItem[]> {
+    const hit = this.lists.get(service);
+    if (hit && this.now() - hit.at < LIST_FRESH_MS) return hit.items;
+    const items = this.list(service);
+    this.lists.set(service, { at: this.now(), items });
+    items.catch(() => this.lists.delete(service));
+    return items;
+  }
+
+  forget(): void {
+    this.lists.clear();
+    this.queues.clear();
+  }
+
+  async qualityProfiles(service: ArrServiceName): Promise<ArrChoice[]> {
+    const parsed = profilesSchema.safeParse(await this.saved(service, 'qualityprofile'));
+    if (!parsed.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+    return parsed.data.map((p) => ({ id: p.id, name: p.name }));
+  }
+
+  async rootFolders(service: ArrServiceName): Promise<ArrFolder[]> {
+    const parsed = foldersSchema.safeParse(await this.saved(service, 'rootfolder'));
+    if (!parsed.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+    return parsed.data.map((f) => ({ path: f.path, freeSpace: f.freeSpace ?? null }));
+  }
+
+  /**
+   * Radarr fetches this movie: added with the chosen profile and folder and searched for, or, when
+   * Radarr has it already but does not look for it, looked for again.
+   */
+  async addMovie(movie: { tmdbId: number; title: string; year: number | null }, target: { qualityProfileId: number; rootFolder: string }): Promise<void> {
+    const existing = (await this.list('radarr')).find((i) => i.tmdbId === movie.tmdbId);
+    if (existing) {
+      if (!existing.monitored) {
+        const full = fullItemSchema.parse(await this.saved('radarr', `movie/${existing.id}`));
+        await this.saved('radarr', `movie/${existing.id}`, 'PUT', { ...full, monitored: true });
+      }
+      await this.saved('radarr', 'command', 'POST', { name: 'MoviesSearch', movieIds: [existing.id] });
+    } else {
+      await this.saved('radarr', 'movie', 'POST', {
+        title: movie.title,
+        year: movie.year ?? undefined,
+        tmdbId: movie.tmdbId,
+        qualityProfileId: target.qualityProfileId,
+        rootFolderPath: target.rootFolder,
+        minimumAvailability: 'released',
+        monitored: true,
+        addOptions: { searchForMovie: true },
+      });
+    }
+    this.lists.delete('radarr');
+  }
+
+  /**
+   * Sonarr fetches these seasons of a show: added with only those seasons looked for, or, when Sonarr
+   * has the show already, those seasons looked for too (the others stay as they are).
+   */
+  async addSeries(
+    show: { tvdbId: number; title: string; year: number | null; seasons: number[] },
+    wanted: number[],
+    target: { qualityProfileId: number; rootFolder: string },
+  ): Promise<void> {
+    const want = new Set(wanted);
+    const existing = (await this.list('sonarr')).find((i) => i.tvdbId === show.tvdbId);
+    if (existing) {
+      const full = seriesSeasonsSchema.parse(await this.saved('sonarr', `series/${existing.id}`));
+      const seasons = full.seasons.map((x) => ({ ...x, monitored: x.monitored || want.has(x.seasonNumber) }));
+      for (const n of want) if (!seasons.some((x) => x.seasonNumber === n)) seasons.push({ seasonNumber: n, monitored: true });
+      await this.saved('sonarr', `series/${existing.id}`, 'PUT', { ...full, monitored: true, seasons });
+      await this.saved('sonarr', 'command', 'POST', { name: 'SeriesSearch', seriesId: existing.id });
+    } else {
+      const all = [...new Set([...show.seasons, ...want])].sort((a, b) => a - b);
+      // Sonarr 3 needs a language profile (Sonarr 4 has none and ignores it).
+      let languageProfileId: number | undefined;
+      try {
+        languageProfileId = (await this.qualityLike('sonarr', 'languageprofile'))[0]?.id;
+      } catch {
+        /* Sonarr 4 */
+      }
+      await this.saved('sonarr', 'series', 'POST', {
+        title: show.title,
+        year: show.year ?? undefined,
+        tvdbId: show.tvdbId,
+        qualityProfileId: target.qualityProfileId,
+        ...(languageProfileId ? { languageProfileId } : {}),
+        rootFolderPath: target.rootFolder,
+        seasonFolder: true,
+        seriesType: 'standard',
+        monitored: true,
+        seasons: all.map((n) => ({ seasonNumber: n, monitored: want.has(n) })),
+        addOptions: { ignoreEpisodesWithFiles: true, searchForMissingEpisodes: true },
+      });
+    }
+    this.lists.delete('sonarr');
+  }
+
+  /**
+   * How far fetching an item of Sonarr or Radarr is (by its id there), from their download queue,
+   * kept a few seconds; null when nothing of it is in the queue.
+   */
+  async progress(service: ArrServiceName, itemId: number): Promise<Download | null> {
+    let hit = this.queues.get(service);
+    if (!hit || this.now() - hit.at > QUEUE_FRESH_MS) {
+      const queue = this.fetchQueue(service);
+      hit = { at: this.now(), queue };
+      this.queues.set(service, hit);
+      queue.catch(() => this.queues.delete(service));
+    }
+    const records = (await hit.queue).filter((r) => (service === 'radarr' ? r.movieId : r.seriesId) === itemId);
+    return downloadProgress(records.map((r) => ({ size: r.size ?? undefined, sizeLeft: r.sizeleft ?? undefined, status: (r.trackedDownloadStatus === 'warning' || r.trackedDownloadStatus === 'error' ? 'warning' : r.status) ?? undefined, estimatedCompletionTime: r.estimatedCompletionTime ?? undefined, episode: { seasonNumber: r.episode?.seasonNumber ?? r.seasonNumber ?? undefined } })));
+  }
+
+  private async fetchQueue(service: ArrServiceName): Promise<QueueRecord[]> {
+    const query = service === 'sonarr' ? 'queue?page=1&pageSize=1000&includeEpisode=true' : 'queue?page=1&pageSize=1000';
+    const parsed = queueSchema.safeParse(await this.saved(service, query));
+    if (!parsed.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+    return parsed.data.records;
+  }
+
+  private async qualityLike(service: ArrServiceName, resource: string): Promise<ArrChoice[]> {
+    const parsed = profilesSchema.safeParse(await this.saved(service, resource));
+    if (!parsed.success) return [];
+    return parsed.data;
+  }
+
+  /** A call with the saved address and key. */
+  private async saved(service: ArrServiceName, resource: string, method = 'GET', body?: unknown): Promise<unknown> {
+    const config = this.deps.settings.get()[service];
+    if (!config.url || !config.apiKey) throw new HttpError(409, `${service === 'sonarr' ? 'Sonarr' : 'Radarr'} is not configured.`);
+    return this.call(service, config.url, config.apiKey, resource, method, body);
+  }
 
   configured(service: ArrServiceName): boolean {
     const value = this.deps.settings.get()[service];
@@ -131,8 +307,20 @@ export class ArrService {
     }
     if (response.status === 401 || response.status === 403) throw new HttpError(502, `${name} refused the API key. Check the key in its settings.`);
     if (response.status === 404) throw new HttpError(502, `Could not find the ${name} API. Check its address and URL base path.`);
+    if (response.status === 400) {
+      // Sonarr/Radarr say what is wrong with what was sent (such as a folder that does not exist).
+      let why = '';
+      try {
+        const data = (await response.json()) as unknown;
+        const list = Array.isArray(data) ? data : [data];
+        why = list.map((x) => (x && typeof x === 'object' && 'errorMessage' in x ? String((x as { errorMessage: unknown }).errorMessage) : '')).filter(Boolean).join(' ').slice(0, 300);
+      } catch {
+        /* no reason given */
+      }
+      throw new HttpError(502, why ? `${name} refused it: ${why}` : `${name} returned an error (400).`);
+    }
     if (!response.ok) throw new HttpError(502, `${name} returned an error (${response.status}).`);
-    if (response.status === 204 || method === 'DELETE' || method === 'PUT') return null;
+    if (response.status === 204 || method !== 'GET') return null;
     try {
       return await response.json();
     } catch {

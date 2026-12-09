@@ -70,6 +70,10 @@ export interface AdminRequest {
   download?: Download | null;
   createdAt: number;
   user: string | null;
+  /** Who handles it: Seerr, or Vidalune itself (absent from an older server: Seerr). */
+  via?: 'seerr' | 'vidalune';
+  /** Why sending it to Sonarr/Radarr failed. */
+  error?: string | null;
 }
 
 export type OptimizationStatus = 'queued' | 'processing' | 'ready' | 'failed' | 'stale' | 'paused';
@@ -125,8 +129,10 @@ export function showsAdminTab(user: { role: string } | null, tv: boolean): boole
 export type RequestAction = 'approve' | 'decline' | 'cancel';
 
 /** What an administrator can do with a request: one waiting for approval can be approved or declined. */
-export function requestActions(state: RequestState): RequestAction[] {
+export function requestActions(state: RequestState, via: 'seerr' | 'vidalune' = 'seerr'): RequestAction[] {
   if (state === 'requested') return ['approve', 'decline', 'cancel'];
+  // Vidalune could not send it to Sonarr/Radarr: approving tries again.
+  if (state === 'failed' && via === 'vidalune') return ['approve', 'cancel'];
   if (state === 'available' || state === 'removed') return [];
   return ['cancel'];
 }

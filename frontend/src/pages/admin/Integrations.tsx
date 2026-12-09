@@ -1,6 +1,7 @@
 import { useT } from '../../i18n';
 import { SeerrSettings } from './SeerrSettings';
 import { ArrSettingsPage } from './ArrSettings';
+import { RequestHandling } from './RequestHandling';
 
 /** Admin → Integrations: the optional services Vidalune can work with (Seerr for requests, Sonarr and Radarr). */
 export function IntegrationsPage() {
@@ -10,6 +11,7 @@ export function IntegrationsPage() {
       <p className="text-sm text-muted">{t('admin.integrationsIntro')}</p>
       <SeerrSettings />
       <ArrSettingsPage />
+      <RequestHandling />
     </div>
   );
 }

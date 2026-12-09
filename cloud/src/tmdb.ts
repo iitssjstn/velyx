@@ -45,6 +45,22 @@ const details = z.object({ append_to_response: z.string().regex(/^(credits|exter
 const onlyLanguage = z.object({ language: language.optional() }).strict();
 const nothing = z.object({}).strict();
 const person = z.object({ append_to_response: z.literal('external_ids,combined_credits').optional(), language: language.optional() }).strict();
+const page = z.coerce.number().int().min(1).max(500);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Catalog rows (trending, popular, coming soon, a genre) and a title's recommendations. */
+const listing = z.object({ page: page.optional(), language: language.optional() }).strict();
+const discover = z
+  .object({
+    page: page.optional(),
+    language: language.optional(),
+    sort_by: z.literal('popularity.desc').optional(),
+    include_adult: z.literal('false').optional(),
+    with_genres: z.string().regex(/^\d{1,6}$/).optional(),
+    'primary_release_date.gte': date.optional(),
+    'first_air_date.gte': date.optional(),
+  })
+  .strict();
+const searchAll = z.object({ query: z.string().trim().min(1).max(200), page: page.optional(), language: language.optional(), include_adult: z.literal('false').optional() }).strict();
 const videos = z.object({ language: language.optional(), include_video_language: z.string().regex(/^[a-z]{2}(,[a-z]{2}|,null){0,4}$/).optional() }).strict();
 
 /** The questions Vidalune asks TMDB (the paths of the server's TMDB client), each with the parameters it may carry. */
@@ -58,6 +74,11 @@ const ALLOWED: Array<{ path: RegExp; params: z.ZodType<Record<string, unknown>> 
   { path: /^\/tv\/\d{1,10}\/content_ratings$/, params: nothing },
   { path: /^\/(movie|tv)\/\d{1,10}\/videos$/, params: videos },
   { path: /^\/person\/\d{1,10}$/, params: person },
+  // The catalog of titles outside the library (what Seerr used to show).
+  { path: /^\/trending\/all\/day$/, params: listing },
+  { path: /^\/discover\/(movie|tv)$/, params: discover },
+  { path: /^\/search\/multi$/, params: searchAll },
+  { path: /^\/(movie|tv)\/\d{1,10}\/recommendations$/, params: listing },
 ];
 
 export const tmdbQuestion = z.object({

@@ -14,7 +14,7 @@ import { useT } from '../i18n';
 
 export type { RequestState, SeerrResult } from '../components/Discover';
 
-type AdminRequest = MyRequest & { user: string | null };
+type AdminRequest = MyRequest & { user: string | null; via?: 'seerr' | 'vidalune'; error?: string | null };
 
 /** Administrators: everyone's requests (their own among them), approving or declining one that waits, and cancelling one (in Seerr and here). */
 function AllRequests() {
@@ -68,9 +68,11 @@ function AllRequests() {
                   {r.mediaType === 'movie' ? t('requests.movie') : t('requests.tv')} · {r.user ?? t('requests.unknownUser')} · {new Date(r.createdAt).toLocaleDateString()}
                 </p>
                 {r.download && <DownloadBar download={r.download} title={r.title} />}
+                {r.state === 'failed' && r.error && <p className="mt-1 text-xs text-warn">{r.error}</p>}
               </div>
               <StateBadge state={r.state} />
-              {r.state === 'requested' && (
+              {/* Waiting; or sent to Sonarr/Radarr by Vidalune and failed: tried again with Approve. */}
+              {(r.state === 'requested' || (r.state === 'failed' && r.via === 'vidalune')) && (
                 <>
                   <Button variant="secondary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'approve'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => decide.mutate({ r, action: 'approve' })} aria-label={t('requests.approveOf', { title: r.title })}>
                     <span className="hidden sm:inline">{t('requests.approve')}</span>

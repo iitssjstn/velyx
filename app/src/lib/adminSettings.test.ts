@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { thumbnailsLine,
+import { thumbnailsLine, canSaveRequests, requestForm,
   canSaveService,
   changedFields,
   directStep,
@@ -157,5 +157,27 @@ describe('the home address', () => {
     expect(homeLine({ ...base, directAccess: access(null) })).toBe('waiting');
     expect(homeLine({ ...base, directAccess: access({ dnsReady: true, tlsReady: false, url: null }) })).toBe('certificate');
     expect(homeLine({ ...base, directAccess: access({ dnsReady: true, tlsReady: true, url: 'https://x-home.media.vidalune.com:32400' }) })).toBe('ready');
+  });
+});
+
+describe('who handles requests', () => {
+  const settings = {
+    via: 'seerr' as const,
+    autoApprove: false,
+    radarr: { qualityProfileId: 4, rootFolder: '/movies', connected: true, ready: true },
+    sonarr: { qualityProfileId: null, rootFolder: '', connected: false, ready: false },
+    seerr: true,
+    catalog: true,
+  };
+  it('sends only what the server takes', () => {
+    expect(requestForm(settings)).toEqual({ via: 'seerr', autoApprove: false, radarr: { qualityProfileId: 4, rootFolder: '/movies' }, sonarr: { qualityProfileId: null, rootFolder: '' } });
+  });
+  it('chooses Vidalune only with a profile and folder for a connected Radarr or Sonarr', () => {
+    const f = requestForm(settings);
+    expect(canSaveRequests(f, settings)).toBe(true);
+    expect(canSaveRequests({ ...f, via: 'vidalune' }, settings)).toBe(true);
+    expect(canSaveRequests({ ...f, via: 'vidalune', radarr: { qualityProfileId: 4, rootFolder: '' } }, settings)).toBe(false);
+    // A profile for Sonarr does not count while Sonarr is not connected.
+    expect(canSaveRequests({ ...f, via: 'vidalune', radarr: { qualityProfileId: null, rootFolder: '' }, sonarr: { qualityProfileId: 2, rootFolder: '/tv' } }, settings)).toBe(false);
   });
 });

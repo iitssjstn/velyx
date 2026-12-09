@@ -176,6 +176,8 @@ export interface ServerSettings {
   /** Sonarr/Radarr (optional): their API keys never leave the server. */
   sonarr: { url: string; apiKey: string };
   radarr: { url: string; apiKey: string };
+  /** Who handles requests: Seerr (as before) or Vidalune itself, straight to Sonarr/Radarr. */
+  requests: RequestSettings;
   /** Converting video the device cannot play (opt-in). */
   transcoding: TranscodingSettings;
   /** How far ahead of the viewer pieces are made before FFmpeg rests (seconds of video). */
@@ -183,6 +185,28 @@ export interface ServerSettings {
   /** "Automatic" quality away from home: the original, or at most this size (converted). */
   remoteQuality: AppliedQuality;
 }
+
+/** Where Radarr or Sonarr put what is requested: a quality profile and a root folder of theirs. */
+export interface ArrTarget {
+  qualityProfileId: number | null;
+  rootFolder: string;
+}
+
+export interface RequestSettings {
+  /** 'seerr': requests go to Seerr. 'vidalune': Vidalune keeps them and sends approved ones to Sonarr/Radarr. */
+  via: 'seerr' | 'vidalune';
+  /** Requests of everyone are approved straight away (an administrator's always are). */
+  autoApprove: boolean;
+  radarr: ArrTarget;
+  sonarr: ArrTarget;
+}
+
+export const DEFAULT_REQUESTS: RequestSettings = {
+  via: 'seerr',
+  autoApprove: false,
+  radarr: { qualityProfileId: null, rootFolder: '' },
+  sonarr: { qualityProfileId: null, rootFolder: '' },
+};
 
 const DEFAULTS: ServerSettings = {
   serverName: 'Vidalune',
@@ -224,6 +248,7 @@ const DEFAULTS: ServerSettings = {
   seerr: { url: '', apiKey: '' },
   sonarr: { url: '', apiKey: '' },
   radarr: { url: '', apiKey: '' },
+  requests: DEFAULT_REQUESTS,
   transcoding: DEFAULT_TRANSCODING,
   aheadSeconds: 120,
   remoteQuality: 'original',
