@@ -1,5 +1,7 @@
 /** What an administrator deletes from a title's page: the movie, the whole show, or one season. */
 export type DeleteChoice = 'all' | number;
+/** Within a chosen season: the whole season, or one episode (its id). */
+export type EpisodeChoice = 'season' | number;
 
 export interface DeleteResult {
   deleted: number;
@@ -10,8 +12,14 @@ export interface DeleteResult {
 }
 
 /** The request body for `POST /api/admin/titles/delete`. */
-export function deleteBody(type: 'movie' | 'show', id: number, choice: DeleteChoice): { type: 'movie' | 'show'; id: number; season?: number; confirm: true } {
-  return type === 'show' && choice !== 'all' ? { type, id, season: choice, confirm: true } : { type, id, confirm: true };
+export function deleteBody(
+  type: 'movie' | 'show',
+  id: number,
+  choice: DeleteChoice,
+  episode: EpisodeChoice = 'season',
+): { type: 'movie' | 'show'; id: number; season?: number; episode?: number; confirm: true } {
+  if (type !== 'show' || choice === 'all') return { type, id, confirm: true };
+  return episode === 'season' ? { type, id, season: choice, confirm: true } : { type, id, episode, confirm: true };
 }
 
 /** Whether the page is gone afterwards (the title itself was deleted, not one season). */

@@ -47,6 +47,16 @@ describe('admin side navigation', () => {
     expect(screen.getByText('dashboard page')).toBeTruthy();
   });
 
+  it('runs the side navigation to the bottom of the page: the bottom room sits in the content column', async () => {
+    setup('/admin/dashboard');
+    const nav = screen.getByRole('navigation', { name: 'Admin sections' });
+    const layout = nav.parentElement!;
+    // <main> keeps pb-16 for every page; in Beheer that room moves next to the navigation, not below it.
+    expect(layout.className).toContain('md:-mb-16');
+    expect(nav.nextElementSibling!.className).toContain('md:pb-16');
+    expect(await screen.findByText('dashboard page')).toBeTruthy();
+  });
+
   it('opens another section and closes the folded menu on small screens', async () => {
     setup('/admin/logs');
     const toggle = screen.getByRole('button', { name: 'Logs' });

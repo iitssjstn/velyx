@@ -7,8 +7,8 @@ import { colors } from '../lib/theme';
 import { dialog } from '../lib/dialog';
 import { errorMessage } from '../lib/connection';
 import { useSession } from '../lib/session';
-import type { SegmentEpisode } from '../lib/adminPages';
-import { buildBody, centralParts, EDIT_PARTS, formatTime, initialValues, type EditBody, type EditPart, type EditProblem } from '../lib/segmentEdit';
+import type { MovieCredits, SegmentEpisode } from '../lib/adminPages';
+import { buildBody, centralParts, EDIT_PARTS, formatTime, initialValues, MOVIE_PARTS, type EditBody, type EditPart, type EditProblem } from '../lib/segmentEdit';
 import type { Translate } from '../lib/i18n';
 
 function partLabel(part: EditPart, t: Translate): string {
@@ -19,15 +19,21 @@ function problemText(p: EditProblem, t: Translate): string {
   return t(p.key, { part: partLabel(p.part, t), length: 'length' in p ? p.length : '' });
 }
 
-/** Times of one episode set by hand (recap, intro, credits, after the credits); both fields empty is "none". */
-export function SegmentEditor({ episode, onClose }: { episode: SegmentEpisode; onClose: () => void }) {
+/**
+ * Times set by hand; both fields empty is "none". An episode: recap, intro, credits and after the
+ * credits. A movie: only its credits and after the credits.
+ */
+export function SegmentEditor({ episode, movie, onClose }: { episode?: SegmentEpisode; movie?: MovieCredits; onClose: () => void }) {
   const { api, t, serverUrl } = useSession();
   const qc = useQueryClient();
-  const [values, setValues] = useState(() => initialValues(episode.segments));
+  const segments = movie ? (movie.segments ? { credits: movie.segments.credits, postCredits: movie.segments.postCredits ? { ...movie.segments.postCredits, confidence: null } : null } : null) : episode?.segments;
+  const duration = (movie ?? episode)?.duration ?? null;
+  const parts: readonly EditPart[] = movie ? MOVIE_PARTS : EDIT_PARTS;
+  const [values, setValues] = useState(() => initialValues(segments));
   const [problem, setProblem] = useState<EditProblem | null>(null);
-  const central = centralParts(episode.segments);
+  const central = movie ? [] : centralParts(episode?.segments);
   const save = useMutation({
-    mutationFn: (body: EditBody) => api.put(`/api/admin/segments/episodes/${episode.id}`, body),
+    mutationFn: (body: EditBody) => api.put(movie ? `/api/admin/segments/movies/${movie.id}` : `/api/admin/segments/episodes/${episode!.id}`, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [serverUrl, 'admin', 'segments'] });
       dialog.alert('Vidalune', t('segmentEdit.saved'));
@@ -36,7 +42,7 @@ export function SegmentEditor({ episode, onClose }: { episode: SegmentEpisode; o
     onError: (err) => dialog.alert(t('common.error'), errorMessage(err, t)),
   });
   const submit = () => {
-    const r = buildBody(values, episode.duration);
+    const r = buildBody(values, duration, parts, !!movie);
     if ('problem' in r) return setProblem(r.problem);
     setProblem(null);
     save.mutate(r.body);
@@ -61,9 +67,13 @@ export function SegmentEditor({ episode, onClose }: { episode: SegmentEpisode; o
   };
   return (
     <View style={{ gap: 10, paddingTop: 6 }}>
-      <Text style={styles.muted}>{episode.duration ? t('segmentEdit.hintLength', { length: formatTime(Math.round(episode.duration)) }) : t('segmentEdit.hint')}</Text>
+      <Text style={styles.muted}>
+        {duration
+          ? t(movie ? 'segmentEdit.hintMovieLength' : 'segmentEdit.hintLength', { length: formatTime(Math.round(duration)) })
+          : t(movie ? 'segmentEdit.hintMovie' : 'segmentEdit.hint')}
+      </Text>
       {central.length > 0 && <Text style={[styles.muted, { color: colors.accent }]}>{t('segmentEdit.central', { parts: central.map((p) => partLabel(p, t).toLowerCase()).join(', ') })}</Text>}
-      {EDIT_PARTS.map((part) => (
+      {parts.map((part) => (
         <View key={part} style={{ gap: 4 }}>
           <Text style={styles.label}>{partLabel(part, t)}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

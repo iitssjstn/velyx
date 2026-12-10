@@ -95,7 +95,7 @@ export interface DetectorStatus {
   queuedSeasons: number;
   queuedMovies: number;
   /** Movies: credits from their chapters or the picture. */
-  movies: { total: number; analyzed: number; credits: number; pending: number; errors: number };
+  movies: { total: number; analyzed: number; credits: number; pending: number; errors: number; manual: number };
   counts: {
     episodes: number;
     analyzed: number;
@@ -292,6 +292,8 @@ export class SegmentDetector {
     const rows = new Map(this.db.select().from(movieSegments).where(inArray(movieSegments.movieId, files.map((f) => f.movieId))).all().map((r) => [r.movieId, r]));
     return files.filter((f) => {
       const row = rows.get(f.movieId);
+      // Credits set by hand stay, also for another file (as with episodes); removing them analyses again.
+      if (row?.manual) return false;
       return !row || row.mediaFileId !== f.fileId || row.fileSize !== f.size || row.version < MOVIE_DETECTION_VERSION;
     });
   }
@@ -329,11 +331,12 @@ export class SegmentDetector {
         version: MOVIE_DETECTION_VERSION,
         detectedAt: Date.now(),
       };
-      this.db.insert(movieSegments).values(values).onConflictDoUpdate({ target: movieSegments.movieId, set: values }).run();
+      // Credits set by hand while this ran are kept.
+      this.db.insert(movieSegments).values(values).onConflictDoUpdate({ target: movieSegments.movieId, set: values, setWhere: eq(movieSegments.manual, false) }).run();
       log.info(found ? `${title}: credits from ${Math.round(found.start)} s (${found.source})` : `${title}: no credits found`);
     } catch (err) {
       const values = { movieId, mediaFileId: f.fileId, fileSize: f.size, status: 'error' as const, error: ((err as Error).message || 'Could not analyse').slice(0, 500), version: MOVIE_DETECTION_VERSION, detectedAt: Date.now() };
-      this.db.insert(movieSegments).values(values).onConflictDoUpdate({ target: movieSegments.movieId, set: values }).run();
+      this.db.insert(movieSegments).values(values).onConflictDoUpdate({ target: movieSegments.movieId, set: values, setWhere: eq(movieSegments.manual, false) }).run();
     } finally {
       this.runningMovie = null;
     }
@@ -350,7 +353,9 @@ export class SegmentDetector {
     }
     let movieCount = 0;
     if (scope === 'all') {
+      const manual = new Set(this.db.select({ id: movieSegments.movieId }).from(movieSegments).where(eq(movieSegments.manual, true)).all().map((r) => r.id));
       for (const m of this.movieFiles()) {
+        if (manual.has(m.movieId)) continue;
         this.addMovie(m.movieId);
         movieCount++;
       }
@@ -422,6 +427,7 @@ export class SegmentDetector {
         credits: movieRows.filter((r) => r.creditsStart !== null).length,
         pending: this.pendingMovies(movieFiles).length,
         errors: movieRows.filter((r) => r.status === 'error').length,
+        manual: movieRows.filter((r) => r.manual).length,
       },
       counts: {
         episodes: files.length,

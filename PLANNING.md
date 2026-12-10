@@ -1792,8 +1792,32 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   bepaalt). Tests: `streamSwitch.test.ts` (website en app) en `Player.test.tsx` (720p, Origineel, 480p snel na
   elkaar: de laatste stream begint op 50 en er wordt niets onder 50 bewaard; faalt op de oude code). Frontend 476,
   app 493 tests, typechecks en lint (website 0 fouten, 4 bekende waarschuwingen) slagen. Op telefoon en tv te bekijken.
-- Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Website en app
-  veranderen. Na de release: server en accountservice (website) en app bijwerken.
+- **Meegenomen uit de planning** (eigenaar 10 dec: "Ja doe 1 tot 3 maar maken"; Bazarr bewust als eigen versie 0.20.29,
+  nog niet bouwen tot hij het zegt):
+  1. **Losse aflevering verwijderen** (website, telefoon en tv, ⋯-menu, alleen beheerders): na de keuze van een seizoen
+     een tweede keuze "Het hele seizoen" of een aflevering (alleen afleveringen met een bestand). Server
+     `POST /api/admin/titles/delete` met `episode` (id in Vidalune, Zod strikt; niet samen met `season`, niet bij een
+     film, moet bij die serie horen). Sonarr zoekt die ene aflevering niet meer (`episode/monitor`); daarna de rest van
+     het bestand zelf, zoals bij een seizoen. De aanvraag blijft staan (de rest van het seizoen staat er nog). Auditlog
+     "Serie · S01E02". Website `AdminItemMenu` (haalt het seizoen op), app `DeleteTitle` (rijen, op de tv met de
+     pijltjes), `episodeChoices`. App `EpisodeSummary` kreeg `fileId` (gaf de server al).
+  2. **Strookje onder de zijbalk van Beheer**: de ruimte onderaan (`pb-16` van `<main>`) zit in Beheer nu in de kolom met
+     de inhoud (`md:-mb-16` op de lay-out, `md:pb-16` op de inhoud), dus de zijbalk loopt door tot de onderkant.
+     Niet in een echte browser bekeken.
+  3. **Aftiteling van films met de hand** (website en app, Beheer > Intro's en aftiteling > Films): lijst van alle films
+     met wat gevonden is (zoeken, hooguit 50 tegelijk), per film aftiteling en scène erna zetten, of "geen aftiteling";
+     correctie weghalen zoekt hem opnieuw. Server: kolom `movie_segments.manual` (migratie `0039_movie_credits_manual`),
+     `GET /api/admin/segments/movies`, `PUT`/`DELETE /api/admin/segments/movies/:id` (alleen beheerder, Zod strikt,
+     controles tegen de lengte, scène erna pas na de aftiteling, auditlog). De herkenning laat een handmatige film met rust
+     (ook bij "Alles opnieuw analyseren" en een ander bestand, zoals bij afleveringen); de speler biedt hem aan. Niet
+     gedeeld met vidalune.com (delen gaat per seizoen).
+  Tests: backend `title-delete.test.ts` (aflevering, Sonarr, weigeren) en `movie-credits.test.ts` (lijst, zetten, blijft
+  bij opnieuw analyseren, controles, alleen beheerder, weghalen), website `AdminItemMenu.test.tsx`, `deleteTitle.test.ts`,
+  `AdminLayout.test.tsx`, `Segments.test.tsx`, app `adminItem.test.ts`, `segmentEdit.test.ts`, `adminPages.test.ts`; de
+  nieuwe falen op de oude code. Backend 786, frontend 480, cloud 243, app 497 tests; typechecks, lint (0 fouten, 4 bekende
+  waarschuwingen) en de Android-bundel slagen. Op website, telefoon en tv te bekijken.
+- Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Server, website en app
+  veranderen. Na de release: server, accountservice (website) en app bijwerken.
 
 ## Versie 0.19.11
 
@@ -1959,7 +1983,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
 
 ## Gemeld tijdens het testen
 
-- **Leeg strookje onder de zijbalk van Beheer** (eigenaar 9 dec, screenshot van het Dashboard op 0.20.27: helemaal
+- **Leeg strookje onder de zijbalk van Beheer** (gebouwd in 0.20.28; eigenaar 9 dec, screenshot van het Dashboard op 0.20.27: helemaal
   naar beneden scrollen geeft onderaan een gat). Oorzaak: `<main>` heeft `pb-16` (`Layout.tsx`) en de zijbalk van Beheer
   is sticky en één scherm hoog (`AdminLayout.tsx`); valt pas op als de pagina langer is dan het scherm (het Dashboard
   werd langer door de extra regel bij Opslag). Voorstel: in Beheer loopt de zijbalk door tot de onderkant, de inhoud
@@ -2168,7 +2192,9 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   het geluid, op de Athlon minuten; Bazarr schrijft het bestand naast de film, Vidalune moet het daarna oppikken.
   Besluit eigenaar (9 dec): vertalen via Bazarr valt niet onder "geen AI-functies" ("het enige wat bazarr doet is de
   vertaler van google vragen om de ondertiteling te vertalen"); Vidalune vraagt het alleen aan Bazarr. Vertalen mag dus
-  mee. Nog niet bouwen tot hij het zegt.
+  mee. Nog niet bouwen tot hij het zegt. Advies (10 dec, eigenaar akkoord): eigen versie 0.20.29, niet in 0.20.28 (groot,
+  niet tegen een echte Bazarr te testen; synchroniseren leest het geluid, minuten op de Athlon). Nodig: versie van Bazarr
+  van de eigenaar; de API-sleutel komt in Beheer > Koppelingen, niet in compose.
 
 - **Trailer in een venster in de app** (vraag eigenaar 22 nov: "trailers [...] in een box op tv laten zien zodat mensen
   [niet] uit de app gaan, want dat kan de app restarten"; nog niet bouwen tot hij het zegt). Nu opent `TrailerButton`

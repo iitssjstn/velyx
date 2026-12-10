@@ -10,6 +10,7 @@ import {
   segmentShowsByNeed,
   statusLine,
   movieLine,
+  moviesMatching,
   type LogEntry,
   type ReviewItem,
   type SegmentShow,
@@ -108,5 +109,18 @@ describe('detection status', () => {
     expect(movieLine(base, t)).toBeNull();
     expect(movieLine({ ...base, movies: { total: 0, analyzed: 0, credits: 0, pending: 0, errors: 0 } }, t)).toBeNull();
     expect(movieLine({ ...base, movies: { total: 12, analyzed: 9, credits: 7, pending: 3, errors: 0 } }, t)).toBe('segments.movies{"analyzed":9,"total":12,"credits":7}');
+  });
+});
+
+describe('movies in Intros and credits', () => {
+  const movie = (id: number, title: string) => ({ id, title, year: null, duration: 6000, segments: null });
+  it('finds movies by title and shows at most a page of them', () => {
+    const list = [movie(1, 'Arrival'), movie(2, 'Interstellar'), movie(3, 'Dune: Part Two')];
+    expect(moviesMatching(list, '').shown.map((m) => m.id)).toEqual([1, 2, 3]);
+    expect(moviesMatching(list, '  dUNE ').shown.map((m) => m.id)).toEqual([3]);
+    expect(moviesMatching(list, 'zzz')).toEqual({ shown: [], more: 0 });
+    const many = Array.from({ length: 60 }, (_, i) => movie(i, `Movie ${i}`));
+    expect(moviesMatching(many, '')).toMatchObject({ more: 10 });
+    expect(moviesMatching(many, '').shown).toHaveLength(50);
   });
 });

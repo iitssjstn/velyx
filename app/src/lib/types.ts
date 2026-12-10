@@ -199,6 +199,8 @@ export interface EpisodeSummary {
   stillPath: string | null;
   durationSec: number | null;
   progress: Progress | null;
+  /** Its file on the server (null when the episode is known but not here). */
+  fileId?: number | null;
 }
 
 export interface SeasonDetail {

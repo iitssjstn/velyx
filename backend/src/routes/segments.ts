@@ -3,9 +3,9 @@ import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireAdmin, requireUser } from '../app.js';
-import { episodes, episodeSegments, libraries, mediaFiles, shows } from '../db/schema.js';
+import { episodes, episodeSegments, libraries, mediaFiles, movies, movieSegments, shows } from '../db/schema.js';
 import { HttpError, parseId } from '../http-error.js';
-import { clearSegments, saveManualSegments } from '../services/segments/store.js';
+import { clearMovieSegments, clearSegments, saveManualMovieCredits, saveManualSegments } from '../services/segments/store.js';
 import { assertEpisode } from '../services/access.js';
 import { addReport, KIND_TEXT, openReportCount, openReports, PROBLEM_TEXT, recentReports, REPORT_KINDS, REPORT_PROBLEMS, REPORTS_PER_HOUR, resolveEpisodeReports, resolveReport } from '../services/segments/reports.js';
 
@@ -14,6 +14,7 @@ const span = z
   .refine((s) => s.end > s.start, 'The end must be after the start')
   .nullable();
 const manualBody = z.object({ recap: span.optional().default(null), intro: span, credits: span, postCredits: span });
+const movieBody = z.object({ credits: span, postCredits: span.optional().default(null) }).strict();
 const reportBody = z
   .object({ kind: z.enum(REPORT_KINDS), problem: z.enum(REPORT_PROBLEMS), position: z.number().min(0).max(86_400).optional() })
   .strict();
@@ -43,6 +44,19 @@ function segmentView(row: Row | undefined) {
     fileId: row.mediaFileId,
     /** Shared detection: pending (only here so far), shared (another server agrees), verified (three or more); null: local only. */
     shareState: row.shareState,
+  };
+}
+
+function movieView(row: typeof movieSegments.$inferSelect | null | undefined) {
+  if (!row) return null;
+  return {
+    status: row.status,
+    error: row.error,
+    credits: row.creditsStart !== null && row.creditsEnd !== null ? { start: row.creditsStart, end: row.creditsEnd, confidence: row.creditsConfidence, source: row.creditsSource } : null,
+    postCredits: row.postCreditsStart !== null && row.postCreditsEnd !== null ? { start: row.postCreditsStart, end: row.postCreditsEnd } : null,
+    manual: row.manual,
+    detectedAt: row.detectedAt,
+    fileId: row.mediaFileId,
   };
 }
 
@@ -168,6 +182,58 @@ export async function segmentRoutes(app: FastifyInstance, ctx: AppContext): Prom
     const parts = [body.recap ? 'recap' : null, body.intro ? 'intro' : null, body.credits ? 'credits' : null, body.postCredits ? 'post-credits' : null].filter(Boolean);
     ctx.audit.record('segments.edited', { actor: request.user, ip: request.ip, target: `episode ${id} (S${ep.seasonNumber}E${ep.episodeNumber})`, detail: parts.length ? parts.join(', ') : 'none' });
     return segmentView(db.select().from(episodeSegments).where(eq(episodeSegments.episodeId, id)).get());
+  });
+
+  /**
+   * Movies and their credits (Admin > Intros & credits): what was found or set by hand, so an
+   * administrator can correct credits that start too early or too late.
+   */
+  app.get('/api/admin/segments/movies', { preHandler: requireAdmin }, async () => {
+    const rows = db
+      .select({ id: movies.id, title: movies.title, year: movies.year, posterPath: movies.posterPath, fileId: mediaFiles.id, duration: mediaFiles.durationSec, seg: movieSegments })
+      .from(movies)
+      .innerJoin(libraries, eq(libraries.id, movies.libraryId))
+      .innerJoin(mediaFiles, eq(mediaFiles.movieId, movies.id))
+      .leftJoin(movieSegments, eq(movieSegments.movieId, movies.id))
+      .where(eq(libraries.type, 'movies'))
+      .orderBy(movies.title, desc(mediaFiles.height), mediaFiles.id)
+      .all();
+    const seen = new Set<number>();
+    const list = [];
+    for (const r of rows) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      list.push({ id: r.id, title: r.title, year: r.year, posterPath: r.posterPath, duration: r.duration, segments: movieView(r.seg) });
+    }
+    return { movies: list };
+  });
+
+  app.put<{ Params: { id: string } }>('/api/admin/segments/movies/:id', { preHandler: requireAdmin }, async (request) => {
+    const id = parseId(request.params.id);
+    const body = movieBody.parse(request.body);
+    const movie = db.select({ id: movies.id, title: movies.title }).from(movies).where(eq(movies.id, id)).get();
+    if (!movie) throw new HttpError(404, 'Movie not found.');
+    const file = db.select({ id: mediaFiles.id, size: mediaFiles.size, duration: mediaFiles.durationSec }).from(mediaFiles).where(eq(mediaFiles.movieId, id)).orderBy(desc(mediaFiles.height), mediaFiles.id).get();
+    const duration = file?.duration ?? null;
+    if (body.credits && duration && body.credits.end > duration + 1) throw new HttpError(400, 'The credits end after the movie ({seconds} s).', { seconds: Math.round(duration) });
+    if (body.postCredits && duration && body.postCredits.end > duration + 1) throw new HttpError(400, 'The post-credits scene ends after the movie ({seconds} s).', { seconds: Math.round(duration) });
+    if (body.postCredits && !body.credits) throw new HttpError(400, 'Set the credits first.');
+    if (body.credits && body.postCredits && body.postCredits.start < body.credits.end) throw new HttpError(400, 'The post-credits scene must start after the credits.');
+    saveManualMovieCredits(db, id, file ? { id: file.id, size: file.size } : null, body);
+    ctx.audit.record('segments.edited', { actor: request.user, ip: request.ip, target: `movie ${id} (${movie.title})`, detail: [body.credits ? 'credits' : 'no credits', body.postCredits ? 'post-credits' : null].filter(Boolean).join(', ') });
+    return movieView(db.select().from(movieSegments).where(eq(movieSegments.movieId, id)).get());
+  });
+
+  /** Removes a movie's credits (by hand or found): it is analysed automatically again. */
+  app.delete<{ Params: { id: string } }>('/api/admin/segments/movies/:id', { preHandler: requireAdmin }, async (request) => {
+    const id = parseId(request.params.id);
+    if (!db.select({ id: movies.id }).from(movies).where(eq(movies.id, id)).get()) throw new HttpError(404, 'Movie not found.');
+    const removed = clearMovieSegments(db, id);
+    if (removed) {
+      ctx.audit.record('segments.reset', { actor: request.user, ip: request.ip, target: `movie ${id}` });
+      ctx.segments.reanalyze({ movieId: id });
+    }
+    return { ok: true, removed };
   });
 
   /** Removes a correction (or result): the episode is analysed automatically again. */

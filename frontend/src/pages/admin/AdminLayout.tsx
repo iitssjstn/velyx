@@ -109,7 +109,9 @@ export default function AdminLayout() {
   useEffect(() => setOpen(false), [pathname]);
   const current = SECTIONS.find((s) => pathname.startsWith(`/admin/${s.to}`));
   return (
-    <div className="md:flex">
+    // The page's bottom room (pb-16 on <main>) moves into the content column, so the side navigation
+    // runs to the bottom of the page and no empty strip shows below it when scrolled all the way down.
+    <div className="md:-mb-16 md:flex">
       {/* From tablet width on, the navigation sits against the left edge of the screen, the full height below the top bar. */}
       <nav
         aria-label={t('admin.sections')}
@@ -130,7 +132,7 @@ export default function AdminLayout() {
           <SideNav unread={unread} />
         </div>
       </nav>
-      <div className="min-w-0 flex-1 px-4 pt-6 sm:px-8 md:pt-8 xl:px-12">
+      <div className="min-w-0 flex-1 px-4 pt-6 sm:px-8 md:pt-8 md:pb-16 xl:px-12">
         <div className="mx-auto max-w-[100rem]">
           <h1 className="mb-8 hidden font-display text-3xl font-semibold tracking-tight md:block">{t('admin.title')}</h1>
       <Routes>

@@ -84,6 +84,18 @@ export const segments = {
   analyseAgain: 'Analyse again',
   intro_text: 'Vidalune finds intros by comparing the sound of episodes in the same season (and the seasons around a short one), places their edges by the picture, and finds end credits by recognising lines of text in the picture (or recurring credits music). Chapters named Intro or Credits are used when a file has them. Everything runs on this server, one episode at a time, and never while someone is watching or a scan runs. Only high and medium confidence results get a skip button.',
   analyseEverything: 'Analyse everything again',
+  movies: {
+    search: 'Search movies',
+    movie: 'Movie',
+    text: 'Credits that start too early or too late can be set by hand. Vidalune then never changes them; removing the correction looks for them again.',
+    editHint: 'Times as hours:minutes:seconds or minutes:seconds. Leave both fields empty for “no credits”. A post-credits scene is never skipped.',
+    editHintLength: 'Times as hours:minutes:seconds or minutes:seconds (the movie is {length} long). Leave both fields empty for “no credits”. A post-credits scene is never skipped.',
+    edit: 'Edit the credits of {title}',
+    removeCorrectionOf: 'Remove the correction of {title}',
+    correctionRemoved: 'Correction removed. The movie is analysed again automatically.',
+    none: 'No movies found.',
+    more: '{count} more: search to find them.',
+  },
   stats: {
     analysed: 'Analysed',
     intros: 'Intros found',

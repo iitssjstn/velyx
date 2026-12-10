@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBody, centralParts, formatTime, initialValues, parseTime, type EditValues } from './segmentEdit';
+import { buildBody, centralParts, formatTime, initialValues, MOVIE_PARTS, parseTime, type EditValues } from './segmentEdit';
 import type { EpisodeSegments } from './adminPages';
 
 const empty = (): EditValues => ({ recap: { start: '', end: '' }, intro: { start: '', end: '' }, credits: { start: '', end: '' }, postCredits: { start: '', end: '' } });
@@ -73,5 +73,22 @@ describe('editing an episode', () => {
     expect('body' in buildBody({ ...empty(), recap: { start: '0', end: '1:00' }, intro: { start: '0:59', end: '1:30' } }, null)).toBe(true);
     expect(buildBody({ ...empty(), intro: { start: '0', end: '41:00' }, credits: { start: '40:00', end: '44:00' } }, null)).toEqual({ problem: { key: 'segmentEdit.introBeforeCredits', part: 'intro' } });
     expect(buildBody({ ...empty(), credits: { start: '40:00', end: '44:00' }, postCredits: { start: '43:00', end: '44:30' } }, null)).toEqual({ problem: { key: 'segmentEdit.postAfterCredits', part: 'postCredits' } });
+  });
+});
+
+describe('editing the credits of a movie', () => {
+  it('sends only the credits and what comes after them', () => {
+    const v = initialValues({ credits: { start: 9800, end: 10140, confidence: 'high', source: 'video' }, postCredits: null });
+    expect(v.credits).toEqual({ start: '2:43:20', end: '2:49:00' });
+    expect(buildBody({ ...v, credits: { start: '2:40:00', end: '2:49:00' } }, 10140, MOVIE_PARTS, true)).toEqual({ body: { credits: { start: 9600, end: 10140 }, postCredits: null } });
+    // Both empty: the movie has no credits.
+    expect(buildBody(empty(), 10140, MOVIE_PARTS, true)).toEqual({ body: { credits: null, postCredits: null } });
+  });
+  it('checks the times against the movie', () => {
+    expect(buildBody({ ...empty(), credits: { start: '2:40:00', end: '2:50:00' } }, 10140, MOVIE_PARTS, true)).toEqual({ problem: { key: 'segmentEdit.afterMovie', part: 'credits', length: '2:49:00' } });
+    expect(buildBody({ ...empty(), postCredits: { start: '2:48:00', end: '2:49:00' } }, 10140, MOVIE_PARTS, true)).toEqual({ problem: { key: 'segmentEdit.creditsFirst', part: 'postCredits' } });
+    // A recap or intro typed in somehow is never sent for a movie.
+    const r = buildBody({ ...empty(), intro: { start: '0', end: '1:00' }, credits: { start: '2:40:00', end: '2:45:00' } }, 10140, MOVIE_PARTS, true);
+    expect(r).toEqual({ body: { credits: { start: 9600, end: 9900 }, postCredits: null } });
   });
 });

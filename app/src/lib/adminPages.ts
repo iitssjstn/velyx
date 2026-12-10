@@ -161,7 +161,7 @@ export interface SegmentStatus {
   queuedSeasons: number;
   /** Movies: only their credits are looked for (older servers: absent). */
   runningMovie?: { movieId: number; title: string } | null;
-  movies?: { total: number; analyzed: number; credits: number; pending: number; errors: number };
+  movies?: { total: number; analyzed: number; credits: number; pending: number; errors: number; manual?: number };
   counts: { episodes: number; analyzed: number; recaps?: number; intros: number; credits: number; pending: number; errors: number; manual: number; lowConfidence: number; reports?: number };
 }
 
@@ -254,6 +254,22 @@ export function openReports(s: ShowSegments | undefined): { report: SegmentRepor
 export function movieLine(s: SegmentStatus, t: Translate): string | null {
   if (!s.movies || s.movies.total === 0) return null;
   return t('segments.movies', { analyzed: s.movies.analyzed, total: s.movies.total, credits: s.movies.credits });
+}
+
+/** A movie and its credits in Admin → Intros and credits (`GET /api/admin/segments/movies`). */
+export interface MovieCredits {
+  id: number;
+  title: string;
+  year: number | null;
+  duration: number | null;
+  segments: { status: 'analyzed' | 'error'; error: string | null; credits: Part | null; postCredits: { start: number; end: number } | null; manual: boolean } | null;
+}
+
+/** Movies whose title contains the search, at most `limit` of them; `more` is how many are left out. */
+export function moviesMatching(list: MovieCredits[], query: string, limit = 50): { shown: MovieCredits[]; more: number } {
+  const needle = query.trim().toLowerCase();
+  const found = needle ? list.filter((m) => m.title.toLowerCase().includes(needle)) : list;
+  return { shown: found.slice(0, limit), more: Math.max(0, found.length - limit) };
 }
 
 /** What the detection is doing now, in one line. */
