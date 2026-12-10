@@ -5,7 +5,7 @@ import { Film, SlidersHorizontal, Sparkles, Tags, Tv, X } from 'lucide-react';
 import { api, qs } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Card, Genre, Paged } from '../lib/types';
-import { DiscoverCard, DISCOVER_ROWS, seerrDetailsHref, type SeerrResult } from '../components/Discover';
+import { CATALOG_GENRES, DiscoverCard, seerrDetailsHref, type SeerrResult } from '../components/Discover';
 import { PosterCard } from '../components/Cards';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/States';
 import { Button } from '../components/Button';
@@ -222,9 +222,9 @@ export function BrowsePage({ kind }: { kind: Kind }) {
     enabled: source !== 'seerr',
   });
   const row = kind === 'movies' ? 'movies' : 'tv';
-  const catalogGenres: Genre[] = DISCOVER_ROWS.flatMap((entry) => entry.row === row && entry.genre && entry.genreName
+  const catalogGenres: Genre[] = CATALOG_GENRES.flatMap((entry) => entry.row === row && entry.genre && entry.genreName
     ? [{ id: entry.genre, name: t(entry.genreName), count: 0 }]
-    : []);
+    : []).sort((a, b) => a.name.localeCompare(b.name));
   const selectedGenre = genres.data?.find((genre) => String(genre.id) === query.genre)?.name;
   const catalogFilters = {
     genre: Number(params.get('catalogGenre')) || undefined,
@@ -234,7 +234,7 @@ export function BrowsePage({ kind }: { kind: Kind }) {
   };
   const seerrGenre = source === 'seerr'
     ? catalogFilters.genre
-    : selectedGenre && DISCOVER_ROWS.find((entry) => entry.row === row && entry.genre && entry.genreName && genreKey(t(entry.genreName)) === genreKey(selectedGenre))?.genre;
+    : selectedGenre && CATALOG_GENRES.find((entry) => entry.row === row && entry.genre && entry.genreName && genreKey(t(entry.genreName)) === genreKey(selectedGenre))?.genre;
   const seerrStatus = useQuery({ queryKey: ['seerr', 'status'], queryFn: () => api.get<{ enabled: boolean }>('/api/seerr'), enabled: source !== 'library', staleTime: 5 * 60_000 });
   const catalog = useInfiniteQuery({
     queryKey: ['seerr', 'browse', row, seerrGenre ?? null, catalogFilters.yearFrom, catalogFilters.yearTo, catalogFilters.minRating],

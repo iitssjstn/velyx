@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Film, Tv } from 'lucide-react';
-import { DiscoverCard, DISCOVER_ROWS, seerrDetailsHref, type SeerrResult } from '../components/Discover';
+import { CATALOG_GENRES, DiscoverCard, seerrDetailsHref, type SeerrResult } from '../components/Discover';
 import { PosterCard } from '../components/Cards';
 import { Button } from '../components/Button';
 import { EmptyState, ErrorState, PageLoader, Spinner } from '../components/States';
@@ -41,7 +41,7 @@ export function GenresPage() {
     enabled: scope !== 'library',
     staleTime: 5 * 60_000,
   });
-  const seerrRows = DISCOVER_ROWS.filter((entry) => entry.genre !== undefined && entry.row === row);
+  const seerrRows = CATALOG_GENRES.filter((entry) => entry.row === row);
   const genreChecks = useQueries({
     queries: seerrRows.map((entry) => ({
       queryKey: ['seerr', 'genre-index', entry.row, entry.genre],

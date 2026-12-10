@@ -1816,6 +1816,17 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `AdminLayout.test.tsx`, `Segments.test.tsx`, app `adminItem.test.ts`, `segmentEdit.test.ts`, `adminPages.test.ts`; de
   nieuwe falen op de oude code. Backend 786, frontend 480, cloud 243, app 497 tests; typechecks, lint (0 fouten, 4 bekende
   waarschuwingen) en de Android-bundel slagen. Op website, telefoon en tv te bekijken.
+- **Meer genres** (eigenaar 10 dec: "We moeten trouwens ook meer genres hebben want er zijn naar mijn mening te weinig
+  genres"; na het voorstel "Ja bouw het maar in 0.20.28, met een paar extra rijen"). De catalogus had een vaste lijst van
+  12 rijen (8 filmgenres, 4 seriegenres), en de genrepagina, het menu Genres en de filters gebruikten die. Nu
+  `CATALOG_GENRES` (website `components/Discover.tsx`, app `lib/discover.ts`, zelfde lijst): alle genres van TMDB, 19 voor
+  films en 14 voor series (Talkshow en Nieuws weggelaten), op de genrepagina, in het menu Genres en het genrefilter
+  (website), en op het genrescherm van de app (telefoon en tv), alfabetisch; een genre alleen als er titels zijn. Home
+  kreeg vijf rijen erbij: Avontuur, Misdaad en Romantiek (films), Animatie en Documentaire (series). Nederlandse namen
+  zoals TMDB ze geeft waar die bestaan (Fantasie, Historie), zodat ze samengaan met de genres uit de bibliotheek. Server
+  ongewijzigd (vroeg TMDB al per genre-id). Tests: website `Discover.test.tsx` (alle genres, namen in beide talen, rijen
+  op Home), app `discover.test.ts`. Frontend 483, app 499 tests; typechecks en lint (0 fouten, 4 bekende
+  waarschuwingen) slagen.
 - Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Server, website en app
   veranderen. Na de release: server, accountservice (website) en app bijwerken.
 

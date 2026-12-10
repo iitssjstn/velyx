@@ -51,23 +51,47 @@ export interface DiscoverRow {
   genreName?: MessageKey;
 }
 
+type GenreName = 'action' | 'adventure' | 'animation' | 'comedy' | 'crime' | 'documentary' | 'drama' | 'family' | 'fantasyFilm'
+  | 'history' | 'horror' | 'music' | 'mystery' | 'romance' | 'scifi' | 'tvMovie' | 'thriller' | 'war' | 'western'
+  | 'actionAdventure' | 'kids' | 'reality' | 'fantasy' | 'soap' | 'warPolitics';
+const movieGenre = (genre: number, name: GenreName): DiscoverRow => ({ row: 'movies', genre, title: 'discover.movieGenre', genreName: `discover.genre.${name}` });
+const showGenre = (genre: number, name: GenreName): DiscoverRow => ({ row: 'tv', genre, title: 'discover.showGenre', genreName: `discover.genre.${name}` });
+
+/** Every TMDB genre of the catalog (for the genre screen), as on the website; talk shows and news left out. */
+export const CATALOG_GENRES: DiscoverRow[] = [
+  movieGenre(28, 'action'), movieGenre(12, 'adventure'), movieGenre(16, 'animation'), movieGenre(35, 'comedy'),
+  movieGenre(80, 'crime'), movieGenre(99, 'documentary'), movieGenre(18, 'drama'), movieGenre(10751, 'family'),
+  movieGenre(14, 'fantasyFilm'), movieGenre(36, 'history'), movieGenre(27, 'horror'), movieGenre(10402, 'music'),
+  movieGenre(9648, 'mystery'), movieGenre(10749, 'romance'), movieGenre(878, 'scifi'), movieGenre(10770, 'tvMovie'),
+  movieGenre(53, 'thriller'), movieGenre(10752, 'war'), movieGenre(37, 'western'),
+  showGenre(10759, 'actionAdventure'), showGenre(16, 'animation'), showGenre(35, 'comedy'), showGenre(80, 'crime'),
+  showGenre(99, 'documentary'), showGenre(18, 'drama'), showGenre(10751, 'family'), showGenre(10762, 'kids'),
+  showGenre(9648, 'mystery'), showGenre(10764, 'reality'), showGenre(10765, 'fantasy'), showGenre(10766, 'soap'),
+  showGenre(10768, 'warPolitics'), showGenre(37, 'western'),
+];
+
 /** The catalog rows under the library on the home screen (the same as on the website). */
 export const DISCOVER_ROWS: DiscoverRow[] = [
   { row: 'trending', title: 'discover.trending' },
   { row: 'movies', title: 'discover.popularMovies' },
   { row: 'tv', title: 'discover.popularShows' },
-  { row: 'movies', genre: 28, title: 'discover.movieGenre', genreName: 'discover.genre.action' },
-  { row: 'movies', genre: 35, title: 'discover.movieGenre', genreName: 'discover.genre.comedy' },
-  { row: 'tv', genre: 80, title: 'discover.showGenre', genreName: 'discover.genre.crime' },
-  { row: 'movies', genre: 18, title: 'discover.movieGenre', genreName: 'discover.genre.drama' },
-  { row: 'movies', genre: 878, title: 'discover.movieGenre', genreName: 'discover.genre.scifi' },
-  { row: 'tv', genre: 18, title: 'discover.showGenre', genreName: 'discover.genre.drama' },
-  { row: 'movies', genre: 16, title: 'discover.movieGenre', genreName: 'discover.genre.animation' },
-  { row: 'movies', genre: 10751, title: 'discover.movieGenre', genreName: 'discover.genre.family' },
-  { row: 'tv', genre: 35, title: 'discover.showGenre', genreName: 'discover.genre.comedy' },
-  { row: 'movies', genre: 53, title: 'discover.movieGenre', genreName: 'discover.genre.thriller' },
-  { row: 'movies', genre: 27, title: 'discover.movieGenre', genreName: 'discover.genre.horror' },
-  { row: 'tv', genre: 10765, title: 'discover.showGenre', genreName: 'discover.genre.fantasy' },
+  movieGenre(28, 'action'),
+  movieGenre(35, 'comedy'),
+  showGenre(80, 'crime'),
+  movieGenre(12, 'adventure'),
+  movieGenre(18, 'drama'),
+  movieGenre(878, 'scifi'),
+  showGenre(18, 'drama'),
+  movieGenre(80, 'crime'),
+  movieGenre(16, 'animation'),
+  showGenre(16, 'animation'),
+  movieGenre(10751, 'family'),
+  showGenre(35, 'comedy'),
+  movieGenre(10749, 'romance'),
+  movieGenre(53, 'thriller'),
+  showGenre(99, 'documentary'),
+  movieGenre(27, 'horror'),
+  showGenre(10765, 'fantasy'),
   { row: 'upcomingMovies', title: 'discover.upcomingMovies' },
   { row: 'upcomingTv', title: 'discover.upcomingShows' },
 ];
