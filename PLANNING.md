@@ -1771,7 +1771,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   op verzoek van de eigenaar ("Merge het maar als alles groen is"; alle checks groen). Eigenaar (9 dec): "Alles is
   geupdate". Meldingen, reden bij afwijzen en anime nog te bekijken met een echte Sonarr/Radarr.
 
-## Versie 0.20.28 (vensters vanuit de bovenbalk vallen niet meer buiten beeld)
+## Versie 0.20.28 (vensters vanuit de bovenbalk, voortgang bij snel wisselen van kwaliteit)
 
 - Eigenaar (9 dec, screenshot van het meldingenvenster bovenin half buiten beeld: "denk dat dit de issue is"; daarna
   "Ja bouw het maar"). Oorzaak: de bovenbalk heeft `backdrop-blur`, waardoor een `fixed` venster dat daarin geopend wordt
@@ -1782,8 +1782,18 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   4 bekende waarschuwingen) slagen. Los hiervan: het strookje onder de zijbalk van Beheer (nog niet bouwen).
 - Oude meldingen na de update ("Oppenheimer is here now, 2 minutes ago"): bij de eerste ronde telden Seerr-aanvragen
   die al beschikbaar waren maar nog niet als beschikbaar bewaard stonden als nieuw. Eenmalig; niet aangepast.
-- Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Alleen de website
-  verandert. Na de release: server en accountservice (website) bijwerken.
+- **Voortgang kwijt bij snel achter elkaar wisselen van kwaliteit** (eigenaar 10 dec: "Als iemand vaak of snel achter
+  elkaar de kwaliteit verandert dan verliest hij zijn voortgang van een film of serie"). Oorzaak (website, telefoon en
+  tv): een wissel nam de plek van de speler, maar de nieuwe stream zegt 0 tot hij op zijn plek is. Wisselde iemand
+  opnieuw voordat die speelde, dan begon de film op 0, en pauzeren of opslaan in die tussentijd bewaarde 0 als
+  hervatpunt. Nu houdt de speler de plek vast vanaf het begin van een wissel tot de nieuwe stream speelt (`heldAt`) en
+  slaat hij de plek op waar een nieuwe stream heen gaat in plaats van 0 (`carryPosition` in `lib/streamSwitch.ts`,
+  zelfde in `frontend/` en `app/`). Geldt ook voor Stemmen en een ander audiospoor. Niet tijdens casten (de tv
+  bepaalt). Tests: `streamSwitch.test.ts` (website en app) en `Player.test.tsx` (720p, Origineel, 480p snel na
+  elkaar: de laatste stream begint op 50 en er wordt niets onder 50 bewaard; faalt op de oude code). Frontend 476,
+  app 493 tests, typechecks en lint (website 0 fouten, 4 bekende waarschuwingen) slagen. Op telefoon en tv te bekijken.
+- Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Website en app
+  veranderen. Na de release: server en accountservice (website) en app bijwerken.
 
 ## Versie 0.19.11
 

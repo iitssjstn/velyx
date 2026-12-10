@@ -45,3 +45,13 @@ export function switchLabel(reason: SwitchReason): `player.switching.${SwitchRea
 export function showsPlainSpinner(loading: boolean, note: Switching | boolean | null): boolean {
   return loading && !note;
 }
+
+/**
+ * Where a new stream starts, and what is saved, while the stream changes: the spot held since the change
+ * began (a second change before the new stream played keeps it), else the spot the new stream is about
+ * to go to, else where the player is. The player of a new stream says 0 until it got there, so taking
+ * its word would start the film over and save 0 (the place in the film lost).
+ */
+export function carryPosition(held: number | null, going: number | null, now: number): number {
+  return held ?? going ?? now;
+}

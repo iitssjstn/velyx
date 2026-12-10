@@ -42,7 +42,7 @@ import { addSeek, justSkipped, movieEndWindow, SEEK_COMBINE_MS, SEEK_STEPS, skip
 import { colors, radius } from '../../../lib/theme';
 import { tvFocus } from '../../../lib/tvFocus';
 import { AUDIO_MODES, audioMenuPick, isAudioMode, type AudioMode } from '../../../lib/audioMode';
-import { nextSwitch, showsPlainSpinner, switchLabel } from '../../../lib/streamSwitch';
+import { carryPosition, nextSwitch, showsPlainSpinner, switchLabel } from '../../../lib/streamSwitch';
 import { idle } from '../../../lib/idleReset';
 import { TV_CONTROLS_MS, initialTvState, pressKey, remoteKey, segmentMarks, tvButtons, tvTabs, type RemoteKey, type TvContext } from '../../../lib/tvRemote';
 import { SUBTITLE_ERROR_FOR_MS, SUBTITLE_LOADING_AFTER_MS, cueTextAt, cuesFrom, type Cue } from '../../../lib/vtt';
@@ -330,6 +330,15 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const [seekingTo, setSeekingTo] = useState<number | null>(null);
   /** The note while the player changes to a new stream (voices, audio track, a seek that restarts it). */
   const [switching, switchEvent] = useReducer(nextSwitch, null);
+  /**
+   * Where the viewer was when the stream started changing (another quality, voices or audio track), until
+   * the new stream plays. Meanwhile the player does not know (the new stream says 0 until it has gone
+   * there), so a second change or a save in between uses this spot instead of losing the place.
+   */
+  const heldAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!switching) heldAt.current = null;
+  }, [switching]);
   const load = useCallback(
     async (a: PlaybackAnswer, at: number, autoplay = true) => {
       // Playing on a Chromecast: the phone stays quiet.
@@ -936,9 +945,11 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     async (pos: number, force = false) => {
       if (!duration || checkingElsewhere.current || (!force && Date.now() - lastSave.current < SAVE_EVERY_MS)) return;
       lastSave.current = Date.now();
+      // A new stream that has not reached its place yet says 0: the place it is going to counts.
+      const at = castingRef.current ? pos : carryPosition(heldAt.current, pendingSeek.current, pos);
       try {
-        await api.post('/api/progress', { [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.round(pos), durationSec: Math.round(duration) });
-        savedPos.current = Math.round(pos);
+        await api.post('/api/progress', { [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.round(at), durationSec: Math.round(duration) });
+        savedPos.current = Math.round(at);
       } catch {
         /* saved again at the next moment */
       }
@@ -1268,18 +1279,27 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     wasPostPlay.current = postPlay;
     LayoutAnimation.configureNext(LayoutAnimation.create(600, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.scaleXY));
   }
+  /** The spot a new stream starts at: the one held by a change still under way, else where the viewer is. */
+  const holdPosition = () => {
+    if (castingRef.current) return position;
+    const at = carryPosition(heldAt.current, pendingSeek.current, position);
+    heldAt.current = at;
+    return at;
+  };
   /** Another audio track picked (menu or TV remote): remembered for the next title too. */
   const chooseAudio = (index: number) => {
     const track = audioTracks.find((a) => a.index === index);
     if (track) void rememberAudio(track.language);
     if (index === audioIndex) return;
+    const at = holdPosition();
     if (!castingRef.current) switchEvent({ type: 'start', reason: 'audio' });
-    void decide(position, index);
+    void decide(at, index);
   };
   /** Another audio mode: saved with the account first (the server reads it), then the stream restarts here. */
   const chooseAudioMode = async (mode: AudioMode) => {
     if (mode === audioMode) return;
     const before = audioMode;
+    const at = holdPosition();
     setAudioMode(mode);
     // The sound changes with a new stream: the player stops here and says so until it plays again.
     if (!castingRef.current) {
@@ -1299,7 +1319,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     qc.setQueryData<Prefs>([serverUrl, 'account-prefs'], (current) => (current ? { ...current, audioMode: mode } : current));
     // Casting: a new session for the TV (its stream carries the conversion).
     if (castingRef.current) castSession.current = null;
-    void decide(position, audioIndex ?? undefined);
+    void decide(at, audioIndex ?? undefined);
   };
   /** Another quality: kept on this device, and the stream restarts here (not while casting: the TV decides). */
   const chooseQuality = (next: Quality) => {
@@ -1310,10 +1330,11 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       .then((stored) => storeDevicePrefs({ ...stored, quality: next }))
       .then(() => qc.setQueryData<DevicePrefs>(['device-prefs'], (current) => (current ? { ...current, quality: next } : current)));
     if (castingRef.current) return;
+    const at = holdPosition();
     newQuality.current = true;
     switchEvent({ type: 'start', reason: 'quality' });
     player.pause();
-    void decide(position, audioIndex ?? undefined);
+    void decide(at, audioIndex ?? undefined);
   };
   const qualityNames = { auto: t('player.quality.auto'), original: t('player.quality.original') };
   const qualityNow = `${t('player.quality')}: ${qualityText(quality, answer?.quality, qualityNames)}`;
