@@ -1829,6 +1829,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   waarschuwingen) slagen.
 - Versie 0.20.28 in alle `package.json`'s, `app/app.json` (versionCode 20028) en beide lockfiles. Server, website en app
   veranderen. Na de release: server, accountservice (website) en app bijwerken.
+- PR #217 aangemaakt 11 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. De eigenaar
+  merget zelf.
 
 ## Versie 0.19.11
 
