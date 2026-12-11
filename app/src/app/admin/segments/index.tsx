@@ -60,6 +60,12 @@ export default function Segments() {
         </Card>
       )}
 
+      {status.movies && status.movies.total > 0 && (
+        <Card title={t('segments.moviesTitle')} right={<SmallButton label={t('segments.moviesOpen')} onPress={() => router.push('/admin/segments/movies')} />}>
+          <Text style={styles.muted}>{t('segments.moviesText')}</Text>
+        </Card>
+      )}
+
       <Card title={t('segments.shows')}>
         {shows.length === 0 && <Text style={styles.muted}>{t('segments.noShows')}</Text>}
         {segmentShowsByNeed(shows).map((s) => (

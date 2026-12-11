@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { addLibrary, createTestEnv, fakeProbe, setupAdmin, touch, type TestEnv } from './helpers.js';
+import { addLibrary, createTestEnv, createUser, fakeProbe, setupAdmin, touch, type TestEnv } from './helpers.js';
 import { FRAME_H, FRAME_W, frameStats, type FrameStats } from '../src/services/segments/visual.js';
 import { movieCredits, movieTailWindow } from '../src/services/segments/movie-credits.js';
 import type { FrameReader } from '../src/services/segments/readers.js';
@@ -176,6 +176,74 @@ describe('movie credits detection', () => {
     // Past the start of the credits but under 90 %: not yet watched.
     expect((await h.post({ movieId: interstellar, positionSec: 5000, durationSec: DURATION })).json()).toMatchObject({ completed: false });
     expect((await h.post({ movieId: interstellar, positionSec: DURATION * 0.9 + 1, durationSec: DURATION })).json()).toMatchObject({ completed: true, positionSec: 0 });
+  });
+});
+
+describe('movie credits set by hand', () => {
+  it('lists the movies with their credits and lets an administrator set them; detection leaves them alone', async () => {
+    const reads: string[] = [];
+    const h = await setup(['Interstellar (2014).mkv', 'Arrival (2016).mkv'], {
+      frameReader: movieReader((f) => (f.includes('Interstellar') ? CREDITS_AT : null), reads),
+    });
+    const put = (id: number, payload: object, cookie = h.admin) => h.env.app.inject({ method: 'PUT', url: `/api/admin/segments/movies/${id}`, headers: { cookie }, payload });
+    const list = (await h.get('/api/admin/segments/movies')).movies;
+    expect(list.map((m: { title: string }) => m.title)).toEqual(['Arrival', 'Interstellar']);
+    expect(list[0]).toMatchObject({ duration: DURATION, segments: { status: 'analyzed', credits: null, manual: false } });
+    expect(list[1].segments).toMatchObject({ credits: { source: 'video' }, manual: false });
+
+    // Arrival had none found: set by hand, the player offers them.
+    const res = await put(h.id('Arrival'), { credits: { start: 5500, end: 5950 }, postCredits: { start: 5950, end: 6000 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ credits: { start: 5500, end: 5950, source: 'manual' }, postCredits: { start: 5950, end: 6000 }, manual: true });
+    expect((await h.get(`/api/movies/${h.id('Arrival')}`)).segments).toMatchObject({ credits: { start: 5500, end: 5950 }, postCredits: { start: 5950, end: 6000 }, manual: true });
+    expect(h.env.ctx.segments.status().movies).toMatchObject({ manual: 1 });
+
+    // Analysing everything again keeps it, and does not even read the movie.
+    reads.length = 0;
+    h.env.ctx.segments.reanalyze('all');
+    await h.env.ctx.segments.whenIdle();
+    expect(reads.some((r) => r.startsWith('Arrival'))).toBe(false);
+    expect((await h.get(`/api/movies/${h.id('Arrival')}`)).segments).toMatchObject({ credits: { start: 5500 }, manual: true });
+
+    // "No credits" by hand: the player offers nothing.
+    expect((await put(h.id('Interstellar'), { credits: null })).statusCode).toBe(200);
+    expect((await h.get(`/api/movies/${h.id('Interstellar')}`)).segments).toBeNull();
+
+    const audit = JSON.stringify(await h.get('/api/admin/audit'));
+    expect(audit).toContain('movie ');
+    expect(audit).toContain('Arrival');
+  });
+
+  it('checks the times, and is for administrators only', async () => {
+    const h = await setup(['Arrival (2016).mkv'], { frameReader: movieReader(() => null) });
+    const arrival = h.id('Arrival');
+    const put = (payload: object, cookie = h.admin, id = arrival) => h.env.app.inject({ method: 'PUT', url: `/api/admin/segments/movies/${id}`, headers: { cookie }, payload });
+    expect((await put({ credits: { start: 5500, end: DURATION + 60 } })).statusCode).toBe(400);
+    expect((await put({ credits: { start: 5500, end: 5400 } })).statusCode).toBe(400);
+    expect((await put({ credits: { start: 5500, end: 5900 }, postCredits: { start: 5800, end: 5990 } })).statusCode).toBe(400);
+    expect((await put({ credits: null, postCredits: { start: 5800, end: 5990 } })).statusCode).toBe(400);
+    expect((await put({ credits: { start: 5500, end: 5900 }, intro: null })).statusCode).toBe(400);
+    expect((await put({ credits: { start: 5500, end: 5900 } }, h.admin, 9999)).statusCode).toBe(404);
+    const viewer = await createUser(h.env.app, h.admin, 'viewer');
+    expect((await put({ credits: { start: 5500, end: 5900 } }, viewer.cookie)).statusCode).toBe(403);
+    expect((await h.env.app.inject({ url: '/api/admin/segments/movies', headers: { cookie: viewer.cookie } })).statusCode).toBe(403);
+    expect((await h.env.app.inject({ method: 'DELETE', url: `/api/admin/segments/movies/${arrival}`, headers: { cookie: viewer.cookie } })).statusCode).toBe(403);
+    expect(h.env.ctx.db.select().from(movieSegments).get()).toMatchObject({ manual: false });
+  });
+
+  it('removing the correction analyses the movie again', async () => {
+    const reads: string[] = [];
+    const h = await setup(['Interstellar (2014).mkv'], { frameReader: movieReader(() => CREDITS_AT, reads) });
+    const interstellar = h.id('Interstellar');
+    await h.env.app.inject({ method: 'PUT', url: `/api/admin/segments/movies/${interstellar}`, headers: { cookie: h.admin }, payload: { credits: { start: 100, end: 200 } } });
+    reads.length = 0;
+    const res = await h.env.app.inject({ method: 'DELETE', url: `/api/admin/segments/movies/${interstellar}`, headers: { cookie: h.admin } });
+    expect(res.json()).toEqual({ ok: true, removed: true });
+    await h.env.ctx.segments.whenIdle();
+    expect(reads.length).toBeGreaterThan(0);
+    const row = h.env.ctx.db.select().from(movieSegments).get()!;
+    expect(row).toMatchObject({ manual: false, creditsSource: 'video' });
+    expect(Math.abs(row.creditsStart! - CREDITS_AT)).toBeLessThanOrEqual(1);
   });
 });
 

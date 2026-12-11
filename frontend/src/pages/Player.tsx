@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { nextSwitch, switchLabel } from '../lib/streamSwitch';
+import { carryPosition, nextSwitch, switchLabel } from '../lib/streamSwitch';
 import { QUALITIES, qualityName, qualityText } from '../lib/quality';
 import { LONG_PAUSE_MS, savesOnLeave, watchedElsewhere } from '../lib/resumeGuard';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -256,6 +256,10 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   const [buffering, setBuffering] = useState(true);
   /** The note while the player changes to a new stream (voices, audio track, a seek that restarts it). */
   const [switching, switchEvent] = useReducer(nextSwitch, null);
+  // The new stream plays (or the change failed): its own position counts again.
+  useEffect(() => {
+    if (!switching) heldAtRef.current = null;
+  }, [switching]);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
@@ -318,10 +322,18 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   const pausedAtRef = useRef<number | null>(null);
   /** Looking up the spot saved elsewhere: nothing is saved meanwhile. */
   const checkingRef = useRef(false);
+  /**
+   * Where the viewer was when the stream started changing (another quality, voices or audio track), until
+   * the new stream plays. Meanwhile the video element does not know (the new one starts at 0), so a
+   * second change or a save in between uses this spot instead of losing the place in the film.
+   */
+  const heldAtRef = useRef<number | null>(null);
   const saveSpot = (data: LoadedItem, position: number, duration: number, keepalive = false) => {
     if (checkingRef.current) return undefined;
-    savedPosRef.current = Math.floor(position);
-    return saveProgress(data, position, duration, keepalive);
+    // A new stream that has not reached its place yet says 0: the place it is going to counts.
+    const at = carryPosition(heldAtRef.current, pendingSeekRef.current, position);
+    savedPosRef.current = Math.floor(at);
+    return saveProgress(data, at, duration, keepalive);
   };
   const lastTickRef = useRef(-1);
   const pendingSeekRef = useRef<number | null>(null);
@@ -457,6 +469,15 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
 
   /** Current position in the file (not in the current stream). */
   const currentTime = useCallback(() => offset + (videoRef.current?.currentTime ?? 0), [offset]);
+  /**
+   * The spot to carry to a new stream: the one held by a change still under way, else where the
+   * next stream is to start, else where the video is. Held until the new stream plays.
+   */
+  const holdPosition = useCallback(() => {
+    const at = carryPosition(heldAtRef.current, resumeAtRef.current ?? pendingSeekRef.current, currentTime());
+    heldAtRef.current = at;
+    return at;
+  }, [currentTime]);
 
   // ---------------------------------------------------------------- casting (Chromecast)
   const cast = useCast(
@@ -823,8 +844,10 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       if ((Object.keys(patch) as (keyof typeof patch)[]).every((k) => now[k] === patch[k])) return;
       const v = videoRef.current;
       if (startedRef.current) {
-        resumeAtRef.current = currentTime();
-        playAfterLoadRef.current = v ? !v.paused : true;
+        const changing = heldAtRef.current !== null;
+        resumeAtRef.current = cast.active ? currentTime() : holdPosition();
+        // A second change before the first one played: keep playing afterwards as the viewer was.
+        if (!changing) playAfterLoadRef.current = v ? !v.paused : true;
         // The sound changes with a new stream: stop here and say so until it plays again, instead of
         // playing on with the old sound until the new stream is there.
         if (!cast.active) {
@@ -837,7 +860,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       if (patch.quality !== undefined && file) optimizationIds.current.delete(file.id);
       setPrefs(patch);
     },
-    [currentTime, cast.active, file],
+    [currentTime, holdPosition, cast.active, file],
   );
 
   /** Native switching (Safari) when direct playing; otherwise ask the server for a stream with that track. */
@@ -863,14 +886,15 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
         return;
       }
       const v = videoRef.current;
-      resumeAtRef.current = currentTime();
-      playAfterLoadRef.current = v ? !v.paused : true;
+      const changing = heldAtRef.current !== null;
+      resumeAtRef.current = holdPosition();
+      if (!changing) playAfterLoadRef.current = v ? !v.paused : true;
       setBuffering(true);
       switchEvent({ type: 'start', reason: 'audio' });
       v?.pause();
       setAudioChoice(index);
     },
-    [cast.active, cast.setAudio, info, currentTime, file],
+    [cast.active, cast.setAudio, info, currentTime, holdPosition, file],
   );
 
   const goNext = useCallback(() => {

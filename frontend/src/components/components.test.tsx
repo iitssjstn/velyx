@@ -350,6 +350,22 @@ describe('dialogs', () => {
   });
 });
 
+describe('dialogs opened from the top bar', () => {
+  it('are drawn on the page itself, not inside the blurred bar that would clip them', async () => {
+    const { Modal } = await import('./Modal');
+    render(
+      <header className="sticky top-0 h-16 backdrop-blur" data-testid="bar">
+        <Modal title="Messages" open onClose={() => undefined}>
+          <p>Oppenheimer is here now</p>
+        </Modal>
+      </header>,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Messages' });
+    expect(screen.getByTestId('bar').contains(dialog)).toBe(false);
+    expect(dialog.parentElement).toBe(document.body);
+  });
+});
+
 describe('dialogs whose fields live in the page', () => {
   it('leave focus where the user is typing when the page re-renders', async () => {
     const { Modal } = await import('./Modal');

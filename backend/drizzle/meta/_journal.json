@@ -274,6 +274,13 @@
       "when": 1796845422276,
       "tag": "0038_request_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1796911712033,
+      "tag": "0039_movie_credits_manual",
+      "breakpoints": true
     }
   ]
 }

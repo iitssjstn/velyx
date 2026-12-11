@@ -6,6 +6,7 @@ import {
   deleteChoices,
   deleteNotice,
   deleteRequest,
+  episodeChoices,
   managesTitles,
   manualIds,
   matchRequest,
@@ -65,6 +66,25 @@ describe('deleting a title', () => {
     expect(deleteRequest('movie', 3, 'all')).toEqual({ path: '/api/admin/titles/delete', body: { type: 'movie', id: 3, confirm: true } });
     expect(deleteRequest('show', 4, 'all').body).toEqual({ type: 'show', id: 4, confirm: true });
     expect(deleteRequest('show', 4, 2).body).toEqual({ type: 'show', id: 4, season: 2, confirm: true });
+    expect(deleteRequest('show', 4, 2, 31).body).toEqual({ type: 'show', id: 4, episode: 31, confirm: true });
+    expect(deleteRequest('show', 4, 'all', 31).body).toEqual({ type: 'show', id: 4, confirm: true });
+  });
+  it('offers the whole season, then each episode that is here', () => {
+    expect(episodeChoices([], nl)).toEqual([]);
+    expect(
+      episodeChoices(
+        [
+          { id: 31, seasonNumber: 2, episodeNumber: 1, title: 'Pilot', fileId: 70 },
+          { id: 32, seasonNumber: 2, episodeNumber: 2, title: null, fileId: null },
+          { id: 33, seasonNumber: 2, episodeNumber: 3, title: null, fileId: 71 },
+        ],
+        nl,
+      ),
+    ).toEqual([
+      { value: 'season', label: 'Het hele seizoen' },
+      { value: 31, label: 'S02E01 · Pilot' },
+      { value: 33, label: 'S02E03' },
+    ]);
   });
   it('offers the whole show first, then each season', () => {
     expect(deleteChoices('movie', [], nl)).toEqual([]);

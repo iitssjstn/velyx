@@ -85,6 +85,27 @@ describe('deleting a title from its page', () => {
     expect(env.ctx.db.select().from(episodes).all().map((e) => e.seasonNumber)).toEqual([2]);
   });
 
+  it('deletes one episode of a show and keeps the rest of its season', async () => {
+    const ep = env.ctx.db.select().from(episodes).all().find((e) => e.seasonNumber === 1 && e.episodeNumber === 2)!;
+    const res = await post({ type: 'show', id: reacher().id, episode: ep.id, confirm: true });
+    expect(res.json()).toMatchObject({ deleted: 1, via: null });
+    expect(fs.existsSync(path.join(tv(), 'Reacher/S01E02.mkv'))).toBe(false);
+    expect(fs.existsSync(path.join(tv(), 'Reacher/S01E01.mkv'))).toBe(true);
+    await env.ctx.scans.whenIdle();
+    expect(env.ctx.db.select().from(episodes).all().map((e) => `${e.seasonNumber}x${e.episodeNumber}`).sort()).toEqual(['1x1', '2x1']);
+    const audit = JSON.stringify((await env.app.inject({ url: '/api/admin/audit', headers: { cookie: admin } })).json());
+    expect(audit).toContain('Reacher · S01E02');
+  });
+
+  it('refuses an episode of another show, an episode with a season, and an episode of a movie', async () => {
+    const ep = env.ctx.db.select().from(episodes).get()!;
+    expect((await post({ type: 'show', id: reacher().id + 1, episode: ep.id, confirm: true })).statusCode).toBe(404);
+    expect((await post({ type: 'show', id: reacher().id, episode: ep.id, season: 1, confirm: true })).statusCode).toBe(400);
+    expect((await post({ type: 'movie', id: heat()!.id, episode: ep.id, confirm: true })).statusCode).toBe(400);
+    expect((await post({ type: 'show', id: reacher().id, episode: 0, confirm: true })).statusCode).toBe(400);
+    expect(env.ctx.db.select().from(mediaFiles).all()).toHaveLength(5);
+  });
+
   it('is for administrators only and needs a confirmation', async () => {
     const viewer = await createUser(env.app, admin, 'viewer');
     expect((await post({ type: 'movie', id: heat()!.id, confirm: true }, viewer.cookie)).statusCode).toBe(403);
@@ -117,6 +138,15 @@ describe('deleting a title from its page', () => {
     const res = await post({ type: 'show', id: reacher().id, season: 1, confirm: true });
     expect(res.json()).toMatchObject({ deleted: 2, via: 'sonarr' });
     expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/sonarr/api/v3/episode/monitor', body: { episodeIds: [101, 102], monitored: false } });
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  });
+
+  it('stops Sonarr looking for a deleted episode only', async () => {
+    await connect('sonarr');
+    const ep = env.ctx.db.select().from(episodes).all().find((e) => e.seasonNumber === 1 && e.episodeNumber === 2)!;
+    const res = await post({ type: 'show', id: reacher().id, episode: ep.id, confirm: true });
+    expect(res.json()).toMatchObject({ deleted: 1, via: 'sonarr' });
+    expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/sonarr/api/v3/episode/monitor', body: { episodeIds: [102], monitored: false } });
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 

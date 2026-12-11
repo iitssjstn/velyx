@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRequest, canRequestTitle, catalogOnly, seasonsToRequest, DISCOVER_ROWS, openSeasons, discoverHref, discoverRowFor, discoverPath, discoverTarget, mergePages, requestHint, requestTone, toggleSeason, type SeerrResult } from './discover';
+import { canRequest, canRequestTitle, catalogOnly, seasonsToRequest, CATALOG_GENRES, DISCOVER_ROWS, openSeasons, discoverHref, discoverRowFor, discoverPath, discoverTarget, mergePages, requestHint, requestTone, toggleSeason, type SeerrResult } from './discover';
 
 const r = (over: Partial<SeerrResult>): SeerrResult => ({ mediaType: 'movie', tmdbId: 1, title: 'X', year: null, overview: '', posterPath: null, state: null, inLibrary: false, local: null, ...over });
 
@@ -101,5 +101,22 @@ describe('requestHint', () => {
     expect(requestHint(mixed, 'movie').key).toBe('request.requestHint');
     expect(requestHint(mixed, 'tv')).toEqual({ key: 'request.viaApprove', params: { service: 'Sonarr' } });
     expect(requestHint({ ...mixed, via: { movie: 'vidalune', tv: 'vidalune' }, instant: true }, 'movie')).toEqual({ key: 'request.viaInstant', params: { service: 'Radarr' } });
+  });
+});
+
+describe('catalog genres', () => {
+  const ids = (row: 'movies' | 'tv') => CATALOG_GENRES.filter((g) => g.row === row).map((g) => g.genre!).sort((a, b) => a - b);
+
+  it('has every TMDB genre except talk shows and news, as on the website', () => {
+    expect(ids('movies')).toEqual([12, 14, 16, 18, 27, 28, 35, 36, 37, 53, 80, 99, 878, 9648, 10402, 10749, 10751, 10752, 10770]);
+    expect(ids('tv')).toEqual([16, 18, 35, 37, 80, 99, 9648, 10751, 10759, 10762, 10764, 10765, 10766, 10768]);
+  });
+
+  it('puts a few more genres on the home screen, all from the catalog list', () => {
+    const rows = DISCOVER_ROWS.filter((r) => r.genre);
+    for (const [row, genre] of [['movies', 12], ['movies', 80], ['movies', 10749], ['tv', 99], ['tv', 16]] as const) {
+      expect(rows.some((r) => r.row === row && r.genre === genre)).toBe(true);
+    }
+    for (const r of rows) expect(CATALOG_GENRES.some((g) => g.row === r.row && g.genre === r.genre && g.genreName === r.genreName)).toBe(true);
   });
 });

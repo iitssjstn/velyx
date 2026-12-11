@@ -11,12 +11,14 @@ import { errorMessage } from '../lib/connection';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { CollectionSummary } from '../lib/collections';
+import type { SeasonDetail } from '../lib/types';
 import {
   candidateLine,
   collectionRequest,
   deleteChoices,
   deleteNotice,
   deleteRequest,
+  episodeChoices,
   managesTitles,
   manualIds,
   matchRequest,
@@ -28,6 +30,7 @@ import {
   type CollectionRef,
   type DeleteChoice,
   type DeleteResult,
+  type EpisodeChoice,
   type MatchCandidate,
   type MatchInfo,
   type TitleType,
@@ -260,41 +263,56 @@ function DeleteTitle({ type, id, title, seasons, onClose }: { type: TitleType; i
   const qc = useQueryClient();
   const choices = deleteChoices(type, seasons, t);
   const [choice, setChoice] = useState<DeleteChoice>('all');
+  const [episode, setEpisode] = useState<EpisodeChoice>('season');
+  // The episodes of the chosen season, so one of them can be deleted on its own.
+  const season = useQuery({
+    queryKey: [serverUrl, 'season', id, choice],
+    queryFn: () => api.get<SeasonDetail>(`/api/shows/${id}/seasons/${choice}`),
+    enabled: type === 'show' && choice !== 'all',
+  });
+  const episodes = choice === 'all' ? [] : episodeChoices(season.data?.episodes ?? [], t);
   const remove = useMutation({
     mutationFn: () => {
-      const r = deleteRequest(type, id, choice);
+      const r = deleteRequest(type, id, choice, episode);
       return api.post<DeleteResult>(r.path, r.body);
     },
     onSuccess: (r) => {
       onClose();
       void qc.invalidateQueries({ queryKey: [serverUrl] });
-      const label = choice === 'all' ? title : `${title} · ${choices.find((c) => c.value === choice)?.label ?? ''}`;
+      const part = episode !== 'season' ? episodes.find((c) => c.value === episode)?.label.split(' · ')[0] : choices.find((c) => c.value === choice)?.label;
+      const label = choice === 'all' ? title : `${title} · ${part ?? ''}`;
       dialog.alert('Vidalune', deleteNotice(r, label, t));
       if (choice === 'all' && r.deleted > 0 && router.canGoBack()) router.back();
     },
     onError: (err) => dialog.alert(t('common.error'), errorMessage(err, t)),
   });
+  const row = (key: string, on: boolean, label: string, onPress: () => void, first = false) => (
+    <FocusPressable
+      key={key}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      hasTVPreferredFocus={first}
+      onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Feather name={on ? 'check-circle' : 'circle'} size={18} color={on ? colors.accent : colors.muted} />
+      <Text style={styles.body}>{label}</Text>
+    </FocusPressable>
+  );
   return (
     <Sheet title={t('adminItem.deleteTitle', { title })} onClose={onClose}>
       <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
-        {choices.map((c, i) => {
-          const on = c.value === choice;
-          return (
-            <FocusPressable
-              key={String(c.value)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              hasTVPreferredFocus={i === 0}
-              onPress={() => setChoice(c.value)}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 })}
-            >
-              <Feather name={on ? 'check-circle' : 'circle'} size={18} color={on ? colors.accent : colors.muted} />
-              <Text style={styles.body}>{c.label}</Text>
-            </FocusPressable>
-          );
-        })}
+        {choices.map((c, i) =>
+          row(String(c.value), c.value === choice, c.label, () => {
+            setChoice(c.value);
+            setEpisode('season');
+          }, i === 0),
+        )}
+        {episodes.length > 0 && <Text style={[styles.label, { marginTop: 8 }]}>{t('adminItem.deleteEpisode')}</Text>}
+        {episodes.map((e) => row(`ep-${e.value}`, e.value === episode, e.label, () => setEpisode(e.value)))}
+        {choice !== 'all' && season.isLoading && <ActivityIndicator color={colors.muted} />}
       </ScrollView>
-      <Text style={[styles.body, { color: colors.muted }]}>{t('adminItem.deleteBody')}</Text>
+      <Text style={[styles.body, { color: colors.muted }]}>{t(episode === 'season' ? 'adminItem.deleteBody' : 'adminItem.deleteEpisodeBody')}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
         <Button label={t('adminItem.deleteConfirm')} busy={remove.isPending} onPress={() => !remove.isPending && remove.mutate()} />

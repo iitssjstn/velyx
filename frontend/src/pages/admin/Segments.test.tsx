@@ -31,6 +31,12 @@ const show = {
   ],
 };
 
+const movies = [
+  { id: 5, title: 'Interstellar', year: 2014, duration: 10140, segments: { status: 'analyzed', error: null, credits: { start: 9800, end: 10140, confidence: 'high', source: 'video' }, postCredits: null, manual: false } },
+  { id: 6, title: 'Arrival', year: 2016, duration: 6960, segments: { status: 'analyzed', error: null, credits: { start: 6700, end: 6960, confidence: 'high', source: 'manual' }, postCredits: null, manual: true } },
+  { id: 7, title: 'Dune', year: 2021, duration: 9300, segments: null },
+];
+
 function setup(initial = '/admin/intros', data: SegmentOverview = overview) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -40,6 +46,7 @@ function setup(initial = '/admin/intros', data: SegmentOverview = overview) {
       calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url === '/api/admin/segments') return new Response(JSON.stringify(data), { status: 200 });
       if (url === '/api/admin/segments/shows/3') return new Response(JSON.stringify(show), { status: 200 });
+      if (url === '/api/admin/segments/movies') return new Response(JSON.stringify({ movies }), { status: 200 });
       if (url === '/api/admin/segments/analyze') return new Response(JSON.stringify({ queued: 3 }), { status: 200 });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }),
@@ -71,6 +78,30 @@ describe('Intros & credits admin page', () => {
     expect(await screen.findByText('Looking for the credits of Interstellar')).toBeTruthy();
     expect(screen.getByText('Movies analysed').nextSibling?.textContent).toBe('9');
     expect(screen.getByText('Movie credits found').nextSibling?.textContent).toBe('7');
+  });
+
+  it('lists movies with their credits and sets them by hand', async () => {
+    const calls = setup('/admin/intros', { ...overview, status: { ...overview.status, movies: { total: 3, analyzed: 2, credits: 2, pending: 1, errors: 0, manual: 1 } } });
+    const section = await screen.findByRole('region', { name: 'Movies' });
+    expect(await within(section).findByText('2:43:20–2:49:00')).toBeTruthy();
+    expect(within(section).getByText('Not analysed yet')).toBeTruthy();
+    // Search narrows the list.
+    await userEvent.type(within(section).getByLabelText('Search movies'), 'arr');
+    expect(within(section).queryByText('Interstellar')).toBeNull();
+    expect(within(section).getByText('manual')).toBeTruthy();
+    await userEvent.clear(within(section).getByLabelText('Search movies'));
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Edit the credits of Interstellar' }));
+    const dialog = screen.getByRole('dialog');
+    expect((within(dialog).getByLabelText('Credits start') as HTMLInputElement).value).toBe('2:43:20');
+    await userEvent.clear(within(dialog).getByLabelText('Credits start'));
+    await userEvent.type(within(dialog).getByLabelText('Credits start'), '2:40:00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/admin/segments/movies/5', body: { credits: { start: 9600, end: 10140 }, postCredits: null } });
+
+    // A correction by hand can be removed: the movie is looked at again.
+    await userEvent.click(within(section).getByRole('button', { name: 'Remove the correction of Arrival' }));
+    expect(calls.find((c) => c.method === 'DELETE')?.url).toBe('/api/admin/segments/movies/6');
   });
 
   it('lists results per episode and re-analyses a season', async () => {

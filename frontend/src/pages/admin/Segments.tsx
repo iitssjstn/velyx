@@ -20,7 +20,7 @@ export interface SegmentStatus {
   queuedSeasons: number;
   /** Movies: only their credits are looked for (older servers: absent). */
   runningMovie?: { movieId: number; title: string } | null;
-  movies?: { total: number; analyzed: number; credits: number; pending: number; errors: number };
+  movies?: { total: number; analyzed: number; credits: number; pending: number; errors: number; manual?: number };
   counts: { episodes: number; analyzed: number; recaps?: number; intros: number; credits: number; pending: number; errors: number; manual: number; lowConfidence: number; fromShared?: number; confirmed?: number; reports?: number };
 }
 
@@ -321,6 +321,165 @@ function ShowDetail({ showId, onBack }: { showId: number; onBack: () => void }) 
   );
 }
 
+/** A movie's credits as the server keeps them (Admin > Intros & credits). */
+export interface MovieCreditsView {
+  id: number;
+  title: string;
+  year: number | null;
+  duration: number | null;
+  segments: { status: 'analyzed' | 'error'; error: string | null; credits: Part | null; postCredits: { start: number; end: number } | null; manual: boolean } | null;
+}
+
+/** Edits a movie's credits by hand; empty start and end means "no credits". */
+function MovieEditModal({ movie, onClose }: { movie: MovieCreditsView; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { t } = useT();
+  const s = movie.segments;
+  const init = (p: { start: number; end: number } | null | undefined) => ({ start: p ? formatClock(p.start) : '', end: p ? formatClock(p.end) : '' });
+  const [values, setValues] = useState({ credits: init(s?.credits), postCredits: init(s?.postCredits) });
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (body: Record<string, { start: number; end: number } | null>) => api.put(`/api/admin/segments/movies/${movie.id}`, body),
+    onSuccess: () => {
+      toast.success(t('segments.saved'));
+      void qc.invalidateQueries({ queryKey: ['admin', 'segments'] });
+      onClose();
+    },
+    onError: (err) => toast.error(err),
+  });
+  const submit = () => {
+    const body: Record<string, { start: number; end: number } | null> = {};
+    for (const key of ['credits', 'postCredits'] as const) {
+      const v = values[key];
+      if (!v.start.trim() && !v.end.trim()) {
+        body[key] = null;
+        continue;
+      }
+      const start = parseClock(v.start);
+      const end = parseClock(v.end);
+      if (start === null || end === null) return setProblem(t('segments.enterTimes'));
+      if (end <= start) return setProblem(t('segments.endAfterStart'));
+      body[key] = { start, end };
+    }
+    setProblem(null);
+    save.mutate(body);
+  };
+  const row = (key: 'credits' | 'postCredits', label: string) => (
+    <fieldset className="grid grid-cols-[8rem_1fr_1fr] items-center gap-2">
+      <legend className="sr-only">{label}</legend>
+      <span className="text-sm">{label}</span>
+      <input aria-label={t('segments.startOf', { label })} className="input" placeholder={t('segments.start')} value={values[key].start} onChange={(e) => setValues({ ...values, [key]: { ...values[key], start: e.target.value } })} />
+      <input aria-label={t('segments.endOf', { label })} className="input" placeholder={t('segments.end')} value={values[key].end} onChange={(e) => setValues({ ...values, [key]: { ...values[key], end: e.target.value } })} />
+    </fieldset>
+  );
+  return (
+    <Modal title={`${movie.title}${movie.year ? ` (${movie.year})` : ''}`} open onClose={onClose}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted">{movie.duration ? t('segments.movies.editHintLength', { length: formatClock(movie.duration) }) : t('segments.movies.editHint')}</p>
+        {row('credits', t('segments.credits'))}
+        {row('postCredits', t('segments.postCredits'))}
+        {problem && <p className="text-sm text-danger">{problem}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button onClick={submit} loading={save.isPending}>{t('common.save')}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** At most this many movies in the list; searching finds the rest. */
+const MOVIE_ROWS = 50;
+
+/** Movies and their credits: found automatically or set by hand, with a correction per movie. */
+function MovieCredits() {
+  const qc = useQueryClient();
+  const { t } = useT();
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<MovieCreditsView | null>(null);
+  const q = useQuery({ queryKey: ['admin', 'segments', 'movies'], queryFn: () => api.get<{ movies: MovieCreditsView[] }>('/api/admin/segments/movies') });
+  const done = () => void qc.invalidateQueries({ queryKey: ['admin', 'segments'] });
+  const reset = useMutation({
+    mutationFn: (id: number) => api.del(`/api/admin/segments/movies/${id}`),
+    onSuccess: () => {
+      toast.success(t('segments.movies.correctionRemoved'));
+      done();
+    },
+    onError: (err) => toast.error(err),
+  });
+  const list = q.data?.movies ?? [];
+  const needle = query.trim().toLowerCase();
+  const found = needle ? list.filter((m) => m.title.toLowerCase().includes(needle)) : list;
+  return (
+    <section aria-labelledby="segments-movies">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="segments-movies" className="font-display text-lg font-semibold">{t('nav.movies')}</h2>
+        <input className="input max-w-xs" type="search" aria-label={t('segments.movies.search')} placeholder={t('segments.movies.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <p className="mb-3 max-w-2xl text-sm text-muted">{t('segments.movies.text')}</p>
+      {q.isLoading ? (
+        <PageLoader />
+      ) : q.error ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : (
+        <div className="panel overflow-x-auto">
+          <table className="w-full min-w-[32rem] text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr>
+                <th className="px-4 py-2 font-normal">{t('segments.movies.movie')}</th>
+                <th className="px-3 py-2 font-normal">{t('segments.credits')}</th>
+                <th className="px-3 py-2 font-normal">{t('segments.afterCredits')}</th>
+                <th className="px-4 py-2 font-normal"><span className="sr-only">{t('segments.actions')}</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/50">
+              {found.slice(0, MOVIE_ROWS).map((m) => {
+                const s = m.segments;
+                return (
+                  <tr key={m.id}>
+                    <td className="px-4 py-2">
+                      <Link to={`/movies/${m.id}`} className="font-medium hover:text-accent">{m.title}</Link>
+                      {m.year && <span className="ml-1.5 text-xs text-faint">{m.year}</span>}
+                      {s?.manual && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-xs text-accent">{t('segments.manual')}</span>}
+                    </td>
+                    {!s ? (
+                      <td colSpan={2} className="px-3 py-2 text-faint">{t('segments.notAnalysedYet')}</td>
+                    ) : s.status === 'error' ? (
+                      <td colSpan={2} className="px-3 py-2 text-danger">{errorText(s.error) ?? t('segments.couldNotAnalyse')}</td>
+                    ) : (
+                      <>
+                        <td className="px-3 py-2"><PartLabel part={s.credits} empty={t('segments.noneFound')} /></td>
+                        <td className="px-3 py-2"><PartLabel part={s.postCredits ? { ...s.postCredits, confidence: null } : null} /></td>
+                      </>
+                    )}
+                    <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <button type="button" className="rounded p-1.5 text-muted hover:bg-raised hover:text-ink" onClick={() => setEditing(m)} aria-label={t('segments.movies.edit', { title: m.title })} title={t('segments.editTimes')}>
+                        <Pencil className="size-4" />
+                      </button>
+                      {s?.manual && (
+                        <button type="button" className="rounded p-1.5 text-muted hover:bg-raised hover:text-ink" onClick={() => reset.mutate(m.id)} aria-label={t('segments.movies.removeCorrectionOf', { title: m.title })} title={t('segments.removeCorrection')}>
+                          <Trash2 className="size-4" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {found.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-4 py-3 text-faint">{t('segments.movies.none')}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          {found.length > MOVIE_ROWS && <p className="px-4 py-2 text-xs text-faint">{t('segments.movies.more', { count: found.length - MOVIE_ROWS })}</p>}
+        </div>
+      )}
+      {editing && <MovieEditModal movie={editing} onClose={() => setEditing(null)} />}
+    </section>
+  );
+}
+
 export function SegmentsPage() {
   const qc = useQueryClient();
   const { t } = useT();
@@ -424,6 +583,8 @@ export function SegmentsPage() {
           </div>
         </section>
       )}
+
+      {status.movies && status.movies.total > 0 && <MovieCredits />}
 
       {errors.length > 0 && (
         <section aria-labelledby="segments-errors">

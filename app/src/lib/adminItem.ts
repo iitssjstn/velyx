@@ -7,6 +7,8 @@
 import type { ApiRequest } from './lists';
 import type { MessageKey, Translate } from './i18n';
 
+import { episodeCode } from './format';
+
 export type TitleType = 'movie' | 'show';
 
 /** What the server knows of how a title was recognised (in a movie's or show's details). */
@@ -99,6 +101,8 @@ export function candidateLine(c: Pick<MatchCandidate, 'title' | 'originalTitle' 
 
 /** What an administrator deletes from a title's page: the movie, the whole show, or one season. */
 export type DeleteChoice = 'all' | number;
+/** Within a chosen season: the whole season, or one episode (its id). */
+export type EpisodeChoice = 'season' | number;
 
 export interface DeleteResult {
   deleted: number;
@@ -108,9 +112,32 @@ export interface DeleteResult {
 }
 
 /** The request for `POST /api/admin/titles/delete`. */
-export function deleteRequest(type: TitleType, id: number, choice: DeleteChoice): { path: string; body: { type: TitleType; id: number; season?: number; confirm: true } } {
-  const body = type === 'show' && choice !== 'all' ? { type, id, season: choice, confirm: true as const } : { type, id, confirm: true as const };
+export function deleteRequest(
+  type: TitleType,
+  id: number,
+  choice: DeleteChoice,
+  episode: EpisodeChoice = 'season',
+): { path: string; body: { type: TitleType; id: number; season?: number; episode?: number; confirm: true } } {
+  const body =
+    type !== 'show' || choice === 'all'
+      ? { type, id, confirm: true as const }
+      : episode === 'season'
+        ? { type, id, season: choice, confirm: true as const }
+        : { type, id, episode, confirm: true as const };
   return { path: '/api/admin/titles/delete', body };
+}
+
+/** Within a chosen season: the whole season first, then each episode that has a file here. */
+export function episodeChoices(
+  episodes: { id: number; seasonNumber: number; episodeNumber: number; title: string | null; fileId?: number | null }[],
+  t: Translate,
+): { value: EpisodeChoice; label: string }[] {
+  const here = episodes.filter((e) => e.fileId != null);
+  if (!here.length) return [];
+  return [
+    { value: 'season', label: t('adminItem.deleteWholeSeason') },
+    ...here.map((e) => ({ value: e.id as EpisodeChoice, label: `${episodeCode(e.seasonNumber, e.episodeNumber)}${e.title ? ` · ${e.title}` : ''}` })),
+  ];
 }
 
 /** The choices in the delete question: a movie has one; a show the whole show, then each season. */

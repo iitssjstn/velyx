@@ -494,6 +494,65 @@ describe('the quality chosen', () => {
     await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
     expect(asked[0]!.quality).toBe('720p');
   });
+
+  it('keeps the place in the film when the quality is changed again before the new stream plays', async () => {
+    setPrefs({ quality: 'auto' });
+    const saved: number[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      let body: unknown = {};
+      if (url === '/api/movies/3') body = MOVIE;
+      if (url === '/api/progress' && init?.method === 'POST') saved.push((JSON.parse(String(init.body)) as { positionSec: number }).positionSec);
+      if (url === '/api/media/3/playback') {
+        const sent = JSON.parse(String(init?.body ?? '{}')) as { quality?: string };
+        const h = sent.quality === '720p' ? 720 : sent.quality === '480p' ? 480 : null;
+        body = h
+          ? { ...PLAYBACK, decision: { ...PLAYBACK.decision, engine: 'transcode', seek: 'restart', streamUrl: `/api/media/3/remux?audio=1&vt=1&h=${h}`, mode: 'transcode' }, quality: { choice: sent.quality, applied: sent.quality, limited: false } }
+          : { ...PLAYBACK, quality: { choice: sent.quality ?? 'auto', applied: 'original', limited: false } };
+      }
+      // The keyframe right where asked: the stream starts exactly there.
+      if (url.startsWith('/api/media/3/keyframe')) {
+        const at = Number(new URL(url, 'http://x').searchParams.get('t'));
+        body = { start: at, seek: at };
+      }
+      if (url === '/api/account/preferences') body = { audioLanguage: '', subtitleLanguage: '', subtitleFallback: '', subtitleMode: 'remember' };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    renderPlayer();
+    const video = await vi.waitFor(() => {
+      const v = document.querySelector('video');
+      if (!v) throw new Error('no video yet');
+      return v;
+    });
+    const state = fakeVideo(video);
+    state.readyState = 4;
+    fireEvent.loadedMetadata(video);
+    fireEvent.canPlay(video);
+    state.currentTime = 50;
+    const pick = async (name: string) => {
+      if (!screen.queryByRole('radiogroup', { name: /^Quality/ })) fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }));
+      const group = await screen.findByRole('radiogroup', { name: /^Quality/ });
+      fireEvent.click(Array.from(group.querySelectorAll('[role="radio"]')).find((b) => b.textContent === name)!);
+    };
+    const shows = (test: (v: HTMLVideoElement) => boolean) =>
+      vi.waitFor(() => {
+        const v = document.querySelector('video');
+        if (!v || !test(v)) throw new Error('not yet');
+        return v;
+      });
+    await pick('720p');
+    await shows((v) => !!v.getAttribute('src')?.includes('h=720'));
+    // Back to the original before the converted stream played, and again before that one played:
+    // its element still says 0 (it seeks to the place once it has loaded).
+    await pick('Original');
+    const original = await shows((v) => !!v.getAttribute('src') && !v.getAttribute('src')!.includes('h=720'));
+    fakeVideo(original);
+    fireEvent.pause(original);
+    await pick('480p');
+    const last = await shows((v) => !!v.getAttribute('src')?.includes('h=480'));
+    expect(last.getAttribute('src')).toContain('start=50');
+    expect(saved).toEqual(saved.filter((at) => at >= 50));
+  });
 });
 
 describe('the loading spinner of the player', () => {

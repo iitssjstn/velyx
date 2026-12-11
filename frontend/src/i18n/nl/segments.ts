@@ -85,6 +85,18 @@ export const segments: Messages['segments'] = {
   analyseAgain: 'Opnieuw analyseren',
   intro_text: 'Vidalune vindt intro\'s door het geluid van afleveringen uit hetzelfde seizoen te vergelijken (en bij een kort seizoen de seizoenen eromheen), zet de randen vast met het beeld, en vindt aftitelingen door regels tekst in beeld te herkennen (of terugkerende muziek bij de aftiteling). Hoofdstukken met de naam Intro of Credits worden gebruikt als een bestand ze heeft. Alles draait op deze server, één aflevering tegelijk, en nooit als iemand kijkt of er een scan loopt. Alleen resultaten met hoge of gemiddelde zekerheid krijgen een knop om over te slaan.',
   analyseEverything: 'Alles opnieuw analyseren',
+  movies: {
+    search: 'Films zoeken',
+    movie: 'Film',
+    text: 'Een aftiteling die te vroeg of te laat begint, kun je hier met de hand zetten. Vidalune verandert hem daarna niet meer; de correctie weghalen zoekt hem opnieuw.',
+    editHint: 'Tijden als uren:minuten:seconden of minuten:seconden. Laat beide velden leeg voor “geen aftiteling”. Een scène na de aftiteling wordt nooit overgeslagen.',
+    editHintLength: 'Tijden als uren:minuten:seconden of minuten:seconden (de film duurt {length}). Laat beide velden leeg voor “geen aftiteling”. Een scène na de aftiteling wordt nooit overgeslagen.',
+    edit: 'Aftiteling van {title} aanpassen',
+    removeCorrectionOf: 'Correctie van {title} weghalen',
+    correctionRemoved: 'Correctie weggehaald. De film wordt vanzelf opnieuw geanalyseerd.',
+    none: 'Geen films gevonden.',
+    more: 'Nog {count}: zoek om ze te vinden.',
+  },
   stats: {
     analysed: 'Geanalyseerd',
     intros: 'Intro\'s gevonden',

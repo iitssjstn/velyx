@@ -1,0 +1,1 @@
+ALTER TABLE `movie_segments` ADD `manual` integer DEFAULT false NOT NULL;

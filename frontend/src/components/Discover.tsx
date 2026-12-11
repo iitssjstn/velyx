@@ -8,6 +8,7 @@ import { DOWNLOAD_POLL_MS, downloadPercent, downloadTimeLeft, type Download } fr
 import { imageUrl } from '../lib/format';
 import { seriesContinue } from '../lib/series';
 import type { ShowDetail } from '../lib/types';
+import type { requests } from '../i18n/en/requests';
 import { Shelf } from './Shelf';
 import { toast } from './Toast';
 import { useT, type MessageKey } from '../i18n';
@@ -218,23 +219,45 @@ export function rowHref(spec: Row): string {
   return `/discover/${spec.row}`;
 }
 
+type GenreName = keyof typeof requests.discover.genres;
+const movieGenre = (genre: number, name: GenreName): Row => ({ row: 'movies', genre, title: 'requests.discover.movieGenre', genreName: `requests.discover.genres.${name}` as MessageKey });
+const showGenre = (genre: number, name: GenreName): Row => ({ row: 'tv', genre, title: 'requests.discover.showGenre', genreName: `requests.discover.genres.${name}` as MessageKey });
+
+/** Every TMDB genre of the catalog (for the genre page, the genre menu and the filters); talk shows and news left out. */
+export const CATALOG_GENRES: Row[] = [
+  movieGenre(28, 'action'), movieGenre(12, 'adventure'), movieGenre(16, 'animation'), movieGenre(35, 'comedy'),
+  movieGenre(80, 'crime'), movieGenre(99, 'documentary'), movieGenre(18, 'drama'), movieGenre(10751, 'family'),
+  movieGenre(14, 'fantasyFilm'), movieGenre(36, 'history'), movieGenre(27, 'horror'), movieGenre(10402, 'music'),
+  movieGenre(9648, 'mystery'), movieGenre(10749, 'romance'), movieGenre(878, 'scifi'), movieGenre(10770, 'tvMovie'),
+  movieGenre(53, 'thriller'), movieGenre(10752, 'war'), movieGenre(37, 'western'),
+  showGenre(10759, 'actionAdventure'), showGenre(16, 'animation'), showGenre(35, 'comedy'), showGenre(80, 'crime'),
+  showGenre(99, 'documentary'), showGenre(18, 'drama'), showGenre(10751, 'family'), showGenre(10762, 'kids'),
+  showGenre(9648, 'mystery'), showGenre(10764, 'reality'), showGenre(10765, 'fantasy'), showGenre(10766, 'soap'),
+  showGenre(10768, 'warPolitics'), showGenre(37, 'western'),
+];
+
 /** The catalog rows under the library on the home screen (TMDB genre ids). */
 export const DISCOVER_ROWS: Row[] = [
   { row: 'trending', title: 'requests.discover.trending' },
   { row: 'movies', title: 'requests.discover.popularMovies' },
   { row: 'tv', title: 'requests.discover.popularShows' },
-  { row: 'movies', genre: 28, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.action' },
-  { row: 'movies', genre: 35, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.comedy' },
-  { row: 'tv', genre: 80, title: 'requests.discover.showGenre', genreName: 'requests.discover.genres.crime' },
-  { row: 'movies', genre: 18, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.drama' },
-  { row: 'movies', genre: 878, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.scifi' },
-  { row: 'tv', genre: 18, title: 'requests.discover.showGenre', genreName: 'requests.discover.genres.drama' },
-  { row: 'movies', genre: 16, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.animation' },
-  { row: 'movies', genre: 10751, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.family' },
-  { row: 'tv', genre: 35, title: 'requests.discover.showGenre', genreName: 'requests.discover.genres.comedy' },
-  { row: 'movies', genre: 53, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.thriller' },
-  { row: 'movies', genre: 27, title: 'requests.discover.movieGenre', genreName: 'requests.discover.genres.horror' },
-  { row: 'tv', genre: 10765, title: 'requests.discover.showGenre', genreName: 'requests.discover.genres.fantasy' },
+  movieGenre(28, 'action'),
+  movieGenre(35, 'comedy'),
+  showGenre(80, 'crime'),
+  movieGenre(12, 'adventure'),
+  movieGenre(18, 'drama'),
+  movieGenre(878, 'scifi'),
+  showGenre(18, 'drama'),
+  movieGenre(80, 'crime'),
+  movieGenre(16, 'animation'),
+  showGenre(16, 'animation'),
+  movieGenre(10751, 'family'),
+  showGenre(35, 'comedy'),
+  movieGenre(10749, 'romance'),
+  movieGenre(53, 'thriller'),
+  showGenre(99, 'documentary'),
+  movieGenre(27, 'horror'),
+  showGenre(10765, 'fantasy'),
   { row: 'upcomingMovies', title: 'requests.discover.upcomingMovies' },
   { row: 'upcomingTv', title: 'requests.discover.upcomingShows' },
 ];

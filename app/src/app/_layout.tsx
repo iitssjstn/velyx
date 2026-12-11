@@ -83,6 +83,7 @@ export default function RootLayout() {
             <Stack.Screen name="admin/metadata" options={{ title: '' }} />
             <Stack.Screen name="admin/segments/index" options={{ title: '' }} />
             <Stack.Screen name="admin/segments/[id]" options={{ title: '' }} />
+            <Stack.Screen name="admin/segments/movies" options={{ title: '' }} />
             <Stack.Screen name="admin/logs" options={{ title: '' }} />
             <Stack.Screen name="admin/audit" options={{ title: '' }} />
             <Stack.Screen name="admin/library" options={{ title: '' }} />

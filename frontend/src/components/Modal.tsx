@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useT } from '../i18n';
 
@@ -40,7 +41,9 @@ export function Modal({ title, open, onClose, children, wide = false }: { title:
     };
   }, [open]);
   if (!open) return null;
-  return (
+  // Drawn on the page itself: opened from the top bar, its blur would otherwise make the bar the
+  // frame of this fixed window, and it would sit on the bar half off the screen.
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <div ref={ref} className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-6 shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}>
@@ -52,7 +55,8 @@ export function Modal({ title, open, onClose, children, wide = false }: { title:
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

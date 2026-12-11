@@ -15,7 +15,7 @@ import { NoticeBell } from './NoticeBell';
 import { AppBackButton, InstallApp } from './InstallApp';
 import { serversPage } from '../lib/vidalune';
 import { useScrollToTopOnNavigate } from '../lib/hooks';
-import { DISCOVER_ROWS, type SeerrResult } from './Discover';
+import { CATALOG_GENRES, type SeerrResult } from './Discover';
 import type { Genre } from '../lib/types';
 
 const NAV: Array<{ to: string; label: MessageKey; icon: typeof House; end?: boolean }> = [
@@ -43,7 +43,7 @@ function GenreDropdown() {
   const movies = useQuery({ queryKey: ['genres', 'movies'], queryFn: () => api.get<Genre[]>('/api/genres?type=movies'), enabled: open, staleTime: 5 * 60_000 });
   const shows = useQuery({ queryKey: ['genres', 'shows'], queryFn: () => api.get<Genre[]>('/api/genres?type=shows'), enabled: open, staleTime: 5 * 60_000 });
   const seerrStatus = useQuery({ queryKey: ['seerr', 'status'], queryFn: () => api.get<{ enabled: boolean }>('/api/seerr'), enabled: open && !!user, staleTime: 5 * 60_000 });
-  const genreRows = DISCOVER_ROWS.filter((entry) => entry.genre !== undefined && (entry.row === 'movies' || entry.row === 'tv'));
+  const genreRows = CATALOG_GENRES;
   const checks = useQueries({
     queries: genreRows.map((entry) => ({
       queryKey: ['seerr', 'genre-index', entry.row, entry.genre],

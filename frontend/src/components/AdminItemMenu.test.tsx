@@ -11,7 +11,13 @@ function setup(type: 'movie' | 'show', seasons: { seasonNumber: number; name: st
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : undefined });
-    return new Response(JSON.stringify({ deleted: 1, failed: [], via: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const body = url.startsWith('/api/shows/5/seasons/2')
+      ? { id: 9, seasonNumber: 2, name: 'Season 2', overview: null, posterPath: null, episodes: [
+          { id: 31, seasonNumber: 2, episodeNumber: 1, title: 'Pilot', fileId: 70 },
+          { id: 32, seasonNumber: 2, episodeNumber: 2, title: 'Gone', fileId: null },
+        ] }
+      : { deleted: 1, failed: [], via: null };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -47,8 +53,25 @@ describe('AdminItemMenu: delete', () => {
     await user.click(screen.getByRole('button', { name: 'Delete…' }));
     await user.selectOptions(screen.getByLabelText('What to delete'), '2');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0].body).toBe('{"type":"show","id":5,"season":2,"confirm":true}');
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+    expect(calls.find((c) => c.method === 'POST')!.body).toBe('{"type":"show","id":5,"season":2,"confirm":true}');
+    expect(screen.queryByText('Shows page')).toBeNull();
+  });
+
+  it('deletes one episode of a season and stays on the page', async () => {
+    const calls = setup('show', [{ seasonNumber: 1, name: 'Season 1' }, { seasonNumber: 2, name: 'Season 2' }]);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Delete…' }));
+    await user.selectOptions(screen.getByLabelText('What to delete'), '2');
+    const pick = await screen.findByLabelText('Episode');
+    // Only episodes with a file can be deleted.
+    expect(screen.queryByRole('option', { name: /S02E02/ })).toBeNull();
+    await user.selectOptions(pick, '31');
+    expect(screen.getByText(/The rest of the season stays/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+    expect(calls.find((c) => c.method === 'POST')!.body).toBe('{"type":"show","id":5,"episode":31,"confirm":true}');
     expect(screen.queryByText('Shows page')).toBeNull();
   });
 });

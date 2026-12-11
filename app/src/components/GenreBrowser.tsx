@@ -7,7 +7,7 @@ import { DiscoverCard, useOpenDiscover } from './Discover';
 import { renderPoster, useGrid } from './media';
 import { ErrorState, FocusPressable, Heading, styles } from './ui';
 import { genreHeaderFolded, genreHeaderLine, type GenreHeaderEvent } from '../lib/genreHeader';
-import { DISCOVER_ROWS, discoverPath, mergePages, type DiscoverPage, type DiscoverRow } from '../lib/discover';
+import { CATALOG_GENRES, discoverPath, mergePages, type DiscoverPage, type DiscoverRow } from '../lib/discover';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { Card, Paged } from '../lib/types';
@@ -54,7 +54,7 @@ export function GenreBrowser() {
     enabled: scope === 'seerr',
     staleTime: 5 * 60_000,
   });
-  const seerrRows = DISCOVER_ROWS.filter((entry) => entry.genre !== undefined && entry.row === row);
+  const seerrRows = CATALOG_GENRES.filter((entry) => entry.row === row);
   const genreChecks = useQueries({
     queries: seerrRows.map((entry) => ({
       queryKey: [serverUrl, 'genre-index', entry.row, entry.genre],
@@ -67,7 +67,7 @@ export function GenreBrowser() {
   const seerrGenres: GenreOption[] = seerrRows.flatMap((entry, index) => {
     const count = genreChecks[index]?.data?.results.length ?? 0;
     return count && entry.genre ? [{ id: entry.genre, name: entry.genreName ? t(entry.genreName) : String(entry.genre), count, row: entry }] : [];
-  });
+  }).sort((a, b) => a.name.localeCompare(b.name));
   const indexError = genreChecks.find((query) => query.error)?.error;
 
   const localResults = useInfiniteQuery({

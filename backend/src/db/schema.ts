@@ -722,12 +722,14 @@ export const movieSegments = sqliteTable('movie_segments', {
   creditsStart: real('credits_start'),
   creditsEnd: real('credits_end'),
   creditsConfidence: text('credits_confidence', { enum: ['high', 'medium', 'low'] }),
-  creditsSource: text('credits_source', { enum: ['chapters', 'video'] }),
+  creditsSource: text('credits_source', { enum: ['chapters', 'video', 'manual'] }),
   postCreditsStart: real('post_credits_start'),
   postCreditsEnd: real('post_credits_end'),
   status: text('status', { enum: ['analyzed', 'error'] }).notNull(),
   error: text('error'),
   version: integer('version').notNull(),
+  /** Set by an administrator (Admin > Intros & credits): automatic detection leaves it alone. */
+  manual: integer('manual', { mode: 'boolean' }).notNull().default(false),
   detectedAt: integer('detected_at').notNull().default(now),
 });
 

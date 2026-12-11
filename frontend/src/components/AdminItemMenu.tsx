@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layers, MoreHorizontal, RefreshCw, Trash2, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { CollectionRef } from '../lib/types';
+import type { CollectionRef, SeasonDetail } from '../lib/types';
 import { api } from '../lib/api';
 import { toast } from './Toast';
 import { FixMatchModal } from './FixMatchModal';
 import { CollectionPicker } from './CollectionPicker';
 import { ConfirmModal } from './Modal';
-import { deleteBody, leavesPage, type DeleteChoice, type DeleteResult } from '../lib/deleteTitle';
+import { deleteBody, leavesPage, type DeleteChoice, type DeleteResult, type EpisodeChoice } from '../lib/deleteTitle';
+import { episodeCode } from '../lib/format';
 import { seasonName } from '../lib/series';
 import { useT } from '../i18n';
 import { useKeepOnScreen } from '../lib/hooks';
@@ -42,6 +43,15 @@ export function AdminItemMenu({
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [choice, setChoice] = useState<DeleteChoice>('all');
+  const [episode, setEpisode] = useState<EpisodeChoice>('season');
+  // The episodes of the chosen season, so one of them can be deleted on its own.
+  const season = useQuery({
+    queryKey: ['season', id, choice],
+    queryFn: () => api.get<SeasonDetail>(`/api/shows/${id}/seasons/${choice}`),
+    enabled: deleting && type === 'show' && choice !== 'all',
+  });
+  const episodes = (season.data?.episodes ?? []).filter((e) => e.fileId !== null);
+  const picked = episode === 'season' ? null : episodes.find((e) => e.id === episode);
   const navigate = useNavigate();
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useKeepOnScreen<HTMLDivElement>(open);
@@ -60,11 +70,21 @@ export function AdminItemMenu({
     onError: (err) => toast.error(err),
   });
   const remove = useMutation({
-    mutationFn: () => api.post<DeleteResult>('/api/admin/titles/delete', deleteBody(type, id, choice)),
+    mutationFn: () => api.post<DeleteResult>('/api/admin/titles/delete', deleteBody(type, id, choice, episode)),
     onSuccess: (r) => {
       setDeleting(false);
       if (r.failed.length) toast.error(t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: r.failed[0].error ?? '' }));
-      else toast.success(t('adminItem.deleted', { title: choice === 'all' ? title : `${title} · ${seasonName(seasons.find((x) => x.seasonNumber === choice) ?? { seasonNumber: choice, name: '' })}` }));
+      else
+        toast.success(
+          t('adminItem.deleted', {
+            title:
+              choice === 'all'
+                ? title
+                : picked
+                  ? `${title} · ${episodeCode(picked.seasonNumber, picked.episodeNumber)}`
+                  : `${title} · ${seasonName(seasons.find((x) => x.seasonNumber === choice) ?? { seasonNumber: choice, name: '' })}`,
+          }),
+        );
       if (leavesPage(choice) && r.deleted > 0) navigate(type === 'movie' ? '/movies' : '/shows', { replace: true });
       void qc.invalidateQueries();
     },
@@ -92,7 +112,7 @@ export function AdminItemMenu({
           <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-line" onClick={() => { setOpen(false); refresh.mutate(); }}>
             <RefreshCw className="size-4 text-muted" /> {t('adminItem.refreshMetadata')}
           </button>
-          <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-danger hover:bg-line" onClick={() => { setOpen(false); setChoice('all'); setDeleting(true); }}>
+          <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-danger hover:bg-line" onClick={() => { setOpen(false); setChoice('all'); setEpisode('season'); setDeleting(true); }}>
             <Trash2 className="size-4" /> {t('adminItem.delete')}
           </button>
         </div>
@@ -101,7 +121,7 @@ export function AdminItemMenu({
         {type === 'show' && seasons.length > 0 && (
           <label className="mb-4 block text-sm">
             <span className="mb-1 block text-ink">{t('adminItem.deleteWhat')}</span>
-            <select className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-ink" value={String(choice)} onChange={(e) => setChoice(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
+            <select className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-ink" value={String(choice)} onChange={(e) => { setChoice(e.target.value === 'all' ? 'all' : Number(e.target.value)); setEpisode('season'); }}>
               <option value="all">{t('adminItem.deleteWholeShow')}</option>
               {seasons.map((x) => (
                 <option key={x.seasonNumber} value={x.seasonNumber}>{seasonName(x)}</option>
@@ -109,7 +129,18 @@ export function AdminItemMenu({
             </select>
           </label>
         )}
-        <p>{t('adminItem.deleteBody')}</p>
+        {type === 'show' && choice !== 'all' && episodes.length > 0 && (
+          <label className="mb-4 block text-sm">
+            <span className="mb-1 block text-ink">{t('adminItem.deleteEpisode')}</span>
+            <select className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-ink" value={String(episode)} onChange={(e) => setEpisode(e.target.value === 'season' ? 'season' : Number(e.target.value))}>
+              <option value="season">{t('adminItem.deleteWholeSeason')}</option>
+              {episodes.map((e) => (
+                <option key={e.id} value={e.id}>{`${episodeCode(e.seasonNumber, e.episodeNumber)}${e.title ? ` · ${e.title}` : ''}`}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <p>{t(picked ? 'adminItem.deleteEpisodeBody' : 'adminItem.deleteBody')}</p>
       </ConfirmModal>
       {picking && <CollectionPicker type={type} id={id} current={collections} onClose={() => setPicking(false)} />}
       {fix && <FixMatchModal open onClose={() => setFix(false)} type={type} id={id} initialQuery={query} initialYear={year} onMatched={onMatched} />}

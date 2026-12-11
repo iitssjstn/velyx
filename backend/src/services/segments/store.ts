@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { DB } from '../../db/client.js';
 import { episodeSegments, movieSegments } from '../../db/schema.js';
 import { DETECTION_VERSION } from './detect.js';
+import { MOVIE_DETECTION_VERSION } from './movie-credits.js';
 
 export interface SegmentSpan {
   start: number;
@@ -54,11 +55,40 @@ export function playbackSegments(db: DB, episodeId: number): PlaybackSegments | 
 export function moviePlaybackSegments(db: DB, movieId: number): PlaybackSegments | null {
   const row = db.select().from(movieSegments).where(eq(movieSegments.movieId, movieId)).get();
   if (!row || row.status !== 'analyzed') return null;
-  const confident = row.creditsConfidence === 'high' || row.creditsConfidence === 'medium';
+  const confident = row.manual || row.creditsConfidence === 'high' || row.creditsConfidence === 'medium';
   const credits = confident && row.creditsStart !== null && row.creditsEnd !== null && row.creditsEnd > row.creditsStart ? { start: row.creditsStart, end: row.creditsEnd, confidence: row.creditsConfidence as 'high' | 'medium' } : null;
   if (!credits) return null;
   const post = row.postCreditsStart !== null && row.postCreditsEnd !== null && row.postCreditsEnd > row.postCreditsStart ? { start: row.postCreditsStart, end: row.postCreditsEnd } : null;
-  return { fileId: row.mediaFileId, recap: null, intro: null, credits, postCredits: post, manual: false };
+  return { fileId: row.mediaFileId, recap: null, intro: null, credits, postCredits: post, manual: row.manual };
+}
+
+/**
+ * Saves an administrator's credits for a movie (Admin > Intros & credits); automatic detection
+ * never changes it afterwards. No credits: the movie has none (the player then shows nothing).
+ */
+export function saveManualMovieCredits(db: DB, movieId: number, file: { id: number; size: number } | null, s: { credits: SegmentSpan | null; postCredits: SegmentSpan | null }): void {
+  const values = {
+    movieId,
+    mediaFileId: file?.id ?? null,
+    fileSize: file?.size ?? null,
+    creditsStart: s.credits?.start ?? null,
+    creditsEnd: s.credits?.end ?? null,
+    creditsConfidence: s.credits ? ('high' as const) : null,
+    creditsSource: s.credits ? ('manual' as const) : null,
+    postCreditsStart: s.postCredits?.start ?? null,
+    postCreditsEnd: s.postCredits?.end ?? null,
+    status: 'analyzed' as const,
+    error: null,
+    version: MOVIE_DETECTION_VERSION,
+    manual: true,
+    detectedAt: Date.now(),
+  };
+  db.insert(movieSegments).values(values).onConflictDoUpdate({ target: movieSegments.movieId, set: values }).run();
+}
+
+/** Drops a movie's stored credits (manual or automatic), so it is analysed again. */
+export function clearMovieSegments(db: DB, movieId: number): boolean {
+  return db.delete(movieSegments).where(eq(movieSegments.movieId, movieId)).run().changes > 0;
 }
 
 export interface ManualSegments {

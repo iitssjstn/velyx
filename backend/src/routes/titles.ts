@@ -17,12 +17,14 @@ const deleteBody = z
     id: z.number().int().positive(),
     /** Only this season of a show. */
     season: z.number().int().min(0).max(10_000).optional(),
+    /** Only this episode of a show (its id in Vidalune). */
+    episode: z.number().int().positive().optional(),
     confirm: z.literal(true),
   })
   .strict();
 
 /**
- * An administrator deletes a movie, a show or one season of it from the title's own page (website,
+ * An administrator deletes a movie, a show, one season or one episode of it from the title's own page (website,
  * phone and TV, in the ⋯ menu). Always allowed for an administrator, also with deleting turned off
  * in Clean-up. With Radarr or Sonarr connected the title goes there too (or the season is no longer
  * looked for), so it is not downloaded again. Its request (in Seerr and in Vidalune's own list) goes
@@ -37,7 +39,10 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const movie = body.type === 'movie' ? db.select().from(movies).where(eq(movies.id, body.id)).get() : undefined;
     const show = body.type === 'show' ? db.select().from(shows).where(eq(shows.id, body.id)).get() : undefined;
     if (!movie && !show) throw new HttpError(404, body.type === 'movie' ? 'Movie not found.' : 'Show not found.');
-    if (movie && body.season !== undefined) throw new HttpError(400, 'A movie has no seasons.');
+    if (movie && (body.season !== undefined || body.episode !== undefined)) throw new HttpError(400, 'A movie has no seasons or episodes.');
+    if (body.season !== undefined && body.episode !== undefined) throw new HttpError(400, 'Choose a season or an episode, not both.');
+    const episode = body.episode === undefined ? undefined : db.select().from(episodes).where(and(eq(episodes.id, body.episode), eq(episodes.showId, body.id))).get();
+    if (body.episode !== undefined && !episode) throw new HttpError(404, 'Episode not found.');
 
     const fileRows = movie
       ? db.select().from(mediaFiles).where(eq(mediaFiles.movieId, movie.id)).all()
@@ -45,7 +50,13 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
           const eps = db
             .select({ id: episodes.id })
             .from(episodes)
-            .where(body.season === undefined ? eq(episodes.showId, show!.id) : and(eq(episodes.showId, show!.id), eq(episodes.seasonNumber, body.season)))
+            .where(
+              episode
+                ? eq(episodes.id, episode.id)
+                : body.season === undefined
+                  ? eq(episodes.showId, show!.id)
+                  : and(eq(episodes.showId, show!.id), eq(episodes.seasonNumber, body.season)),
+            )
             .all()
             .map((e) => e.id);
           return eps.length ? db.select().from(mediaFiles).where(inArray(mediaFiles.episodeId, eps)).all() : [];
@@ -62,7 +73,8 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (ctx.arr.configured(service)) {
       const item = await ctx.arr.findItem(service, { tmdbId: title.tmdbId, tvdbId: show?.tvdbId ?? null });
       if (item) {
-        if (body.season === undefined) await ctx.arr.remove(service, item.id, true);
+        if (episode) await ctx.arr.unmonitorEpisodes(item.id, (season, number) => season === episode.seasonNumber && number === episode.episodeNumber);
+        else if (body.season === undefined) await ctx.arr.remove(service, item.id, true);
         else await ctx.arr.unmonitorEpisodes(item.id, (season) => season === body.season);
         via = service;
       }
@@ -82,10 +94,11 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const failed = results.filter((r) => !r.ok).map((r) => ({ path: r.path, error: r.error }));
 
     // The request goes, so the title (or season) can be requested again. Seerr away: deleting still
-    // counts; Vidalune clears Seerr's record anyway when someone requests it again.
+    // counts; Vidalune clears Seerr's record anyway when someone requests it again. One episode
+    // leaves the request alone: the rest of its season is still here.
     const mediaType = movie ? 'movie' : 'tv';
     let seerrRequest: 'cleared' | 'failed' | null = null;
-    if (title.tmdbId) {
+    if (title.tmdbId && !episode) {
       db.delete(seerrRequests).where(and(eq(seerrRequests.mediaType, mediaType), eq(seerrRequests.tmdbId, title.tmdbId))).run();
       if (ctx.seerr.configured()) {
         try {
@@ -96,7 +109,8 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
       }
     }
 
-    const name = `${title.title}${body.season !== undefined ? ` · Season ${body.season}` : ''}`;
+    const code = episode ? `S${String(episode.seasonNumber).padStart(2, '0')}E${String(episode.episodeNumber).padStart(2, '0')}` : null;
+    const name = `${title.title}${code ? ` · ${code}` : body.season !== undefined ? ` · Season ${body.season}` : ''}`;
     ctx.audit.record('title.deleted', {
       actor: request.user,
       ip: request.ip,
