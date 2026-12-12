@@ -35,6 +35,9 @@ interface QueueItem {
   episodeTitle: string | null;
   /** Next to the film, or in the data folder when the film's folder is read-only. */
   location?: 'library' | 'data';
+  /** Poster of the film or show, or the still of an episode. */
+  image?: string | null;
+  wide?: boolean;
 }
 
 interface Queue { paused: boolean; items: QueueItem[] }
@@ -246,6 +249,11 @@ export function OptimizationPage() {
               return (
                 <li key={item.id} className="space-y-2 p-3 sm:p-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className={`shrink-0 ${item.wide ? 'w-20' : 'w-10'}`} aria-hidden="true">
+                      {item.image
+                        ? <Artwork path={item.image} size={item.wide ? 'w300' : 'w185'} title="" aspect={item.wide ? 'wide' : 'poster'} className="rounded" />
+                        : <div className={`${item.wide ? 'aspect-video' : 'aspect-[2/3]'} w-full rounded bg-raised`} />}
+                    </div>
                     <div className="min-w-0 flex-1">
                       {href ? <Link to={href} className="font-medium hover:text-accent" title={t('optimization.queue.open')}>{name}</Link> : <span className="font-medium">{name}</span>}
                       {detail && <span className="ml-2 text-muted">{detail}</span>}

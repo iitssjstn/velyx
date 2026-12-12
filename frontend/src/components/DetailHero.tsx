@@ -47,6 +47,24 @@ export function MetaList({ items }: { items: Array<ReactNode | null | undefined 
   );
 }
 
+/** "AL" for all ages, otherwise "12+": the same on every title, whatever country the rating came from. */
+export function ageLabel(minAge: number | null | undefined): string | null {
+  if (minAge === null || minAge === undefined) return null;
+  return minAge === 0 ? 'AL' : `${minAge}+`;
+}
+
+/** The age rating as a small outlined label; the rating as TMDB gives it ("US PG-13") on hover. */
+export function AgeRating({ minAge, certification }: { minAge: number | null | undefined; certification?: string | null }) {
+  const { t } = useT();
+  const label = ageLabel(minAge);
+  if (!label) return null;
+  return (
+    <span className="rounded border border-line px-1.5 py-px text-xs font-semibold text-ink/80" title={certification ?? undefined} aria-label={t('library.ageRating', { rating: label })}>
+      {label}
+    </span>
+  );
+}
+
 /** "Part of …" links to the collections an item belongs to. */
 export function CollectionLinks({ collections }: { collections: CollectionRef[] }) {
   const { t } = useT();

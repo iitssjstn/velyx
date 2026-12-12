@@ -39,6 +39,16 @@ describe('OptimizationPage', () => {
     expect(screen.getByRole('status').textContent).toContain('On hold');
   });
 
+  it('shows the poster of a film and the still of an episode in the queue', async () => {
+    setup({ paused: false, items: [{ ...running, image: '/heat.jpg', wide: false }, { ...waiting, image: '/loop.jpg', wide: true }, failed] });
+    await screen.findByRole('link', { name: 'Heat' });
+    const sources = [...document.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
+    expect(sources.some((src) => src.includes('w185') && src.endsWith('/heat.jpg'))).toBe(true);
+    expect(sources.some((src) => src.includes('w300') && src.endsWith('/loop.jpg'))).toBe(true);
+    // Without artwork an empty frame, not a broken picture.
+    expect(sources).toHaveLength(2);
+  });
+
   it('says where a finished copy is: next to the film, or in the data folder when that folder is read-only', async () => {
     const beside = { ...base, id: 4, profile: 'compat-1080p', status: 'ready', progress: 100, outputSize: 2_000_000_000, movieId: 7, title: 'Dune', year: 2021, location: 'library' };
     const kept = { ...beside, id: 5, fileId: 10, title: 'Arrival', year: 2016, location: 'data' };

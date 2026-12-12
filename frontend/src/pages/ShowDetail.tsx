@@ -8,7 +8,7 @@ import { useFreshMetadata } from '../lib/fresh-metadata';
 import { useAuth } from '../lib/auth';
 import { formatDate, formatRuntime, resolutionLabel } from '../lib/format';
 import type { EpisodeSummary, SeasonDetail, ShowDetail } from '../lib/types';
-import { CollectionLinks, DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
+import { AgeRating, ageLabel, CollectionLinks, DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
 import { TrailerButton } from '../components/TrailerButton';
 import { FavoriteButton, WatchlistButton } from '../components/FavoriteButton';
 import { WatchedMenu } from '../components/WatchedMenu';
@@ -156,6 +156,7 @@ function ShowScreen({ id }: { id: number }) {
         <MetaList
           items={[
             s.year,
+            ageLabel(s.minAge) && <AgeRating key="age" minAge={s.minAge} certification={s.certification} />,
             s.network,
             showStatus(s.status),
             t('series.seasonCount', { count: regularSeasons }),

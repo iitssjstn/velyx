@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Film, RefreshCw, Search, Tv, Trash2 } from 'lucide-react';
+import { ChevronDown, ExternalLink, Film, RefreshCw, Search, Tv, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/Modal';
@@ -38,6 +38,7 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
   const [url, setUrl] = useState(config.url);
   const [apiKey, setApiKey] = useState('');
   const [filter, setFilter] = useState('');
+  const [open, setOpen] = useState(false);
   const [testedVersion, setTestedVersion] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ArrItem | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
@@ -118,35 +119,56 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
       <p className="text-xs text-faint">{t('arr.keyPrivacy')}</p>
       {config.hasKey && (
         <div className="border-t border-line/60 pt-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm" role="status">
               {items.isError ? <span className="text-danger">{t('arr.unreachable')}</span> : items.data ? <span className="text-ok">{testedVersion ? t('arr.connectedVersion', { version: testedVersion }) : t('arr.connected')}</span> : <span className="text-muted">{t('arr.loadingItems')}</span>}
             </div>
-            {list.length > 0 && (
-              <label className="relative block w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
-                <input className="input pl-9" type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t('arr.filter')} aria-label={t('arr.filter')} />
-              </label>
-            )}
+            <button
+              type="button"
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted hover:bg-raised hover:text-ink"
+              aria-expanded={open}
+              aria-controls={`${service.key}-titles`}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? t('arr.hideTitles') : t('arr.showTitles', { count: String(list.length) })}
+              <ChevronDown className={`size-4 transition-transform duration-300 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
           </div>
-          {items.isLoading ? <p className="py-5 text-sm text-muted">{t('arr.loadingItems')}</p> : items.isError ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger">
-              <span>{t('arr.itemsError')}</span>
-              <Button size="sm" variant="ghost" onClick={() => void items.refetch()}>{t('arr.retry')}</Button>
-            </div>
-          ) : shown.length === 0 ? <p className="py-5 text-sm text-muted">{filter ? t('arr.noMatches') : t('arr.noItems')}</p> : (
-            <ul className="divide-y divide-line/50">
-              {shown.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{item.title}{item.year ? <span className="ml-2 text-sm font-normal text-muted">{item.year}</span> : null}</p>
-                    <p className="text-xs text-faint">{item.status ?? t('arr.unknownStatus')} · {item.monitored ? t('arr.monitored') : t('arr.notMonitored')}</p>
+          <div
+            id={`${service.key}-titles`}
+            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+            inert={!open}
+            aria-hidden={!open}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="pt-3">
+                {list.length > 0 && (
+                  <label className="relative mb-3 block w-full sm:w-64">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+                    <input className="input pl-9" type="search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t('arr.filter')} aria-label={t('arr.filter')} />
+                  </label>
+                )}
+                {items.isLoading ? <p className="py-5 text-sm text-muted">{t('arr.loadingItems')}</p> : items.isError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger">
+                    <span>{t('arr.itemsError')}</span>
+                    <Button size="sm" variant="ghost" onClick={() => void items.refetch()}>{t('arr.retry')}</Button>
                   </div>
-                  <Button size="sm" variant="danger" icon={<Trash2 className="size-4" />} onClick={() => { setRemoving(item); setDeleteFiles(false); }}>{t('arr.remove')}</Button>
-                </li>
-              ))}
-            </ul>
-          )}
+                ) : shown.length === 0 ? <p className="py-5 text-sm text-muted">{filter ? t('arr.noMatches') : t('arr.noItems')}</p> : (
+                  <ul className="divide-y divide-line/50">
+                    {shown.map((item) => (
+                      <li key={item.id} className="flex flex-wrap items-center gap-3 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{item.title}{item.year ? <span className="ml-2 text-sm font-normal text-muted">{item.year}</span> : null}</p>
+                          <p className="text-xs text-faint">{item.status ?? t('arr.unknownStatus')} · {item.monitored ? t('arr.monitored') : t('arr.notMonitored')}</p>
+                        </div>
+                        <Button size="sm" variant="danger" icon={<Trash2 className="size-4" />} onClick={() => { setRemoving(item); setDeleteFiles(false); }}>{t('arr.remove')}</Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
       <ConfirmModal

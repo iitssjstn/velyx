@@ -410,6 +410,9 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       releaseDate: m.releaseDate,
       rating: m.rating,
       voteCount: m.voteCount,
+      // Age rating: the age it means (0 = all ages) and as TMDB gives it, with its country ("NL 12", "US R").
+      minAge: m.minAge,
+      certification: m.certification,
       director: m.director,
       posterPath: m.posterPath,
       backdropPath: m.backdropPath,
@@ -569,6 +572,8 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       nextAirDate: s.nextAirDate,
       network: s.network,
       rating: s.rating,
+      minAge: s.minAge,
+      certification: s.certification,
       posterPath: s.posterPath,
       backdropPath: s.backdropPath,
       tmdbId: s.tmdbId,

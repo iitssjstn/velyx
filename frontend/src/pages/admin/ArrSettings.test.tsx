@@ -33,6 +33,7 @@ describe('Sonarr and Radarr admin integration', () => {
     await user.type(screen.getByLabelText('Sonarr API key'), 'secret-sonarr-key');
     await user.click(screen.getAllByRole('button', { name: 'Test and save' })[0]);
     expect(await screen.findByText('Connected (version 4.0.0).')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Show titles (1)' }));
     expect(await screen.findByText('The Expanse')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open service' }).getAttribute('href')).toBe('http://nas:8989/sonarr');
     expect(calls.find((call) => call.url === '/api/admin/arr/sonarr' && call.method === 'PUT')?.body).toContain('secret-sonarr-key');
@@ -47,6 +48,7 @@ describe('Sonarr and Radarr admin integration', () => {
       return {};
     });
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Show titles (1)' }));
     await user.click(await screen.findByRole('button', { name: 'Remove' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/Its media files will be kept/)).toBeTruthy();
@@ -57,5 +59,29 @@ describe('Sonarr and Radarr admin integration', () => {
     await user.click(within(screen.getByRole('dialog')).getByLabelText('Also delete the media files from disk'));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
     expect(calls.some((call) => call.url === '/api/admin/arr/radarr/items/8?deleteFiles=true' && call.method === 'DELETE')).toBe(true);
+  });
+
+  it('keeps the title list folded until the administrator opens it, with the connection settings still in reach', async () => {
+    const radarr = { ...off, radarr: { url: 'http://nas:7878', hasKey: true } };
+    setup((url) => {
+      if (url === '/api/admin/arr') return radarr;
+      if (url === '/api/admin/arr/radarr/items') return { items: [{ id: 8, title: 'Arrival', year: 2016, monitored: true, status: 'released' }, { id: 9, title: 'Dune', year: 2021, monitored: true, status: 'released' }] };
+      return {};
+    });
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: 'Show titles (2)' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Filter titles' })).toBeNull();
+    expect(screen.getByLabelText('Radarr Address')).toBeTruthy();
+
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide titles' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+    await user.type(screen.getByRole('searchbox', { name: 'Filter titles' }), 'dune');
+    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Hide titles' }));
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 });

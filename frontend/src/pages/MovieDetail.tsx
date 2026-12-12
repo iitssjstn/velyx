@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth';
 import { formatClock, formatDate, formatRuntime, progressFraction } from '../lib/format';
 import { qualityLabel } from '../lib/media-details';
 import type { MovieDetail } from '../lib/types';
-import { CollectionLinks, DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
+import { AgeRating, ageLabel, CollectionLinks, DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
 import { TrailerButton } from '../components/TrailerButton';
 import { FavoriteButton, WatchlistButton } from '../components/FavoriteButton';
 import { AdminItemMenu } from '../components/AdminItemMenu';
@@ -68,6 +68,7 @@ function MovieScreen({ id }: { id: number }) {
         <MetaList
           items={[
             m.year,
+            ageLabel(m.minAge) && <AgeRating key="age" minAge={m.minAge} certification={m.certification} />,
             formatRuntime(m.runtime),
             m.rating ? (
               <span className="inline-flex items-center gap-1">

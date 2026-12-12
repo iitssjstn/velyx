@@ -57,6 +57,11 @@ describe('age ratings from the metadata', () => {
     expect(byTitle('Interstellar')).toMatchObject({ certification: 'NL 12', minAge: 12 });
     expect(byTitle('The Matrix')).toMatchObject({ certification: 'US R', minAge: 17 });
     expect(db.select().from(shows).get()).toMatchObject({ certification: 'US TV-MA', minAge: 17 });
+    // The detail pages give the rating to website and app.
+    const movie = await env.app.inject({ url: `/api/movies/${byTitle('Interstellar').id}`, headers: { cookie: admin } });
+    expect(movie.json()).toMatchObject({ minAge: 12, certification: 'NL 12' });
+    const show = await env.app.inject({ url: `/api/shows/${db.select().from(shows).get()!.id}`, headers: { cookie: admin } });
+    expect(show.json()).toMatchObject({ minAge: 17, certification: 'US TV-MA' });
 
     // Titles matched before ratings existed get theirs from the background job.
     db.update(movies).set({ certification: null, minAge: null, ratingCheckedAt: null }).run();

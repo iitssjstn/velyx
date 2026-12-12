@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutFacts, episodeWatchButton, factLine, episodeFacts, initials, startEpisode } from './tvDetail';
+import { aboutFacts, ageLabel, episodeWatchButton, factLine, episodeFacts, initials, startEpisode } from './tvDetail';
 import { translator } from './i18n';
 import type { EpisodeSummary } from './types';
 
@@ -52,6 +52,16 @@ describe('initials', () => {
     expect(initials('Cillian Murphy')).toBe('CM');
     expect(initials('helen  mirren jr')).toBe('HM');
     expect(initials('Zendaya')).toBe('Z');
+  });
+});
+
+describe('ageLabel', () => {
+  it('shows the age the same way as the website, whatever country the rating came from', () => {
+    expect(ageLabel(0)).toBe('AL');
+    expect(ageLabel(16)).toBe('16+');
+    expect(ageLabel(null)).toBeNull();
+    expect(ageLabel(undefined)).toBeNull();
+    expect(factLine([2021, ageLabel(12), '2h 35m'])).toBe('2021 • 12+ • 2h 35m');
   });
 });
 

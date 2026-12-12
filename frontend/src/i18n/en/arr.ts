@@ -18,6 +18,8 @@ export const arr = {
   loadingItems: 'Loading titles…',
   itemsError: 'Titles could not be loaded. Check the address, API key, and service availability.',
   retry: 'Try again',
+  showTitles: 'Show titles ({count})',
+  hideTitles: 'Hide titles',
   filter: 'Filter titles',
   noMatches: 'No titles match this filter.',
   noItems: 'No titles are managed by this service yet.',

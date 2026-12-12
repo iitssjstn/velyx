@@ -114,6 +114,10 @@ export interface OptimizationQueueItem extends OptimizationView {
   season: number | null;
   episode: number | null;
   episodeTitle: string | null;
+  /** TMDB poster (film or show) or still (episode). */
+  image: string | null;
+  /** True for an episode still (16:9). */
+  wide: boolean;
 }
 
 export class OptimizationService {
@@ -167,7 +171,10 @@ export class OptimizationService {
         file: mediaFiles,
         movieTitle: movies.title,
         movieYear: movies.year,
+        moviePoster: movies.posterPath,
         showId: episodes.showId,
+        showPoster: shows.posterPath,
+        still: episodes.stillPath,
         showTitle: shows.title,
         season: episodes.seasonNumber,
         episode: episodes.episodeNumber,
@@ -193,6 +200,9 @@ export class OptimizationService {
         season: row.season,
         episode: row.episode,
         episodeTitle: row.episodeTitle,
+        // An episode shows its still (wide), a film or show its poster.
+        image: row.moviePoster ?? row.still ?? row.showPoster ?? null,
+        wide: !row.moviePoster && Boolean(row.still),
       };
     });
     const rank: Record<OptimizationStatus, number> = { processing: 0, queued: 1, paused: 2, failed: 3, stale: 4, ready: 5 };

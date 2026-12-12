@@ -19,6 +19,8 @@ export const arr: Messages['arr'] = {
   loadingItems: 'Titels laden…',
   itemsError: 'Titels konden niet worden geladen. Controleer het adres, de API-sleutel en of de dienst actief is.',
   retry: 'Opnieuw proberen',
+  showTitles: 'Titels tonen ({count})',
+  hideTitles: 'Titels verbergen',
   filter: 'Titels filteren',
   noMatches: 'Geen titels gevonden met dit filter.',
   noItems: 'Deze dienst beheert nog geen titels.',
