@@ -1877,7 +1877,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.30 in alle `package.json`'s, `app/app.json` (versionCode 20030) en beide lockfiles. Alleen de server
   verandert. Nog niet tegen een echte Bazarr getest; op de eigen server te bevestigen.
 
-## Versie 0.20.31 (Sonarr en Radarr inklapbaar)
+## Versie 0.20.31 (Sonarr en Radarr inklapbaar, posters in de wachtrij, leeftijdskeuring, geen Docker-adres)
 
 - Eigenaar (12 dec, screenshot van Beheer > Koppelingen): "Als je veel films en series hebt wordt de pagina integrations
   heel lang kan je het zo maken dat sonarr en radarr uitklapbaar maken"; "Maak het wel een smooth transition".
@@ -1888,8 +1888,23 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Alleen de website.
 - Tests: `ArrSettings.test.tsx` (standaard dicht, openen, filteren, weer dicht). Frontend 491 tests, typecheck en lint
   slagen. Niet in een echte browser bekeken.
-- Versie 0.20.31 in alle `package.json`'s, `app/app.json` (versionCode 20031) en beide lockfiles. Alleen de website
-  verandert. Na de release: server en accountservice (website) bijwerken.
+- **Meegenomen uit de planning** (eigenaar 12 dec: "doe maar 1, 2 en 4 er bij zodat we ook altijd iets extra toevoegen"):
+  1. **Posters in de wachtrij van Optimalisatie** (website): elke regel toont de poster van de film of serie, of de still
+     van een aflevering (`image`/`wide` in `/api/admin/optimizations`); zonder plaatje een leeg vlak.
+  2. **Leeftijdskeuring** (website, telefoon en tv): `/api/movies/:id` en `/api/shows/:id` geven `minAge` en
+     `certification` (sinds 0.20.21 opgeslagen, nog nergens getoond). Overal hetzelfde: "AL" of "12+" in de feitenregel,
+     ongeacht het land waar de keuring vandaan komt; op de website omlijnd, met de keuring van TMDB ("US PG-13") bij
+     muis-over. `AgeRating`/`ageLabel` (`DetailHero.tsx`), app `ageLabel` (`lib/tvDetail.ts`).
+  3. **Docker-adres niet meer als thuisadres** (server): `localEndpoints` (`services/cloud.ts`) slaat kaarten van
+     containers, VM's en VPN's over (`isVirtualInterface`), en meldt in een Docker-bridge niets (dat zijn de eigen
+     adressen van de container, 172.18.x, die geen ander apparaat bereikt). Thuis speelt de app dan via de thuisnaam
+     (0.20.18) en probeert geen onbereikbaar adres meer.
+- Tests: backend (`optimization.test.ts` plaatje, `ratings.test.ts` keuring in de pagina's, `cloud-link.test.ts`
+  adressen; die laatste faalt op de oude code), website (`Optimization.test.tsx`, `AgeRating.test.tsx`), app
+  (`tvDetail.test.ts`). Backend 801, frontend 494, app 506 tests; typechecks en lint slagen. Niet in een echte browser
+  of op de tv bekeken.
+- Versie 0.20.31 in alle `package.json`'s, `app/app.json` (versionCode 20031) en beide lockfiles. Server, website en app
+  veranderen, dus de release bouwt de APK en het `.aab`. Na de release: server, accountservice (website) en app bijwerken.
 
 ## Versie 0.19.11
 

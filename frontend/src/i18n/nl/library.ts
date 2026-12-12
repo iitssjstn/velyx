@@ -10,6 +10,7 @@ export const library: Messages['library'] = {
   newEpisode: 'Nieuwe aflevering',
   nextAirsShort: 'Nieuw: {day}',
   nextAirs: 'Nieuwe aflevering {day}',
+  ageRating: 'Leeftijdskeuring: {rating}',
   markWatched: 'Markeren als bekeken',
   markUnwatched: 'Markeren als onbekeken',
   seeAll: 'Alles bekijken',

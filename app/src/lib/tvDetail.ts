@@ -7,6 +7,12 @@ export function factLine(parts: (string | number | null | undefined | false)[]):
   return parts.filter((p) => p !== null && p !== undefined && p !== false && String(p).trim() !== '').map(String).join(' • ');
 }
 
+/** Age rating as "AL" (all ages) or "12+", the same whatever country it came from (same as the website). */
+export function ageLabel(minAge: number | null | undefined): string | null {
+  if (minAge === null || minAge === undefined) return null;
+  return minAge === 0 ? 'AL' : `${minAge}+`;
+}
+
 /** "S01E02 · 52m" under an episode on the TV detail page. */
 export function episodeFacts(e: EpisodeSummary): string {
   const runtime = formatRuntime(e.runtime ?? (e.durationSec ? Math.round(e.durationSec / 60) : null));

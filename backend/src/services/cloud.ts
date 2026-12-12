@@ -6,7 +6,7 @@ import type { FetchLike } from './tmdb.js';
 import type { CloudLink, SettingsService } from './settings.js';
 import { RelayClient, type RelayProblem } from './relay-client.js';
 import { DEFAULT_DIRECT_TLS_PORT } from '../config.js';
-import { homeAddressFromHost, inDockerBridge, pickHomeAddress, type HomeAddress } from './home-address.js';
+import { homeAddressFromHost, inDockerBridge, isVirtualInterface, pickHomeAddress, type HomeAddress } from './home-address.js';
 
 const log = createLogger('cloud');
 const TIMEOUT_MS = 10_000;
@@ -34,9 +34,17 @@ function isPrivateAddress(address: string): boolean {
   return false;
 }
 
-/** Private interface addresses are endpoint hints only; the account service observes the WAN IP itself. */
-export function localEndpoints(port: number, interfaces = os.networkInterfaces()): LocalEndpoint[] {
-  const addresses = Object.values(interfaces).flatMap((items) => items ?? [])
+/**
+ * Private interface addresses are endpoint hints only; the account service observes the WAN IP itself.
+ * Container, VM and VPN cards are left out, and inside a Docker bridge network all of them: those are
+ * the container's own addresses (172.18.0.x), which no other device can reach. The home name
+ * (<id>-home) carries the real home address there.
+ */
+export function localEndpoints(port: number, interfaces = os.networkInterfaces(), bridge = inDockerBridge(interfaces)): LocalEndpoint[] {
+  if (bridge) return [];
+  const addresses = Object.entries(interfaces)
+    .filter(([name]) => !isVirtualInterface(name))
+    .flatMap(([, items]) => items ?? [])
     .filter((item) => !item.internal && isPrivateAddress(item.address))
     .map((item) => item.address);
   return [...new Set(addresses)].map((address) => ({ type: 'lan', address, port, protocol: 'https' }));

@@ -13,7 +13,7 @@ import { Block, DetailSkeleton } from '../../components/Skeleton';
 import { TV } from '../../components/screen';
 import { CastRow } from '../../components/CastRow';
 import { TvAbout, TvDetail, TvEpisodeRow, TvSeasonTabs } from '../../components/TvDetail';
-import { factLine } from '../../lib/tvDetail';
+import { ageLabel, factLine } from '../../lib/tvDetail';
 import { savedRequest, watchedRequest } from '../../lib/lists';
 import { errorMessage } from '../../lib/connection';
 import type { SeerrDetails } from '../../lib/discover';
@@ -70,7 +70,7 @@ export default function Show() {
   const regular = s.seasons.filter((x) => x.seasonNumber > 0).length || s.seasons.length;
   const airDay = nextAirDay(s.nextAirDate, language);
   const airs = airDay ? t('library.nextAirs', { day: airDay }) : null;
-  const facts = [s.year, s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })].filter(Boolean).join(' · ');
+  const facts = [s.year, ageLabel(s.minAge), s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })].filter(Boolean).join(' · ');
   const heading = (
     <View style={{ gap: 4 }}>
       <Text style={styles.title} accessibilityRole="header">{s.title}</Text>
@@ -114,7 +114,7 @@ export default function Show() {
           backdrop={s.backdropPath ?? s.posterPath}
           title={s.title}
           year={s.year}
-          facts={factLine([s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })])}
+          facts={factLine([ageLabel(s.minAge), s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })])}
           note={airs}
           overview={s.overview}
           above={download}

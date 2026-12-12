@@ -62,12 +62,25 @@ describe('linking to a Vidalune account', () => {
       lan: [info('192.168.1.50'), info('10.0.0.4'), info('100.64.1.2'), info('fd12::50')],
       public: [info('8.8.8.8'), info('169.254.1.4')],
       loopback: [info('127.0.0.1', true), info('::1', true)],
-    })).toEqual([
+    }, false)).toEqual([
       { type: 'lan', address: '192.168.1.50', port: 8443, protocol: 'https' },
       { type: 'lan', address: '10.0.0.4', port: 8443, protocol: 'https' },
       { type: 'lan', address: '100.64.1.2', port: 8443, protocol: 'https' },
       { type: 'lan', address: 'fd12::50', port: 8443, protocol: 'https' },
     ]);
+  });
+
+  it('leaves out container, VM and VPN cards, and every address inside a Docker bridge network', () => {
+    const info = (address: string) => ({ address, netmask: '255.255.0.0', family: 'IPv4' as const, mac: '00:00:00:00:00:00', internal: false, cidr: null });
+    // Host networking (or a .deb install): the home card only, not docker0, a bridge or a VPN.
+    expect(localEndpoints(32400, {
+      eth0: [info('192.168.1.50')],
+      docker0: [info('172.17.0.1')],
+      'br-3f2a1c': [info('172.18.0.1')],
+      tailscale0: [info('100.101.102.103')],
+    }, false).map((e) => e.address)).toEqual(['192.168.1.50']);
+    // Inside a bridge network eth0 is the container's own card (172.18.0.14): nothing to offer.
+    expect(localEndpoints(32400, { eth0: [info('172.18.0.14')] }, true)).toEqual([]);
   });
 
   it('contacts nothing until an administrator turns it on', async () => {

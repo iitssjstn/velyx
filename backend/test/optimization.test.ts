@@ -7,7 +7,7 @@ import path from 'node:path';
 import { machineBusy } from '../src/app.js';
 import { encodeArgs } from '../src/playback/transcode.js';
 import { OptimizationService, OPTIMIZATION_PROFILES, optimizationArgs, optimizationThreads, type OptimizationProfile } from '../src/services/optimization.js';
-import { mediaFiles, optimizedMedia } from '../src/db/schema.js';
+import { mediaFiles, movies, optimizedMedia } from '../src/db/schema.js';
 import { OptimizationCheckpoint } from '../src/services/optimization-checkpoint.js';
 import { limitProber } from '../src/services/probe-queue.js';
 import { addLibrary, createTestEnv, createUser, fakeProbe, rescan, setupAdmin, touch, type TestEnv } from './helpers.js';
@@ -140,6 +140,7 @@ describe('playback optimization profiles', () => {
     expect(listed.json().variants).toHaveLength(1);
 
     expect((await env.app.inject({ url: '/api/admin/optimizations', headers: { cookie: viewer.cookie } })).statusCode).toBe(403);
+    env.ctx.db.update(movies).set({ posterPath: '/poster.jpg' }).where(eq(movies.id, file!.movieId!)).run();
     const queue = await env.app.inject({ url: '/api/admin/optimizations', headers: { cookie: admin } });
     expect(queue.statusCode).toBe(200);
     expect(queue.body).not.toContain(env.dir);
@@ -147,6 +148,7 @@ describe('playback optimization profiles', () => {
     expect(queue.json().items).toHaveLength(1);
     expect(queue.json().items[0]).toMatchObject({ fileId: file!.id, profile: 'compat-720p', status: 'queued', movieId: file!.movieId, showId: null, season: null });
     expect(typeof queue.json().items[0].title).toBe('string');
+    expect(queue.json().items[0]).toMatchObject({ image: '/poster.jpg', wide: false });
 
     const removed = await env.app.inject({ method: 'DELETE', url: `/api/admin/optimizations/${queued.json().variant.id}`, headers: { cookie: admin } });
     expect(removed.json()).toEqual({ ok: true });

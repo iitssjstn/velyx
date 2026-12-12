@@ -141,6 +141,8 @@ export interface MovieDetail {
   tagline: string | null;
   runtime: number | null;
   rating: number | null;
+  /** Age the rating means (0 = all ages); absent from older servers. */
+  minAge?: number | null;
   director: string | null;
   posterPath: string | null;
   backdropPath: string | null;
@@ -172,6 +174,8 @@ export interface ShowDetail {
   nextAirDate?: string | null;
   network: string | null;
   rating: number | null;
+  /** Age the rating means (0 = all ages); absent from older servers. */
+  minAge?: number | null;
   posterPath: string | null;
   backdropPath: string | null;
   tmdbId?: number | null;
