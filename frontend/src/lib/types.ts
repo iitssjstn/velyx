@@ -346,6 +346,8 @@ export interface EpisodeSummary {
   width?: number | null;
   height: number | null;
   progress: Progress | null;
+  /** Every file is empty or damaged: it cannot play. */
+  unreadable?: boolean;
 }
 
 export interface SeasonDetail {

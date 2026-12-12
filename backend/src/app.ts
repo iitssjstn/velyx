@@ -57,6 +57,7 @@ import { CloudService } from './services/cloud.js';
 import { SeerrService } from './services/seerr.js';
 import { DiscoverCatalog } from './services/discover-catalog.js';
 import { ArrService } from './services/arr.js';
+import { HistoryImport } from './services/history-import.js';
 import { RequestDesk } from './services/requests.js';
 import { UserNotices } from './services/user-notices.js';
 import { OptimizationService } from './services/optimization.js';
@@ -133,6 +134,8 @@ export interface AppContext {
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
   bazarr: BazarrService;
+  /** Watch history from Plex or Jellyfin (Admin → Integrations). */
+  historyImport: HistoryImport;
   requests: RequestDesk;
   notices: UserNotices;
   /** Serial queue for persistent playback-compatible media copies. */
@@ -323,7 +326,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices);
   sweepRequests = () => void requests.sweep();
   discover.states = requests;
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

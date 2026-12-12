@@ -32,7 +32,7 @@ function EpisodeRow({ ep, onToggleWatched }: { ep: EpisodeSummary; onToggleWatch
   const action = state.kind === 'progress' ? t('player.resume') : t('player.play');
   return (
     <li className="group flex gap-4 rounded-xl p-2 transition hover:bg-surface sm:gap-5 sm:p-3">
-      <Link to={href} className="relative w-36 shrink-0 overflow-hidden rounded-lg sm:w-56" aria-hidden tabIndex={-1}>
+      <Link to={href} onClick={ep.unreadable ? (e) => e.preventDefault() : undefined} className="relative w-36 shrink-0 overflow-hidden rounded-lg sm:w-56" aria-hidden tabIndex={-1}>
         <Artwork path={ep.stillPath} size="w300" aspect="wide" title={ep.title ?? t('series.episode', { n: ep.episodeNumber })} />
         <span className="absolute inset-0 grid place-items-center bg-black/40 opacity-0 transition group-hover:opacity-100">
           <Play className="size-8 fill-white text-white" />
@@ -56,14 +56,20 @@ function EpisodeRow({ ep, onToggleWatched }: { ep: EpisodeSummary; onToggleWatch
               {ep.height ? <span className="ml-3 hidden sm:inline">{resolutionLabel(ep.width ?? Math.round((ep.height * 16) / 9), ep.height)}</span> : null}
             </p>
           </div>
-          <Link
-            to={href}
-            aria-label={`${action} ${heading}`}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${state.kind === 'progress' ? 'bg-ink text-bg hover:bg-white' : 'bg-raised text-ink hover:bg-line'}`}
-          >
-            <Play className="size-3.5 fill-current" />
-            {action}
-          </Link>
+          {ep.unreadable ? (
+            <span role="note" title={t('detail.unreadableFile')} className="inline-flex h-8 shrink-0 items-center rounded-full px-3 text-xs font-semibold text-danger">
+              {t('detail.unreadableShort')}
+            </span>
+          ) : (
+            <Link
+              to={href}
+              aria-label={`${action} ${heading}`}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${state.kind === 'progress' ? 'bg-ink text-bg hover:bg-white' : 'bg-raised text-ink hover:bg-line'}`}
+            >
+              <Play className="size-3.5 fill-current" />
+              {action}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => onToggleWatched(ep)}

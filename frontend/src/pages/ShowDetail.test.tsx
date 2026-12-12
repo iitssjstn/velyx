@@ -34,7 +34,7 @@ const seerrShow = {
   ],
 };
 
-function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null } = {}) {
+function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null; unreadable?: boolean } = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : null });
@@ -44,7 +44,7 @@ function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boo
     if (url === '/api/seerr/tv/1399/download') return new Response(JSON.stringify({ download: opts.download ?? null }), { status: 200 });
     if (url === '/api/seerr/tv/1399') return new Response(JSON.stringify(seerrShow), { status: 200 });
     if (url === '/api/seerr/requests') return new Response(JSON.stringify({ id: 3, title: 'Reacher', state: 'requested' }), { status: 200 });
-    if (url === '/api/shows/7/seasons/2') return new Response(JSON.stringify({ ...season2, overview: opts.seasonOverview ?? null }), { status: 200 });
+    if (url === '/api/shows/7/seasons/2') return new Response(JSON.stringify({ ...season2, overview: opts.seasonOverview ?? null, episodes: season2.episodes.map((e) => (opts.unreadable && e.episodeNumber === 5 ? { ...e, unreadable: true } : e)) }), { status: 200 });
     if (url.includes('/similar')) return new Response(JSON.stringify([]), { status: 200 });
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }));
@@ -164,6 +164,15 @@ describe('series page', () => {
     const row = within(list).getByText('S02E05').closest('li')!;
     expect(within(row as HTMLElement).getByText('1080p')).toBeTruthy();
     expect(within(row as HTMLElement).queryByText('720p')).toBeNull();
+  });
+
+  it('says an episode with an empty or damaged file cannot play, instead of offering Play', async () => {
+    setup({ unreadable: true });
+    const list = await screen.findByRole('list', { name: 'Episodes' });
+    const row = within(list).getByText('S02E05').closest('li') as HTMLElement;
+    expect(within(row).queryByRole('link', { name: 'Play S02E05' })).toBeNull();
+    expect(within(row).getByText('Cannot be read').getAttribute('title')).toMatch(/empty or damaged/);
+    expect(within(list).getByRole('link', { name: 'Resume S02E04 · Episode title 4' })).toBeTruthy();
   });
 
   it('marks an episode watched from the list', async () => {

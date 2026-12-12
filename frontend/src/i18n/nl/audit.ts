@@ -35,6 +35,7 @@ export const audit: Messages['audit'] = {
     collectionDeleted: 'Collectie verwijderd',
     cleanupDeleted: 'Bestand verwijderd bij opschonen',
     titleDeleted: 'Titel verwijderd vanaf de pagina',
+    historyImported: 'Kijkgeschiedenis overgenomen van een andere server',
     cleanupKept: 'Bestanden bewaard bij opschonen',
     cleanupSettings: 'Opschooninstellingen gewijzigd',
     cleanupRules: 'Eigen opschoonregels gewijzigd',

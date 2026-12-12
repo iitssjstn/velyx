@@ -205,6 +205,8 @@ export interface EpisodeSummary {
   progress: Progress | null;
   /** Its file on the server (null when the episode is known but not here). */
   fileId?: number | null;
+  /** Its only file is empty or damaged, so it cannot play. */
+  unreadable?: boolean;
 }
 
 export interface SeasonDetail {

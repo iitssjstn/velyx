@@ -7,6 +7,7 @@ import { Button, ErrorState, Field, Loading, styles } from '../../components/ui'
 import { canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
+import { canAsk, chosenPairs, guessTarget, SOURCE_NAMES, type HistoryResult, type HistorySource, type HistoryTarget, type HistoryUser } from '../../lib/historyImport';
 
 type ArrService = 'sonarr' | 'radarr';
 interface ArrSettings {
@@ -14,7 +15,7 @@ interface ArrSettings {
   radarr: ServiceConfig;
 }
 
-/** Admin → Integrations: Seerr for requests, Sonarr and Radarr, and Bazarr for better subtitles. Keys are write-only, as on the website. */
+/** Admin → Integrations: Seerr for requests, Sonarr and Radarr, Bazarr for better subtitles, and watch history from Plex or Jellyfin. Keys are write-only, as on the website. */
 export default function Integrations() {
   const { api, t, serverUrl } = useSession();
   const seerr = useQuery({ queryKey: [serverUrl, 'admin', 'seerr'], queryFn: () => api.get<ServiceConfig>('/api/admin/seerr') });
@@ -39,6 +40,7 @@ export default function Integrations() {
       <ArrPanel service="sonarr" config={arr.data.sonarr} />
       <ArrPanel service="radarr" config={arr.data.radarr} />
       <BazarrPanel config={bazarr.data} />
+      <HistoryPanel />
     </AdminScreen>
   );
 }
@@ -312,6 +314,98 @@ function BazarrPanel({ config }: { config: ServiceConfig }) {
           />
         )}
       </View>
+    </Card>
+  );
+}
+
+/** Watch history from Plex or Jellyfin, as on the website: the token is only used for these requests and never saved. */
+function HistoryPanel() {
+  const { api, t } = useSession();
+  const failed = useFailed();
+  const [source, setSource] = useState<HistorySource>('plex');
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [people, setPeople] = useState<{ users: HistoryUser[]; targets: HistoryTarget[] } | null>(null);
+  const [pairs, setPairs] = useState<Record<string, number | null>>({});
+  const [results, setResults] = useState<{ applied: boolean; list: HistoryResult[] } | null>(null);
+  const reset = () => {
+    setPeople(null);
+    setResults(null);
+  };
+  const connection = () => ({ source, url: url.trim(), token: token.trim() });
+  const find = useMutation({
+    mutationFn: () => api.post<{ users: HistoryUser[]; targets: HistoryTarget[] }>('/api/admin/history-import/users', connection()),
+    onSuccess: (d) => {
+      setPeople(d);
+      setResults(null);
+      setPairs(Object.fromEntries(d.users.map((u) => [u.id, guessTarget(u.name, d.targets)])));
+    },
+    onError: failed,
+  });
+  const run = useMutation({
+    mutationFn: (apply: boolean) => api.post<{ results: HistoryResult[] }>('/api/admin/history-import', { ...connection(), pairs: chosenPairs(pairs), apply }),
+    onSuccess: (d, apply) => {
+      setResults({ applied: apply, list: d.results });
+      if (apply) dialog.alert('Vidalune', t('settings2.history.done'));
+    },
+    onError: failed,
+  });
+  const targetName = (id: number) => {
+    const target = people?.targets.find((x) => x.id === id);
+    if (!target) return '';
+    return target.profileOf ? t('settings2.history.profileOf', { name: target.name, owner: target.profileOf }) : target.name;
+  };
+  return (
+    <Card title={t('settings2.history.title')}>
+      <Text style={styles.muted}>{t('settings2.history.description')}</Text>
+      <OptionList
+        value={source}
+        options={(['plex', 'jellyfin'] as const).map((s) => ({ value: s, label: SOURCE_NAMES[s] }))}
+        onChange={(s) => {
+          setSource(s);
+          reset();
+        }}
+      />
+      <Field label={t('settings2.history.url')} value={url} onChangeText={(v) => { setUrl(v); reset(); }} placeholder={source === 'plex' ? 'http://192.168.1.10:32400' : 'http://192.168.1.10:8096'} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={300} />
+      <Field label={t(source === 'plex' ? 'settings2.history.plexToken' : 'settings2.history.jellyfinToken')} value={token} onChangeText={(v) => { setToken(v); reset(); }} secureTextEntry maxLength={300} />
+      <Hint>{t(source === 'plex' ? 'settings2.history.plexHint' : 'settings2.history.jellyfinHint')}</Hint>
+      <Button label={t('settings2.history.findUsers')} busy={find.isPending} disabled={!canAsk(url, token)} onPress={() => find.mutate()} />
+      {people && people.users.length === 0 && <Text style={styles.muted}>{t('settings2.history.noUsers')}</Text>}
+      {people?.users.map((u) => (
+        <View key={u.id} style={{ gap: 6 }}>
+          <Text style={styles.body}>{u.name}</Text>
+          {!u.full && <Hint>{t('settings2.history.onlyWatched')}</Hint>}
+          <OptionList
+            value={String(pairs[u.id] ?? '')}
+            options={[{ value: '', label: t('settings2.history.skip') }, ...people.targets.map((target) => ({ value: String(target.id), label: targetName(target.id) }))]}
+            onChange={(v) => {
+              setPairs({ ...pairs, [u.id]: v ? Number(v) : null });
+              setResults(null);
+            }}
+          />
+        </View>
+      ))}
+      {people && people.users.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <SmallButton label={t('settings2.history.preview')} busy={run.isPending && run.variables === false} disabled={!chosenPairs(pairs).length || run.isPending} onPress={() => run.mutate(false)} />
+          <Button label={t('settings2.history.import')} busy={run.isPending && run.variables === true} disabled={!results || results.applied || run.isPending} onPress={() => run.mutate(true)} />
+        </View>
+      )}
+      {results && (
+        <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
+          <Text style={styles.body}>{t(results.applied ? 'settings2.history.doneTitle' : 'settings2.history.previewTitle')}</Text>
+          {results.list.map((r) => (
+            <View key={`${r.from}-${r.to}`} style={{ gap: 2 }}>
+              <Text style={styles.body}>
+                {people?.users.find((u) => u.id === r.from)?.name} → {targetName(r.to)}
+              </Text>
+              <Text style={styles.muted}>{t('settings2.history.counts', { movies: r.movies, episodes: r.episodes, inProgress: r.inProgress })}</Text>
+              {r.unchanged > 0 && <Text style={styles.muted}>{t('settings2.history.unchanged', { n: r.unchanged })}</Text>}
+              {r.missing > 0 && <Hint>{t('settings2.history.missing', { n: r.missing })}: {r.missingTitles.join(', ')}{r.missing > r.missingTitles.length ? ', …' : ''}</Hint>}
+            </View>
+          ))}
+        </View>
+      )}
     </Card>
   );
 }

@@ -24,7 +24,7 @@ import { nextAirDay } from '../../lib/nextAir';
 import { colors, radius } from '../../lib/theme';
 import type { SeasonDetail, ShowDetail } from '../../lib/types';
 import { dialog } from '../../lib/dialog';
-import { resumeHref } from '../../lib/resume';
+import { episodeTarget } from '../../lib/episodeOpen';
 import { seriesAction } from '../../lib/series';
 
 export default function Show() {
@@ -212,7 +212,11 @@ export default function Show() {
             accessibilityRole="button"
             accessibilityLabel={`${t('player.play')} ${episodeCode(e.seasonNumber, e.episodeNumber)}${e.title ? ` ${e.title}` : ''}`}
             // A watched episode starts over; one in progress resumes.
-            onPress={() => router.push(e.progress?.completed ? `/play/episode/${e.id}?t=0` : resumeHref('episode', e.id))}
+            onPress={() => {
+              const to = episodeTarget(e);
+              if (to) router.push(to);
+              else dialog.alert(t('detail.unreadableShort'), t('detail.unreadableFile'));
+            }}
             style={({ pressed }) => ({ flexDirection: 'row', gap: 12, opacity: pressed ? 0.7 : 1 })}
           >
             <View style={{ width: thumb }}>
@@ -231,6 +235,7 @@ export default function Show() {
               <Text style={styles.muted}>
                 {formatRuntime(e.runtime ?? (e.durationSec ? Math.round(e.durationSec / 60) : null))}
               </Text>
+              {e.unreadable ? <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '600' }}>{t('detail.unreadableShort')}</Text> : null}
               {e.overview ? <Text style={styles.muted} numberOfLines={2}>{e.overview}</Text> : null}
             </View>
             <View style={{ justifyContent: 'center' }}>

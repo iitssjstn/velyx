@@ -14,7 +14,8 @@ import { useSession } from '../lib/session';
 import { progressFraction } from '../lib/format';
 import { colors, radius } from '../lib/theme';
 import type { EpisodeSummary, Person } from '../lib/types';
-import { resumeHref } from '../lib/resume';
+import { episodeTarget } from '../lib/episodeOpen';
+import { dialog } from '../lib/dialog';
 
 const STILL = 300;
 const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 };
@@ -85,6 +86,7 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
   const [chosenId, setChosenId] = useState<number | null>(episodes[start]?.id ?? null);
   // Follow the server's answer: the list comes again after marking an episode.
   const chosen = episodes.find((e) => e.id === chosenId) ?? null;
+  const { t } = useSession();
   return (
     <View>
       <FlatList
@@ -101,7 +103,11 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
             accessibilityRole="button"
             accessibilityLabel={label(e)}
             // A watched episode starts over; one in progress resumes.
-            onPress={() => router.push(e.progress?.completed ? `/play/episode/${e.id}?t=0` : resumeHref('episode', e.id))}
+            onPress={() => {
+              const to = episodeTarget(e);
+              if (to) router.push(to);
+              else dialog.alert(t('detail.unreadableShort'), t('detail.unreadableFile'));
+            }}
             onFocus={() => setChosenId(e.id)}
             style={{ width: STILL }}
           >
@@ -121,6 +127,7 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
                 <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
                   {episodeFacts(e)}
                   {e.progress?.completed ? ' · ✓' : ''}
+                  {e.unreadable ? ` · ${t('detail.unreadableShort')}` : ''}
                 </Text>
               </>
             )}

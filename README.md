@@ -27,6 +27,7 @@ Vidalune is a lightweight, Docker-first, self-hosted media server for movies and
 - [Subtitles and audio tracks](#subtitles-and-audio-tracks)
 - [Users and roles](#users-and-roles)
 - [Profiles](#profiles)
+- [Bringing watch history from Plex or Jellyfin](#bringing-watch-history-from-plex-or-jellyfin)
 - [Monitoring and storage](#monitoring-and-storage)
 - [Activity and statistics](#activity-and-statistics)
 - [Library clean-up](#library-clean-up)
@@ -549,6 +550,18 @@ An account can have up to five profiles (its own main profile included), for a h
 - **PIN:** any profile can have a 4-digit PIN (the main one too); switching to it asks for it. After five wrong PINs Vidalune asks to wait, longer with every further try. An administrator can remove a forgotten PIN in Admin → Users → Profiles.
 - **Kids profile:** choose an age (up to 6, 9, 12, 14 or 16). It only sees titles rated for that age or younger, everywhere (Home, browsing, search, people, detail pages and the streams), cannot request anything with Seerr and is never an administrator. Ratings come from TMDB: the Dutch rating first, then the US one, then other countries. Titles without a rating are hidden from kids profiles. Titles matched before ratings existed get theirs in the background; a title without a rating is looked up again after a week.
 - The password, sign-ins, library access and Seerr access belong to the account; a profile never signs in by itself.
+
+## Bringing watch history from Plex or Jellyfin
+
+Moving from Plex or Jellyfin? Bring what everyone watched along under **Admin → Integrations → Bring your watch history** (website and app on a phone).
+
+- Fill in the address of the old server and its token: the Plex server owner's token (`X-Plex-Token`), or a Jellyfin API key (Jellyfin → Dashboard → API keys). The token is only used for this import: Vidalune never saves or shows it.
+- *Find users* lists the people on that server. Choose for each one the Vidalune account or profile that gets their history (Vidalune suggests the one with the same name), or leave it on *Skip*.
+- *Preview* shows per person how many films and episodes would be marked watched, how many keep their resume point, and which titles are not in your Vidalune libraries. *Import* writes it.
+- Titles are matched on their TMDB, IMDb or TVDB id, episodes on season and episode number, so it works no matter how the files are named, as long as the same titles are in Vidalune.
+- Nothing in Vidalune is undone: an episode already watched here stays watched, and a resume point that is newer here wins. Importing twice does no harm.
+- Plex only gives the resume points of the owner's own account; for other Plex users Vidalune brings what they watched, not where they stopped. Jellyfin gives both for every user.
+- Watchlists and favorites are not imported.
 
 ## Monitoring and storage
 
