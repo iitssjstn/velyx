@@ -1832,6 +1832,31 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - PR #217 aangemaakt 11 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. Gemerged 11 dec
   op verzoek van de eigenaar ("Merge het maar als alles groen is"; alle checks groen). Release niet gevolgd.
 
+## Versie 0.20.29 (Bazarr: betere ondertitels)
+
+- Eigenaar (12 dec): "Begin maar met Bazarr voor 0.20.29". Server, website, telefoon en tv.
+- **Koppeling**: Beheer > Koppelingen > Bazarr (website en app, alleen beheerder): adres en API-sleutel (alleen op de
+  server, nooit terug naar browser of app; opgeslagen sleutel alleen naar hetzelfde adres), getest bij opslaan
+  (`GET /api/system/status`, versie getoond), ontkoppelen, auditlog. `GET/PUT /api/admin/bazarr`,
+  `POST /api/admin/bazarr/test` (Zod strikt). `BazarrService` (`services/bazarr.ts`), instelling `bazarr` in de
+  serverinstellingen.
+- **Ondertitel verbeteren** in het ondertitelmenu van de speler (website, telefoon; tv: tabblad "Verbeteren" na Online):
+  opnieuw zoeken (taal uit de talen van Bazarr), gelijk zetten met het geluid (een ondertitel naast de video), vertalen
+  (naar een andere taal dan die van de ondertitel; Google Translate via Bazarr, besluit eigenaar 9 dec). Een video
+  vindt Vidalune in Bazarr via de Radarr-/Sonarr-id (`ArrService.findItem`), dus Radarr/Sonarr moeten gekoppeld zijn;
+  anders verschijnt het menu niet. `GET/POST /api/media/:id/subtitles/improve` (ingelogd, toegang tot het bestand,
+  Zod strikt, 10 per uur per account). Op de achtergrond: één taak per video, hooguit 2 tegelijk, tijdslimiet zoeken
+  5 min, vertalen 15, gelijk zetten 30. Klaar: de server leest de ondertitels naast de video opnieuw
+  (`scanner.refreshSubtitles`), vergeet bij gelijk zetten de bewaarde correctie, en geeft de nieuwe of gelijk gezette
+  ondertitel mee (`result`, met een nieuw adres zodat hij opnieuw laadt); de speler kiest hem meteen.
+- Bazarr-API uit het hoofd gebouwd (Bazarr 1.x: `X-API-KEY`, `/api/movies`, `/api/episodes`, `/api/system/languages`,
+  `PATCH /api/movies|episodes/subtitles`, `PATCH /api/subtitles?action=sync|translate`); niet tegen een echte Bazarr
+  getest (nagebootst). **Navragen: welke Bazarr-versie de eigenaar draait.** Op de eigen server te bevestigen.
+- Tests: backend `bazarr.test.ts` (12), website `BazarrSettings.test.tsx`, `ImproveSubtitles.test.tsx`, app
+  `improveSubtitles.test.ts`, `tvRemote.test.ts`. Backend 798, frontend 490, cloud 243, app 505 tests; typechecks, lint (0 fouten, 4 bekende waarschuwingen) en de website-build slagen.
+- Versie 0.20.29 in alle `package.json`'s, `app/app.json` (versionCode 20029) en beide lockfiles. Server, website en
+  app veranderen. README bijgewerkt. Nog geen PR (eigenaar vraagt erom).
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
@@ -2207,7 +2232,7 @@ Cloudflare staat in de zone `vidalune.com` **200 DNS-records** toe (16 in gebrui
   vertaler van google vragen om de ondertiteling te vertalen"); Vidalune vraagt het alleen aan Bazarr. Vertalen mag dus
   mee. Nog niet bouwen tot hij het zegt. Advies (10 dec, eigenaar akkoord): eigen versie 0.20.29, niet in 0.20.28 (groot,
   niet tegen een echte Bazarr te testen; synchroniseren leest het geluid, minuten op de Athlon). Nodig: versie van Bazarr
-  van de eigenaar; de API-sleutel komt in Beheer > Koppelingen, niet in compose.
+  van de eigenaar; de API-sleutel komt in Beheer > Koppelingen, niet in compose. Gebouwd in 0.20.29 (zie daar).
 
 - **Trailer in een venster in de app** (vraag eigenaar 22 nov: "trailers [...] in een box op tv laten zien zodat mensen
   [niet] uit de app gaan, want dat kan de app restarten"; nog niet bouwen tot hij het zegt). Nu opent `TrailerButton`
