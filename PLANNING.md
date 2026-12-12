@@ -1855,7 +1855,9 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Tests: backend `bazarr.test.ts` (12), website `BazarrSettings.test.tsx`, `ImproveSubtitles.test.tsx`, app
   `improveSubtitles.test.ts`, `tvRemote.test.ts`. Backend 798, frontend 490, cloud 243, app 505 tests; typechecks, lint (0 fouten, 4 bekende waarschuwingen) en de website-build slagen.
 - Versie 0.20.29 in alle `package.json`'s, `app/app.json` (versionCode 20029) en beide lockfiles. Server, website en
-  app veranderen. README bijgewerkt. Nog geen PR (eigenaar vraagt erom).
+  app veranderen. README bijgewerkt.
+- PR #218 aangemaakt 12 dec op verzoek van de eigenaar ("Maak de PR maar"); geen sessielink in de tekst. De eigenaar
+  merget zelf.
 
 ## Versie 0.19.11
 
