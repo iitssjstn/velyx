@@ -8,7 +8,7 @@ import { toast } from './Toast';
 import { FixMatchModal } from './FixMatchModal';
 import { CollectionPicker } from './CollectionPicker';
 import { ConfirmModal } from './Modal';
-import { deleteBody, leavesPage, type DeleteChoice, type DeleteResult, type EpisodeChoice } from '../lib/deleteTitle';
+import { deleteBody, failureText, leavesPage, type DeleteChoice, type DeleteResult, type EpisodeChoice } from '../lib/deleteTitle';
 import { episodeCode } from '../lib/format';
 import { seasonName } from '../lib/series';
 import { useT } from '../i18n';
@@ -73,7 +73,7 @@ export function AdminItemMenu({
     mutationFn: () => api.post<DeleteResult>('/api/admin/titles/delete', deleteBody(type, id, choice, episode)),
     onSuccess: (r) => {
       setDeleting(false);
-      if (r.failed.length) toast.error(t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: r.failed[0].error ?? '' }));
+      if (r.failed.length) toast.error(t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: failureText(r.failed[0]) }));
       else
         toast.success(
           t('adminItem.deleted', {

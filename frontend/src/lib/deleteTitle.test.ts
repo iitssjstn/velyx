@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteBody, leavesPage } from './deleteTitle';
+import { deleteBody, failureText, leavesPage } from './deleteTitle';
 
 describe('deleteBody', () => {
   it('deletes a movie or a whole show', () => {
@@ -18,5 +18,13 @@ describe('deleteBody', () => {
   it('leaves the page only when the whole title went', () => {
     expect(leavesPage('all')).toBe(true);
     expect(leavesPage(1)).toBe(false);
+  });
+});
+
+describe('failureText', () => {
+  it('names the file the error is about', () => {
+    expect(failureText({ path: '/media/films/Heat (1995)/Heat.mkv', error: 'Read-only' })).toBe('Heat.mkv: Read-only');
+    expect(failureText({ path: 'C:\\Films\\Heat.mkv', error: 'Read-only' })).toBe('Heat.mkv: Read-only');
+    expect(failureText({ path: null, error: 'Gone' })).toBe('Gone');
   });
 });
