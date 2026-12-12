@@ -176,6 +176,8 @@ export interface ServerSettings {
   /** Sonarr/Radarr (optional): their API keys never leave the server. */
   sonarr: { url: string; apiKey: string };
   radarr: { url: string; apiKey: string };
+  /** Bazarr (optional): viewers can ask it for a better subtitle; its key never leaves the server. */
+  bazarr: { url: string; apiKey: string };
   /** Who handles requests: Seerr (as before) or Vidalune itself, straight to Sonarr/Radarr. */
   requests: RequestSettings;
   /** Converting video the device cannot play (opt-in). */
@@ -252,6 +254,7 @@ const DEFAULTS: ServerSettings = {
   seerr: { url: '', apiKey: '' },
   sonarr: { url: '', apiKey: '' },
   radarr: { url: '', apiKey: '' },
+  bazarr: { url: '', apiKey: '' },
   requests: DEFAULT_REQUESTS,
   transcoding: DEFAULT_TRANSCODING,
   aheadSeconds: 120,

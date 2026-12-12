@@ -65,14 +65,14 @@ export interface ArrFolder {
 }
 const TIMEOUT_MS = 8000;
 
-export function normalizeArrUrl(value: string): string {
+export function normalizeArrUrl(value: string, name = 'Sonarr/Radarr'): string {
   const input = value.trim();
   if (!input) return '';
   let url: URL;
   try {
     url = new URL(input);
   } catch {
-    throw new HttpError(400, 'Enter the full Sonarr/Radarr address, including http:// or https://.');
+    throw new HttpError(400, `Enter the full ${name} address, including http:// or https://.`);
   }
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password || url.search || url.hash) {
     throw new HttpError(400, 'Use an http:// or https:// address without a username, password, query, or fragment.');

@@ -38,6 +38,7 @@ import { AUDIO_MODES, audioModeOf, audioModePrefs, getPrefs, normalizeLanguage, 
 import { addSeek, creditsPlaying, initialSubtitle, movieEndWindow, isTyping, onPlaybackEndpoint, preferredAudioIndex, SEEK_COMBINE_MS, selectDirectPlayback, skipAt, startPosition, subtitleDelayUrl, subtitleName, upNextStart, withParam, type EpisodeSegments, type LanguagePreferences, type PendingSeek, type SkipAction } from '../lib/player';
 import type { EpisodeDetail, MediaFileInfo, MovieDetail, MovieSuggestion, PlaybackInfo, SubtitleOption } from '../lib/types';
 import { defaultOnlineLanguage } from '../lib/online-subtitles';
+import { ImproveSubtitles } from '../components/ImproveSubtitles';
 import { OnlineSubtitles } from '../components/OnlineSubtitles';
 import { SeekPreview } from '../components/SeekPreview';
 import { toast } from '../components/Toast';
@@ -781,6 +782,20 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       chooseSubtitle(key);
     }
   }, [subs, chooseSubtitle]);
+  // A subtitle Bazarr made or synced: added, or put in place of the old one (a new address, so it loads
+  // again), and selected.
+  const applyImproved = useCallback(
+    (option: SubtitleOption) => {
+      qc.setQueryData<PlaybackInfo>(playbackKey, (old) => {
+        if (!old) return old;
+        const next = { ...option, url: onPlaybackEndpoint(old, option.url) };
+        return { ...old, subtitles: old.subtitles.some((s) => s.key === option.key) ? old.subtitles.map((s) => (s.key === option.key ? next : s)) : [...old.subtitles, next] };
+      });
+      pendingSubtitle.current = option.key;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qc, ...playbackKey],
+  );
   const removeSubtitle = useMutation({
     mutationFn: (option: SubtitleOption) => api.del(`/api/online-subtitles/${option.url.match(/(\d+)\.vtt(?:\?|$)/)?.[1]}`),
     onSuccess: (_r, option) => {
@@ -1898,6 +1913,9 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
                         activeKey={subKey}
                         onChosen={addSubtitle}
                       />
+                    )}
+                    {file && !cast.active && (
+                      <ImproveSubtitles fileId={file.id} defaultLanguage={defaultOnlineLanguage(langPrefs.current.subtitleLanguage, langPrefs.current.subtitleFallback, getPrefs().subtitleLanguage, currentLanguage())} onResult={applyImproved} />
                     )}
                     {(file?.embeddedSubtitles.some((s) => !s.textBased) ?? false) && (
                       <p className="px-4 pt-2 text-xs text-faint">{t('player.imageSubtitles')}</p>

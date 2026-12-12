@@ -23,6 +23,7 @@ import { MetadataService } from './services/metadata.js';
 import { FreshMetadata } from './services/fresh-metadata.js';
 import { TrailerLookup } from './services/trailers.js';
 import { LibraryScanner } from './services/scanner.js';
+import { BazarrService, forgetSubtitleDelay, improvedSubtitle, subtitleIds } from './services/bazarr.js';
 import { ScanManager } from './services/scan-manager.js';
 import { LibraryWatcher } from './services/watcher.js';
 import { createFfprobe, type Prober } from './services/probe.js';
@@ -131,6 +132,7 @@ export interface AppContext {
   discover: DiscoverCatalog;
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
+  bazarr: BazarrService;
   requests: RequestDesk;
   notices: UserNotices;
   /** Serial queue for persistent playback-compatible media copies. */
@@ -300,11 +302,25 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     seerr,
   );
   const arr = new ArrService({ settings, fetchImpl: opts.fetchImpl });
+  const bazarr = new BazarrService({
+    db,
+    settings,
+    arr,
+    fetchImpl: opts.fetchImpl,
+    // Bazarr wrote next to the video: read its subtitles again. A synced subtitle matches the sound now,
+    // so a correction viewers saved for it no longer applies.
+    onDone: async (fileId, job) => {
+      const before = subtitleIds(db, fileId);
+      await scanner.refreshSubtitles(fileId);
+      if (job.action === 'sync' && job.subtitle) forgetSubtitleDelay(db, fileId, job.subtitle);
+      return improvedSubtitle(db, fileId, job, before);
+    },
+  });
   const notices = new UserNotices(db);
   const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices);
   sweepRequests = () => void requests.sweep();
   discover.states = requests;
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

@@ -15,6 +15,7 @@ import { cloudRoutes } from './cloud.js';
 import { inviteRoutes } from './invites.js';
 import { seerrRoutes } from './seerr.js';
 import { arrRoutes } from './arr.js';
+import { bazarrRoutes } from './bazarr.js';
 import { optimizationRoutes } from './optimization.js';
 import { peopleRoutes } from './people.js';
 import { profileRoutes } from './profiles.js';
@@ -36,6 +37,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext): Pro
   await inviteRoutes(app, ctx);
   await seerrRoutes(app, ctx);
   await arrRoutes(app, ctx);
+  await bazarrRoutes(app, ctx);
   await optimizationRoutes(app, ctx);
   await peopleRoutes(app, ctx);
   await profileRoutes(app, ctx);

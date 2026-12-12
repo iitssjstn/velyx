@@ -2,8 +2,9 @@ import { useT } from '../../i18n';
 import { SeerrSettings } from './SeerrSettings';
 import { ArrSettingsPage } from './ArrSettings';
 import { RequestHandling } from './RequestHandling';
+import { BazarrSettings } from './BazarrSettings';
 
-/** Admin → Integrations: who takes requests first, then the optional services Vidalune can work with (Seerr, Sonarr and Radarr). */
+/** Admin → Integrations: who takes requests first, then the optional services Vidalune can work with (Seerr, Sonarr, Radarr and Bazarr). */
 export function IntegrationsPage() {
   const { t } = useT();
   return (
@@ -12,6 +13,7 @@ export function IntegrationsPage() {
       <RequestHandling />
       <SeerrSettings />
       <ArrSettingsPage />
+      <BazarrSettings />
     </div>
   );
 }

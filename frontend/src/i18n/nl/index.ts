@@ -3,6 +3,7 @@ import { activity } from './activity';
 import { admin } from './admin';
 import { adminItem } from './adminItem';
 import { arr } from './arr';
+import { bazarr } from './bazarr';
 import { audit } from './audit';
 import { auth } from './auth';
 import { backup } from './backup';
@@ -54,4 +55,4 @@ import { subtitleStyle } from './subtitleStyle';
 import { time } from './time';
 import { users } from './users';
 
-export const nl: Messages = { activity, admin, adminItem, arr, audit, auth, backup, browse, cleanup, cloud, collections, common, continueWatching, dashboard, detail, device, errors, fixMatch, greeting, health, home, install, libraries, library, lists, logs, media, mediaInfo, metadata, nav, notFound, notifications, onlineSubs, person, profiles, optimization, playback, player, quickSearch, requests, roles, schedule, search, searchPage, segments, series, server, sessions, settings, setup, smart, subtitleStyle, time, users };
+export const nl: Messages = { activity, admin, adminItem, arr, bazarr, audit, auth, backup, browse, cleanup, cloud, collections, common, continueWatching, dashboard, detail, device, errors, fixMatch, greeting, health, home, install, libraries, library, lists, logs, media, mediaInfo, metadata, nav, notFound, notifications, onlineSubs, person, profiles, optimization, playback, player, quickSearch, requests, roles, schedule, search, searchPage, segments, series, server, sessions, settings, setup, smart, subtitleStyle, time, users };
