@@ -98,6 +98,7 @@ const AUDIT_ACTIONS: Record<string, Record<Language, string>> = {
   'collection.deleted': { en: 'Deleted collection', nl: 'Collectie verwijderd' },
   'cleanup.deleted': { en: 'Deleted a file during clean-up', nl: 'Bestand verwijderd bij opschonen' },
   'title.deleted': { en: 'Deleted a title from its page', nl: 'Titel verwijderd vanaf de pagina' },
+  'history.imported': { en: 'Brought watch history from another server', nl: 'Kijkgeschiedenis overgenomen van een andere server' },
   'cleanup.kept': { en: 'Kept files in clean-up', nl: 'Bestanden bewaard bij opschonen' },
   'cleanup.settings': { en: 'Changed clean-up settings', nl: 'Opschooninstellingen gewijzigd' },
   'cleanup.rules': { en: 'Changed own clean-up rules', nl: 'Eigen opschoonregels gewijzigd' },

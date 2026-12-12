@@ -78,6 +78,12 @@ describe('series page', () => {
     expect(season.episodes[0]).toMatchObject({ episodeNumber: 1, width: 1920, height: 800 });
   });
 
+  it('says when an episode cannot be played because its file is empty or damaged', async () => {
+    env.ctx.db.update(mediaFiles).set({ probeError: 'moov atom not found', videoCodec: null }).where(eq(mediaFiles.episodeId, ep(1, 2))).run();
+    const season = await get(`/api/shows/${showId}/seasons/1`);
+    expect(season.episodes.map((e: { unreadable: boolean }) => e.unreadable)).toEqual([false, true]);
+  });
+
   it('works without metadata and leaves out seasons without episodes', async () => {
     // No TMDB in tests: titles are empty, season names generated.
     const season = await get(`/api/shows/${showId}/seasons/1`);

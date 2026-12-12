@@ -20,6 +20,7 @@ import { optimizationRoutes } from './optimization.js';
 import { peopleRoutes } from './people.js';
 import { profileRoutes } from './profiles.js';
 import { titleRoutes } from './titles.js';
+import { historyImportRoutes } from './history-import.js';
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   await authRoutes(app, ctx);
@@ -42,4 +43,5 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext): Pro
   await peopleRoutes(app, ctx);
   await profileRoutes(app, ctx);
   await titleRoutes(app, ctx);
+  await historyImportRoutes(app, ctx);
 }

@@ -611,7 +611,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
     const progress = catalog.episodeProgress(userId, eps.map((e) => e.id));
     const files = eps.length
       ? db
-          .select({ id: mediaFiles.id, episodeId: mediaFiles.episodeId, durationSec: mediaFiles.durationSec, width: mediaFiles.width, height: mediaFiles.height, size: mediaFiles.size })
+          .select({ id: mediaFiles.id, episodeId: mediaFiles.episodeId, durationSec: mediaFiles.durationSec, width: mediaFiles.width, height: mediaFiles.height, size: mediaFiles.size, probeError: mediaFiles.probeError, videoCodec: mediaFiles.videoCodec })
           .from(mediaFiles)
           .where(inArray(mediaFiles.episodeId, eps.map((e) => e.id)))
           .orderBy(desc(mediaFiles.height), desc(mediaFiles.size))
@@ -641,6 +641,8 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
           width: f?.width ?? null,
           height: f?.height ?? null,
           progress: progress.get(e.id) ?? null,
+          // Every file of the episode is empty or damaged: nothing can play it (the page says so instead of Play).
+          unreadable: files.some((x) => x.episodeId === e.id) && files.filter((x) => x.episodeId === e.id).every((x) => Boolean(x.probeError) && !x.videoCodec),
         };
       }),
     };
