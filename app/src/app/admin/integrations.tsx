@@ -14,20 +14,22 @@ interface ArrSettings {
   radarr: ServiceConfig;
 }
 
-/** Admin → Integrations: Seerr for requests, and Sonarr and Radarr. Keys are write-only, as on the website. */
+/** Admin → Integrations: Seerr for requests, Sonarr and Radarr, and Bazarr for better subtitles. Keys are write-only, as on the website. */
 export default function Integrations() {
   const { api, t, serverUrl } = useSession();
   const seerr = useQuery({ queryKey: [serverUrl, 'admin', 'seerr'], queryFn: () => api.get<ServiceConfig>('/api/admin/seerr') });
   const arr = useQuery({ queryKey: [serverUrl, 'admin', 'arr'], queryFn: () => api.get<ArrSettings>('/api/admin/arr') });
-  if (seerr.isLoading || arr.isLoading) return <Loading />;
-  if (!seerr.data || !arr.data) return <ErrorState error={seerr.error ?? arr.error} onRetry={() => void Promise.all([seerr.refetch(), arr.refetch()])} />;
+  const bazarr = useQuery({ queryKey: [serverUrl, 'admin', 'bazarr'], queryFn: () => api.get<ServiceConfig>('/api/admin/bazarr') });
+  if (seerr.isLoading || arr.isLoading || bazarr.isLoading) return <Loading />;
+  if (!seerr.data || !arr.data || !bazarr.data) return <ErrorState error={seerr.error ?? arr.error ?? bazarr.error} onRetry={() => void Promise.all([seerr.refetch(), arr.refetch(), bazarr.refetch()])} />;
   return (
     <AdminScreen
       title={t('admin.integrations')}
-      refreshing={seerr.isRefetching || arr.isRefetching}
+      refreshing={seerr.isRefetching || arr.isRefetching || bazarr.isRefetching}
       onRefresh={() => {
         void seerr.refetch();
         void arr.refetch();
+        void bazarr.refetch();
       }}
     >
       <Text style={styles.muted}>{t('settings2.integrations.intro')}</Text>
@@ -36,6 +38,7 @@ export default function Integrations() {
       <Text style={styles.muted}>{t('settings2.arr.intro')}</Text>
       <ArrPanel service="sonarr" config={arr.data.sonarr} />
       <ArrPanel service="radarr" config={arr.data.radarr} />
+      <BazarrPanel config={bazarr.data} />
     </AdminScreen>
   );
 }
@@ -263,6 +266,52 @@ function ArrPanel({ service, config }: { service: ArrService; config: ServiceCon
           ))}
         </View>
       )}
+    </Card>
+  );
+}
+
+/** Bazarr: viewers can then ask it for a better subtitle from the player (as on the website). */
+function BazarrPanel({ config }: { config: ServiceConfig }) {
+  const { api, t, serverUrl } = useSession();
+  const qc = useQueryClient();
+  const failed = useFailed();
+  const [url, setUrl] = useState(config.url);
+  const [apiKey, setApiKey] = useState('');
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => setUrl(config.url), [config.url]);
+  const save = useMutation({
+    mutationFn: (body: { url: string; apiKey?: string }) => api.put<ServiceConfig>('/api/admin/bazarr', body),
+    onSuccess: (d) => {
+      qc.setQueryData([serverUrl, 'admin', 'bazarr'], d);
+      void qc.invalidateQueries({ queryKey: [serverUrl, 'improve-subtitles'] });
+      setApiKey('');
+      setVersion(d.version ?? null);
+      dialog.alert('Vidalune', t(d.hasKey ? 'settings2.bazarr.saved' : 'settings2.bazarr.removed'));
+    },
+    onError: failed,
+  });
+  const on = !!config.url && config.hasKey;
+  return (
+    <Card title={t('settings2.bazarr.title')}>
+      <Text style={styles.muted}>{t('settings2.bazarr.description')}</Text>
+      <StatusLine
+        text={on ? (version ? t('settings2.bazarr.onVersion', { version, url: config.url }) : t('settings2.bazarr.on', { url: config.url })) : t('settings2.service.notConnected')}
+        tone={on ? 'ok' : 'muted'}
+      />
+      <Field label={t('settings2.bazarr.url')} value={url} onChangeText={setUrl} placeholder="http://192.168.1.10:6767" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={300} />
+      <Field label={t('settings2.bazarr.apiKey')} value={apiKey} onChangeText={setApiKey} placeholder={config.hasKey ? t('settings2.service.keyKept') : ''} secureTextEntry maxLength={200} />
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Button label={t('settings2.service.save')} busy={save.isPending && save.variables?.url !== ''} disabled={!canSaveService(url, apiKey, config.hasKey)} onPress={() => save.mutate(serviceBody(url, apiKey))} />
+        {on && <SmallButton label={t('settings2.bazarr.open')} onPress={() => void Linking.openURL(config.url)} />}
+        {on && (
+          <SmallButton
+            label={t('settings2.service.turnOff')}
+            danger
+            busy={save.isPending && save.variables?.url === ''}
+            onPress={() => confirmThen(t('settings2.service.turnOffConfirm', { name: 'Bazarr' }), t('settings2.service.turnOff'), t('common.cancel'), () => save.mutate({ url: '' }))}
+          />
+        )}
+      </View>
     </Card>
   );
 }
