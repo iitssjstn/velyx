@@ -1937,6 +1937,17 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.32 in alle `package.json`'s, `app/app.json` (versionCode 20032) en beide lockfiles. Server, website en
   app veranderen. README bijgewerkt. Release `v0.20.31` was compleet.
 
+## Volgende versie (in aanbouw): geen onterechte fout bij verwijderen
+
+- Eigenaar (12 dec, screenshot van de tv-app: "0 file(s) deleted; 1 could not be deleted: Could not delete the file:
+  ENOENT", terwijl de film wel weg was). Oorzaak: Radarr/Sonarr verwijderen de bestanden zelf (`deleteFiles=true`);
+  daarna probeerde Vidalune ze nog eens. Een bestand dat al weg was gaf "niet gevonden in de bibliotheekmap"
+  (`resolveMediaPath` met `realpath` geeft null voor een ontbrekend bestand) of, als Radarr net tegelijk verwijderde,
+  ENOENT. Nu telt `deleteFiles` (`services/cleanup.ts`) een bestand dat er niet meer is, in een bibliotheekmap die
+  er wel is, als verwijderd; een ontbrekende bibliotheekmap (NAS niet gekoppeld) blijft een fout. `routes/titles.ts`
+  gebruikt alleen nog `deleteFiles`. Tests: Radarr/Sonarr verwijderen zelf (falen op de oude code), ontbrekende map.
+  Backend 813 tests, typecheck en lint slagen. Nog geen versienummer of PR.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
