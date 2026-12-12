@@ -460,6 +460,8 @@ export const nl: Record<string, string> = {
   'Choose a language to search for.': 'Kies een taal om naar te zoeken.',
   'Choose a language to translate to.': 'Kies een taal om naar te vertalen.',
   'Choose a subtitle file.': 'Kies een ondertitelbestand.',
+  'Bazarr could not do it. Its log says why.': 'Bazarr kon het niet. In het logboek van Bazarr staat waarom.',
+  'Bazarr did not finish in time. Try again later.': 'Bazarr was niet op tijd klaar. Probeer het later opnieuw.',
   'Could not find the Bazarr API. Check its address and URL base.': 'De API van Bazarr is niet gevonden. Controleer het adres en de URL-basis.',
   'Could not reach Bazarr. Check its address.': 'Bazarr is niet bereikbaar. Controleer het adres.',
   'Enter the API key from Bazarr settings (Settings → General → Security).': 'Vul de API-sleutel uit de instellingen van Bazarr in (Settings → General → Security).',

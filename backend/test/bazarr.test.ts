@@ -11,6 +11,8 @@ let admin: string;
 let bazarrCalls: Array<{ method: string; path: string; query: URLSearchParams }>;
 /** What the fake Bazarr does when asked to act (search, sync, translate); resolves when "done". */
 let onPatch: (url: URL) => Promise<Response>;
+/** The job queue of a fake Bazarr 1.5 or later (null: an older Bazarr without one). */
+let queue: Array<{ job_id: number; job_name: string; status: string }> | null;
 
 const films = () => path.join(env.mediaDir, 'films');
 const tv = () => path.join(env.mediaDir, 'tv');
@@ -28,6 +30,7 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
   bazarrCalls.push({ method, path: url.pathname, query: url.searchParams });
   if ((init?.headers as Record<string, string>)['X-API-KEY'] !== KEY) return new Response('Unauthorized', { status: 401 });
   if (url.pathname === '/api/system/status') return Response.json({ data: { bazarr_version: '1.4.3' } });
+  if (url.pathname === '/api/system/jobs' && queue) return Response.json({ data: queue });
   if (url.pathname === '/api/system/languages')
     return Response.json([
       { name: 'Dutch', code2: 'nl', code3: 'dut', enabled: true },
@@ -76,6 +79,7 @@ async function finished(fileId: number) {
 
 beforeEach(async () => {
   bazarrCalls = [];
+  queue = null;
   onPatch = async () => new Response(null, { status: 204 });
   env = await createTestEnv({ fetchImpl: fakeFetch });
   admin = await setupAdmin(env.app, 'justin');
@@ -152,7 +156,7 @@ describe('improving a subtitle through Bazarr', () => {
     expect(res.json().job).toMatchObject({ action: 'search', state: 'running', language: 'nl' });
     expect(await finished(file.id)).toMatchObject({ state: 'done', error: null });
     const patch = bazarrCalls.find((c) => c.method === 'PATCH')!;
-    expect(Object.fromEntries(patch.query)).toEqual({ language: 'nl', forced: 'false', hi: 'false', radarrid: '8' });
+    expect(Object.fromEntries(patch.query)).toEqual({ language: 'nl', forced: 'False', hi: 'False', radarrid: '8' });
     const labels = env.ctx.db.select().from(subtitles).where(eq(subtitles.mediaFileId, file.id)).all().map((s) => s.language).sort();
     expect(labels).toEqual(['en', 'nl']);
     // The player gets the new subtitle to switch to.
@@ -180,7 +184,7 @@ describe('improving a subtitle through Bazarr', () => {
     expect(await finished(file.id)).toMatchObject({ action: 'sync', state: 'done', subtitle: 'Heat.1995.en.srt' });
     const patch = bazarrCalls.find((c) => c.method === 'PATCH')!;
     expect(patch.path).toBe('/api/subtitles');
-    expect(Object.fromEntries(patch.query)).toEqual({ action: 'sync', language: 'en', path: '/movies/Heat (1995)/Heat.1995.en.srt', type: 'movie', id: '8', forced: 'false', hi: 'false' });
+    expect(Object.fromEntries(patch.query)).toEqual({ action: 'sync', language: 'en', path: '/movies/Heat (1995)/Heat.1995.en.srt', type: 'movie', id: '8', forced: 'False', hi: 'False' });
     expect(env.ctx.db.select().from(subtitleDelays).all()).toEqual([]);
     expect((await improve(file.id)).json().result).toMatchObject({ key: `ext-${sub.id}` });
   });
@@ -195,6 +199,41 @@ describe('improving a subtitle through Bazarr', () => {
     const patch = bazarrCalls.find((c) => c.method === 'PATCH')!;
     expect(patch.query.get('action')).toBe('translate');
     expect(patch.query.get('language')).toBe('nl');
+  });
+
+  it('waits for the job Bazarr 1.5 and later queue, and only then reads the subtitles again', async () => {
+    const file = heatFile();
+    queue = [{ job_id: 7, job_name: 'Searching subtitles', status: 'completed' }];
+    let job!: { job_id: number; job_name: string; status: string };
+    onPatch = async () => {
+      // Bazarr answers at once and does the work later in its queue.
+      job = { job_id: 8, job_name: 'Searching subtitles', status: 'pending' };
+      queue!.push(job);
+      return new Response(null, { status: 204 });
+    };
+    expect((await ask(file.id, { action: 'search', language: 'nl' })).statusCode).toBe(202);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await improve(file.id)).json().job.state).toBe('running');
+    job.status = 'running';
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await improve(file.id)).json().job.state).toBe('running');
+    touch(path.join(films(), 'Heat (1995)/Heat.1995.nl.srt'), '1\n00:00:01,000 --> 00:00:02,000\nHallo\n');
+    job.status = 'completed';
+    expect(await finished(file.id)).toMatchObject({ state: 'done', error: null });
+    const nl = env.ctx.db.select().from(subtitles).where(eq(subtitles.mediaFileId, file.id)).all().find((s) => s.language === 'nl')!;
+    expect((await improve(file.id)).json().result).toMatchObject({ key: `ext-${nl.id}` });
+  });
+
+  it('says so when the job in Bazarr fails, and follows a sync job by its subtitle path', async () => {
+    const file = heatFile();
+    const sub = env.ctx.db.select().from(subtitles).where(eq(subtitles.mediaFileId, file.id)).get()!;
+    queue = [{ job_id: 3, job_name: 'Syncing /movies/Other/Other.en.srt', status: 'running' }];
+    onPatch = async () => {
+      queue!.push({ job_id: 4, job_name: 'Syncing /movies/Heat (1995)/Heat.1995.en.srt', status: 'failed' });
+      return new Response(null, { status: 204 });
+    };
+    expect((await ask(file.id, { action: 'sync', subtitle: `ext-${sub.id}` })).statusCode).toBe(202);
+    expect(await finished(file.id)).toMatchObject({ state: 'failed', error: 'Bazarr could not do it. Its log says why.' });
   });
 
   it('says what went wrong in Bazarr, and allows one action per video at a time', async () => {

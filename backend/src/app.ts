@@ -170,6 +170,8 @@ export interface BuildOptions {
   chapterReader?: ChapterReader | null;
   /** How often waiting intro/credits detection looks again (default 30 s). */
   segmentRetryMs?: number;
+  /** How often to ask Bazarr whether its queued job is done (default 3 s; tests: shorter). */
+  bazarrPollMs?: number;
   /** The clock of the account service link (tests move it on). */
   cloudNow?: () => number;
   /** This machine's network cards and whether it runs in a Docker bridge network (tests set them). */
@@ -307,6 +309,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     settings,
     arr,
     fetchImpl: opts.fetchImpl,
+    pollMs: opts.bazarrPollMs,
     // Bazarr wrote next to the video: read its subtitles again. A synced subtitle matches the sound now,
     // so a correction viewers saved for it no longer applies.
     onDone: async (fileId, job) => {

@@ -90,6 +90,20 @@ const ITEM_FRESH_MS = 2 * 60_000;
 const JOB_KEPT_MS = 10 * 60_000;
 /** Actions Bazarr runs at once for this server (syncing is heavy on a small machine). */
 const MAX_RUNNING = 2;
+/** How often Vidalune asks Bazarr whether its queued job is done. */
+const JOB_POLL_MS = 3_000;
+/** How long Vidalune looks for Bazarr's queued job before assuming it already finished. */
+const JOB_APPEAR_MS = 20_000;
+
+const bazarrJobsSchema = z
+  .object({
+    data: z.array(z.object({ job_id: z.number().int(), job_name: z.string().max(2000).nullable().optional(), status: z.string().max(20).nullable().optional() }).passthrough()).max(1000),
+  })
+  .passthrough();
+type BazarrJob = z.infer<typeof bazarrJobsSchema>['data'][number];
+
+/** Bazarr's word for true and false: the subtitle actions only take "True" for true. */
+const bazarrBool = (value: boolean) => (value ? 'True' : 'False');
 
 /**
  * Bazarr (optional): administrators set its address and API key; viewers can ask it, from the player,
@@ -108,6 +122,8 @@ export class BazarrService {
       arr: ArrService;
       fetchImpl?: FetchLike;
       now?: () => number;
+      /** How often to ask Bazarr about its queued job (tests make it short). */
+      pollMs?: number;
       /** Called once Bazarr finished, so the file's subtitles are read again. */
       onDone?: (fileId: number, job: ImproveJob) => number | null | void | Promise<number | null | void>;
     },
@@ -234,7 +250,7 @@ export class BazarrService {
     const type = item.type === 'movie' ? 'movie' : 'episode';
     if (request.action === 'search') {
       if (!language) throw new HttpError(400, 'Choose a language to search for.');
-      const query = new URLSearchParams({ language, forced: 'false', hi: 'false' });
+      const query = new URLSearchParams({ language, forced: 'False', hi: 'False' });
       if (item.type === 'movie') query.set('radarrid', String(item.id));
       else {
         query.set('seriesid', String(item.seriesId));
@@ -251,8 +267,8 @@ export class BazarrService {
         path: subtitle.path,
         type,
         id: String(item.id),
-        forced: String(subtitle.forced && request.action === 'sync'),
-        hi: String(subtitle.hi && request.action === 'sync'),
+        forced: bazarrBool(subtitle.forced && request.action === 'sync'),
+        hi: bazarrBool(subtitle.hi && request.action === 'sync'),
       });
       resource = `subtitles?${query}`;
     }
@@ -269,7 +285,14 @@ export class BazarrService {
     };
     this.jobs.set(fileId, job);
     const b = this.saved();
-    void this.call(b.url, b.apiKey, resource, 'PATCH', ACTION_TIMEOUT_MS[request.action])
+    const deadline = this.now() + ACTION_TIMEOUT_MS[request.action];
+    const ours = jobMatcher(request.action, subtitle?.path);
+    void (async () => {
+      // Bazarr 1.5 and later queue the action and answer at once; older versions answer when it is done.
+      const before = await this.bazarrJobs(b);
+      await this.call(b.url, b.apiKey, resource, 'PATCH', ACTION_TIMEOUT_MS[request.action]);
+      if (before) await this.waitForBazarr(b, Math.max(0, ...before.map((j) => j.job_id)), ours, deadline);
+    })()
       .then(async () => {
         this.items.delete(fileId);
         // Done once the new subtitle is in the list, so the player that sees "done" can show it.
@@ -289,6 +312,44 @@ export class BazarrService {
         job.finishedAt = this.now();
       });
     return job;
+  }
+
+  /** Bazarr's job queue, or null when this Bazarr has none (older than 1.5) or does not answer. */
+  private async bazarrJobs(b: { url: string; apiKey: string }): Promise<BazarrJob[] | null> {
+    try {
+      const parsed = bazarrJobsSchema.safeParse(await this.call(b.url, b.apiKey, 'system/jobs'));
+      return parsed.success ? parsed.data.data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Waits until the job Bazarr queued for this action has finished: the newest job after `after` with a
+   * matching name, or (when Bazarr refused a duplicate) a matching one already waiting or running.
+   */
+  private async waitForBazarr(b: { url: string; apiKey: string }, after: number, ours: (job: BazarrJob) => boolean, deadline: number): Promise<void> {
+    const pollMs = this.deps.pollMs ?? JOB_POLL_MS;
+    const lookUntil = this.now() + JOB_APPEAR_MS;
+    let tracked: number | null = null;
+    for (;;) {
+      const jobs = await this.bazarrJobs(b);
+      if (!jobs) return;
+      if (tracked === null) {
+        const fresh = jobs.filter((j) => j.job_id > after && ours(j)).sort((x, y) => x.job_id - y.job_id)[0];
+        const waiting = jobs.find((j) => ours(j) && (j.status === 'pending' || j.status === 'running'));
+        tracked = (fresh ?? waiting)?.job_id ?? null;
+        // Not found: it finished and left the short list of finished jobs, or Bazarr ran it right away.
+        if (tracked === null && this.now() >= lookUntil) return;
+      }
+      if (tracked !== null) {
+        const job = jobs.find((j) => j.job_id === tracked);
+        if (!job || job.status === 'completed') return;
+        if (job.status === 'failed') throw new HttpError(502, 'Bazarr could not do it. Its log says why.');
+      }
+      if (this.now() >= deadline) throw new HttpError(502, 'Bazarr did not finish in time. Try again later.');
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
   }
 
   private saved(): { url: string; apiKey: string } {
@@ -337,6 +398,16 @@ export class BazarrService {
       throw new HttpError(502, 'Bazarr returned an invalid response.');
     }
   }
+}
+
+/** Recognises the job Bazarr queues for an action by the name it gives it. */
+function jobMatcher(action: ImproveAction, subtitlePath: string | undefined): (job: BazarrJob) => boolean {
+  return (job) => {
+    const name = job.job_name ?? '';
+    if (action === 'search') return name.startsWith('Searching subtitles');
+    if (action === 'translate') return name.startsWith('Translating from');
+    return name.startsWith('Syncing ') && (!subtitlePath || name.includes(subtitlePath));
+  };
 }
 
 /** The subtitle files of a title in Bazarr (those inside the video have no path and are left out). */
