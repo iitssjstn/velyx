@@ -12,6 +12,7 @@ import { deviceDecoders } from '../../../../modules/vidalune-codecs';
 import { Artwork } from '../../../components/media';
 import { CastIcon } from '../../../components/CastIcon';
 import { useCastStatus } from '../../../components/CastStatus';
+import { ImproveSubtitles, useImproveSubtitles } from '../../../components/ImproveSubtitles';
 import { OnlineSubtitles, useOnlineSubtitles } from '../../../components/OnlineSubtitles';
 import { SeekBar } from '../../../components/SeekBar';
 import { TV_MENU_WIDTH, TvPlayer } from '../../../components/TvPlayer';
@@ -26,6 +27,7 @@ import { applyCastTextTrackStyle, castLoadFailed, castLoadRequest, castTrackIds,
 import { episodeCode, formatClock, imagePath } from '../../../lib/format';
 import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, fallbackCaps, withHls, withoutHls, retryAt, playbackCaps, playerAudioPosition, preferredAudio, stillLoading, streamFrom, subtitleRequest, delayPath, savedDelay, type MediaEndpoint, type PlaybackAnswer, type PlaybackCaps, type SubtitleOption } from '../../../lib/playback';
 import { defaultOnlineLanguage, languageCycle, languageName, nextLanguage, onlineLines } from '../../../lib/onlineSubtitles';
+import { IMPROVE_ACTIONS, improveLines, nextOf, targetLanguages, withImproved } from '../../../lib/improveSubtitles';
 import { startChoice } from '../../../lib/resume';
 import { LONG_PAUSE_MS, savesOnLeave, watchedElsewhere } from '../../../lib/resumeGuard';
 import { SPEEDS, nextSpeed, speedLabel } from '../../../lib/speed';
@@ -192,7 +194,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const [subtitle, setSubtitle] = useState<SubtitleOption | null>(null);
   /** Subtitles fetched online during this playback (the server lists them too from the next time). */
   const [fetchedSubs, setFetchedSubs] = useState<SubtitleOption[]>([]);
-  const subtitleOptions = [...(answer?.subtitles ?? []), ...fetchedSubs.filter((f) => !answer?.subtitles.some((s) => s.key === f.key))];
+  // A subtitle Bazarr synced takes the place of the server's (a new address, so it is read again).
+  const subtitleOptions = [...(answer?.subtitles ?? []).map((s) => fetchedSubs.find((f) => f.key === s.key) ?? s), ...fetchedSubs.filter((f) => !answer?.subtitles.some((s) => s.key === f.key))];
   const [cues, setCues] = useState<Cue[]>([]);
   /** How subtitles look (kept on this device and the account; the TV app has its own) and their timing for this playback (+ is later). */
   const [subStyle, setSubStyle] = useState<SubtitleStyle>(DEFAULT_SUBTITLE_STYLE);
@@ -1363,14 +1366,23 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   useEffect(() => {
     if (tv.open === 'menu' && tv.tab === 'online') setOnlineVisited(true);
   }, [tv.open, tv.tab]);
+  // Asking Bazarr for a better subtitle (the phone's menu and the TV's "Improve" tab): what it makes is chosen.
+  const pickImproved = (option: SubtitleOption) => {
+    setFetchedSubs((list) => withImproved(list, option));
+    chooseSubtitle(option);
+  };
+  const improveWanted = defaultOnlineLanguage(prefs?.subtitleLanguage, prefs?.subtitleFallback, language);
+  const improve = useImproveSubtitles(answer?.file.id ?? 0, TV && !casting, improveWanted, pickImproved);
+  const improveInfo = improve.q.data?.available ? improve.q.data : null;
+  const improveList = improveLines(improve.choice.action);
 
   const tvContext: TvContext = {
     // The audio menu always has a choice: the file's tracks, then the audio modes.
     buttons: tvButtons({ audioTracks: audioTracks.length + AUDIO_MODES.length, hasNext: Boolean(item.next) }),
-    tabs: tvTabs({ audioTracks: audioTracks.length + AUDIO_MODES.length, online: Boolean(answer?.onlineSubtitles) && !casting }),
+    tabs: tvTabs({ audioTracks: audioTracks.length + AUDIO_MODES.length, online: Boolean(answer?.onlineSubtitles) && !casting, improve: Boolean(improveInfo) && !casting }),
     // Style: the look, then the timing (earlier, later, none). Audio: tracks, audio modes, the speed, the quality,
     // and for an episode last a line to report an intro or credits that is not right.
-    items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, audio: qualityLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
+    items: { subtitles: subtitleOptions.length + 1, style: STYLE_LINES.length + SYNC_LINES.length, online: onlineList.length, improve: improveList.length, audio: qualityLine(audioTracks.length) + 1 + (episode ? 1 : 0) },
     selected: { subtitles: subtitle ? subtitleOptions.findIndex((o) => o.key === subtitle.key) + 1 : 0, audio: Math.max(0, audioTracks.findIndex((a) => a.index === audioIndex)) },
     skip: skipOffered(Boolean(askSkip), endCard),
     upNext: endCard,
@@ -1378,7 +1390,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     upNextBackLeaves: showMovieEnd,
     resumeAsk: resumeAsk !== null,
     // The language line (OK: the next language), the speed and the quality keep the menu open.
-    stays: (tab, index) => (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && (index === speedLine(audioTracks.length) || index === qualityLine(audioTracks.length))),
+    stays: (tab, index) => tab === 'improve' || (tab === 'online' && onlineList[index]?.kind !== 'result') || (tab === 'audio' && (index === speedLine(audioTracks.length) || index === qualityLine(audioTracks.length))),
   };
   const onRemote = useRef<(key: RemoteKey) => boolean>(() => false);
   onRemote.current = (key) => {
@@ -1409,6 +1421,15 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       const line = onlineList[a.index];
       if (line?.kind === 'language') setOnlineLanguage(nextLanguage(onlineCycle, onlineLanguage));
       else if (line?.kind === 'result') online.choose(line.result);
+    } else if (a?.type === 'pick' && a.tab === 'improve' && improveInfo) {
+      const line = improveList[a.index];
+      const c = improve.choice;
+      const subs = improveInfo.subtitles ?? [];
+      const targets = targetLanguages(improveInfo, c);
+      if (line === 'action') improve.setChoice({ ...c, action: nextOf(IMPROVE_ACTIONS, c.action) });
+      else if (line === 'subtitle' && subs.length) improve.setChoice({ ...c, subtitle: nextOf(subs.map((x) => x.key), c.subtitle) });
+      else if (line === 'language' && targets.length) improve.setChoice({ ...c, language: nextOf(targets.map((x) => x.code), c.language) });
+      else if (line === 'start' && improve.ready) improve.start.mutate();
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === speedLine(audioTracks.length)) {
       setSpeed((v) => nextSpeed(v));
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === qualityLine(audioTracks.length)) {
@@ -1535,6 +1556,16 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                     ? online.q.isError ? errorMessage(online.q.error, t) : online.fetch.isError ? errorMessage(online.fetch.error, t) : online.q.data ? t('onlineSubs.none') : t('onlineSubs.searching')
                     : `${online.fetch.isPending && online.fetch.variables?.fileId === line.result.fileId ? '… ' : ''}${line.result.release || languageName(line.result.language, language)}${line.result.hashMatch ? ` · ${t('onlineSubs.matches')}` : ''}`,
               ),
+              improve: improveList.map((line) => {
+                const c = improve.choice;
+                const job = improveInfo?.job;
+                if (line === 'action') return `${t('bazarr.action')}: ${t(`bazarr.${c.action}`)}`;
+                if (line === 'subtitle') return `${t('bazarr.subtitle')}: ${improveInfo?.subtitles?.find((x) => x.key === c.subtitle)?.label ?? t('bazarr.none')}`;
+                if (line === 'language') return `${c.action === 'translate' ? t('bazarr.to') : t('bazarr.language')}: ${improveInfo?.languages?.find((x) => x.code === c.language)?.name ?? t('bazarr.none')}`;
+                if (job?.state === 'running') return t(`bazarr.running.${job.action}`);
+                if (improve.start.isError) return errorMessage(improve.start.error, t);
+                return improve.start.isPending ? `… ${t('bazarr.start')}` : t('bazarr.start');
+              }),
               audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${m === audioMode ? '✓ ' : ''}${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
             }}
             selected={tvContext.selected}
@@ -1698,6 +1729,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                   }}
                 />
               ) : null}
+              {answer && !casting && !TV ? <ImproveSubtitles fileId={answer.file.id} wanted={improveWanted} onResult={pickImproved} /> : null}
               {!casting && <>
               <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{t('player.seekStep')}</Text>
               <Segmented

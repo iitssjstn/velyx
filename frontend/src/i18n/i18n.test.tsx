@@ -32,7 +32,7 @@ const SAME_IN_DUTCH = new Set(['nav.account', 'person.departments.Camera', 'serv
   'requests.admin.urlPlaceholder', 'requests.discover.genres.drama', 'requests.discover.genres.horror', 'requests.discover.genres.thriller',
   'requests.discover.genres.western', 'requests.discover.genres.reality', 'requests.discover.genres.soap',
   'onlineSubs.hearingImpaired', 'onlineSubs.downloads.one', 'onlineSubs.downloads.other', 'onlineSubs.tag', 'playback.bitrate',
-  'arr.sonarr', 'arr.radarr', 'arr.urlPlaceholder',
+  'arr.sonarr', 'arr.radarr', 'arr.urlPlaceholder', 'bazarr.title', 'bazarr.urlPlaceholder',
 ]);
 
 describe('translations', () => {

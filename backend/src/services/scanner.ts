@@ -482,6 +482,21 @@ export class LibraryScanner {
     return { showId: show.id, episodeId: episode.id, season: parsed.season, showCreated, episodeCreated };
   }
 
+  /**
+   * Reads the subtitle files next to one video again (after Bazarr added or changed one), without
+   * scanning the whole library.
+   */
+  async refreshSubtitles(fileId: number): Promise<void> {
+    const file = this.db.select({ path: mediaFiles.path }).from(mediaFiles).where(eq(mediaFiles.id, fileId)).get();
+    if (!file) return;
+    const entries = await fsp.readdir(path.dirname(file.path), { withFileTypes: true });
+    this.syncSubtitles(
+      fileId,
+      file.path,
+      entries.filter((e) => (e.isFile() || e.isSymbolicLink()) && !e.name.startsWith('.') && isSubtitleFile(e.name)).map((e) => e.name),
+    );
+  }
+
   /** Keeps the external subtitle list for a video in sync with the files next to it. */
   private syncSubtitles(fileId: number, videoPath: string, siblings: string[]): void {
     const dir = path.dirname(videoPath);

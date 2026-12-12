@@ -27,6 +27,9 @@ describe('buttons and tabs', () => {
     expect(tvButtons({ audioTracks: 2, hasNext: true })).toEqual(['back', 'play', 'forward', 'subtitles', 'audio', 'next']);
     expect(tvTabs()).toEqual(['subtitles', 'style']);
     expect(tvTabs({ audioTracks: 3 })).toEqual(['subtitles', 'style', 'audio']);
+    // Improving a subtitle with Bazarr: after searching online, before audio.
+    expect(tvTabs({ audioTracks: 3, online: true, improve: true })).toEqual(['subtitles', 'style', 'online', 'improve', 'audio']);
+    expect(tvTabs({ improve: true })).toEqual(['subtitles', 'style', 'improve']);
     // Searching online sits right after the style, when the server can search.
     expect(tvTabs({ audioTracks: 3, online: true })).toEqual(['subtitles', 'style', 'online', 'audio']);
   });

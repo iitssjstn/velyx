@@ -45,7 +45,7 @@ export const FAST_STEP = 30;
 export const TV_CONTROLS_MS = 6000;
 
 export type TvButton = 'back' | 'play' | 'forward' | 'subtitles' | 'audio' | 'next';
-export type TvTab = 'subtitles' | 'style' | 'online' | 'audio';
+export type TvTab = 'subtitles' | 'style' | 'online' | 'improve' | 'audio';
 
 /** The buttons in the row, in order: only those that do something for this title. */
 export function tvButtons({ audioTracks = 0, hasNext = false }: { audioTracks?: number; hasNext?: boolean } = {}): TvButton[] {
@@ -54,10 +54,10 @@ export function tvButtons({ audioTracks = 0, hasNext = false }: { audioTracks?: 
 
 /**
  * The menu's tabs: the subtitles and right next to them how they look, then searching online (when the
- * server can), and audio only when there is a choice.
+ * server can), improving a subtitle with Bazarr (when it is connected), and audio only when there is a choice.
  */
-export function tvTabs({ audioTracks = 0, online = false }: { audioTracks?: number; online?: boolean } = {}): TvTab[] {
-  return ['subtitles', 'style', ...(online ? (['online'] as const) : []), ...(audioTracks > 1 ? (['audio'] as const) : [])];
+export function tvTabs({ audioTracks = 0, online = false, improve = false }: { audioTracks?: number; online?: boolean; improve?: boolean } = {}): TvTab[] {
+  return ['subtitles', 'style', ...(online ? (['online'] as const) : []), ...(improve ? (['improve'] as const) : []), ...(audioTracks > 1 ? (['audio'] as const) : [])];
 }
 
 export interface TvState {

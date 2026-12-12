@@ -187,7 +187,7 @@ export function TvPlayer(p: TvPlayerProps) {
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {p.tabs.map((tab) => (
               <View key={tab} style={{ borderRadius: radius.pill, paddingHorizontal: p.tabs.length > 3 ? 12 : 18, paddingVertical: 8, backgroundColor: tab === state.tab ? colors.button : 'rgba(255,255,255,0.08)' }}>
-                <Text style={{ color: tab === state.tab ? colors.buttonInk : colors.ink, fontSize: p.tabs.length > 3 ? 15 : 17, fontWeight: '600' }}>{tab === 'subtitles' ? t('player.subtitles') : tab === 'style' ? t('player.subtitleStyleTab') : tab === 'online' ? t('player.online') : t('player.audio')}</Text>
+                <Text style={{ color: tab === state.tab ? colors.buttonInk : colors.ink, fontSize: p.tabs.length > 4 ? 13 : p.tabs.length > 3 ? 15 : 17, fontWeight: '600' }}>{tab === 'subtitles' ? t('player.subtitles') : tab === 'style' ? t('player.subtitleStyleTab') : tab === 'online' ? t('player.online') : tab === 'improve' ? t('player.improve') : t('player.audio')}</Text>
               </View>
             ))}
           </View>

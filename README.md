@@ -518,6 +518,14 @@ It is on as soon as the server is linked to a Vidalune account; there are no set
 - **Your media is never changed:** fetched subtitles are stored in Vidalune's data folder (`subtitles/`), not next to your videos.
 - **What is sent:** only when you open the subtitle menu (or pick another language) Vidalune asks vidalune.com for subtitles (which asks OpenSubtitles): the file hash and the movie or episode (TMDB/IMDb id, or title and year). Results are reused for a few hours. Every fetch is written to the audit log.
 
+### Better subtitles with Bazarr (optional)
+
+When you run Bazarr, connect it under **Admin → Integrations → Bazarr** (its address and the API key from Bazarr → Settings → General → Security; the key stays on the server and is never shown again). Bazarr finds titles through Sonarr and Radarr, so connect those too: Vidalune uses the same Radarr/Sonarr ids to find a video in Bazarr.
+
+- **In the player** (website, phone and TV): the subtitle menu gets *Improve subtitle* (on a TV the *Improve* tab). Choose *Search again* (a new subtitle in a language Bazarr is set up for), *Sync with the sound* (Bazarr shifts a subtitle next to the video so it matches what is said; this reads the audio and can take a few minutes) or *Translate* (Bazarr translates a subtitle next to the video into another language with Google Translate; it does not fix a wrong timing, syncing does).
+- Bazarr works in the background; you can keep watching. When it is done Vidalune reads the subtitles next to the video again and switches to the new (or synced) one. A sync starts the subtitle again from no correction.
+- One job per video at a time, at most two at once on the server, and ten per person per hour. Bazarr writes its subtitles next to the video, as it always does.
+
 ## Users and roles
 
 - **Administrators** manage libraries, users, metadata and server settings.
