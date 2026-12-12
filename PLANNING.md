@@ -1877,6 +1877,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.30 in alle `package.json`'s, `app/app.json` (versionCode 20030) en beide lockfiles. Alleen de server
   verandert. Nog niet tegen een echte Bazarr getest; op de eigen server te bevestigen.
 
+## Versie 0.20.31 (Sonarr en Radarr inklapbaar)
+
+- Eigenaar (12 dec, screenshot van Beheer > Koppelingen): "Als je veel films en series hebt wordt de pagina integrations
+  heel lang kan je het zo maken dat sonarr en radarr uitklapbaar maken"; "Maak het wel een smooth transition".
+- `ArrSettings.tsx`: de lijst met titels (met het filter) staat standaard dicht onder de verbindingsstatus, met een knop
+  "Titels tonen (N)" / "Titels verbergen" en een pijltje dat meedraait. Open- en dichtklappen vloeiend in 300 ms
+  (`grid-template-rows` 0fr ↔ 1fr met vervagen; geen animatie bij "minder beweging"). Dicht = `inert`, dus niet met tab
+  of schermlezer te bereiken. Adres, API-sleutel, Testen en Ontkoppelen blijven altijd zichtbaar. Bazarr heeft geen lijst.
+  Alleen de website.
+- Tests: `ArrSettings.test.tsx` (standaard dicht, openen, filteren, weer dicht). Frontend 491 tests, typecheck en lint
+  slagen. Niet in een echte browser bekeken.
+- Versie 0.20.31 in alle `package.json`'s, `app/app.json` (versionCode 20031) en beide lockfiles. Alleen de website
+  verandert. Na de release: server en accountservice (website) bijwerken.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
