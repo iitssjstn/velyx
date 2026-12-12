@@ -91,7 +91,11 @@ export function layout(lang: Lang, opts: { title: string; signedIn: boolean; pat
     <meta property="og:title" content="${escape(opts.title)}" />
     <meta property="og:url" content="${escape(canonical)}" />
     ${opts.description ? `<meta property="og:description" content="${escape(opts.description)}" /><meta name="twitter:description" content="${escape(opts.description)}" />` : ''}
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="${escape(new URL('/og.png', opts.publicUrl).toString())}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Vidalune" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">${structuredData}</script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />

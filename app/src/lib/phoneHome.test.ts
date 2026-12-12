@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_CHIPS, phoneHero, tabShown, timeLeft } from './phoneHome';
+import { HOME_CHIPS, genreHref, genreParam, phoneHero, tabShown, timeLeft } from './phoneHome';
 import { translator } from './i18n';
 import type { ContinueItem, HomeData, MovieCard, ShowCard } from './types';
 
@@ -38,5 +38,16 @@ describe('Home on a phone', () => {
     expect(timeLeft(episode(), t)).toBe('nog 31 min');
     expect(timeLeft(episode({ progress: null }), t)).toBeNull();
     expect(timeLeft(episode({ progress: { positionSec: 2450, durationSec: 2460 } }), t)).toBe('nog 1 min');
+  });
+});
+
+describe('genres menu', () => {
+  it('opens the genre page on one genre of the library', () => {
+    expect(genreHref('shows', 18)).toBe('/genres?scope=library&kind=shows&genre=18');
+    expect(genreParam('18')).toBe(18);
+    expect(genreParam(undefined)).toBeNull();
+    expect(genreParam('abc')).toBeNull();
+    expect(genreParam('0')).toBeNull();
+    expect(genreParam('1.5')).toBeNull();
   });
 });

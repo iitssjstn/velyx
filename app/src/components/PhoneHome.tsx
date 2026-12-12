@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, LayoutAnimation, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Artwork, useWide } from './media';
 import { Shade } from './TvHome';
 import { FocusPressable, Lift, OUTLINE_INK, buttonLook, styles } from './ui';
 import { useServerAction } from './actions';
-import { HOME_CHIPS, phoneHero, timeLeft } from '../lib/phoneHome';
+import { HOME_CHIPS, genreHref, phoneHero, timeLeft } from '../lib/phoneHome';
 import { savedRequest } from '../lib/lists';
 import { continueLine } from '../lib/continue';
 import { resumeHref } from '../lib/resume';
@@ -19,19 +20,76 @@ import { continuePreview, rememberFor } from '../lib/preview';
 /** The buttons under the logo: Series, Movies, Genres and Collections (they replaced those tabs on a phone). */
 export function HomeChips() {
   const { t } = useSession();
+  const [genresOpen, setGenresOpen] = useState(false);
+  const toggleGenres = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.create(220, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    setGenresOpen((open) => !open);
+  };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 14 }}>
-      {HOME_CHIPS.map((c) => (
-        <FocusPressable
-          key={c.key}
-          accessibilityRole="link"
-          onPress={() => router.push(c.href as Href)}
-          style={({ pressed }) => ({ borderWidth: 1, borderColor: colors.outline, borderRadius: radius.pill, paddingHorizontal: 15, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
-        >
-          <Text style={{ color: colors.ink, fontSize: 14 }}>{t(c.label)}</Text>
-        </FocusPressable>
-      ))}
-    </ScrollView>
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 14 }}>
+        {HOME_CHIPS.map((c) => {
+          const menu = c.key === 'genres';
+          return (
+            <FocusPressable
+              key={c.key}
+              accessibilityRole={menu ? 'button' : 'link'}
+              accessibilityState={menu ? { expanded: genresOpen } : undefined}
+              onPress={() => (menu ? toggleGenres() : router.push(c.href as Href))}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: menu && genresOpen ? colors.accent : colors.outline, borderRadius: radius.pill, paddingHorizontal: 15, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
+            >
+              <Text style={{ color: colors.ink, fontSize: 14 }}>{t(c.label)}</Text>
+              {menu && <Feather name={genresOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.ink} />}
+            </FocusPressable>
+          );
+        })}
+      </ScrollView>
+      {genresOpen && <GenresMenu onClose={() => setGenresOpen(false)} />}
+    </View>
+  );
+}
+
+type Genre = { id: number; name: string; count: number };
+
+/** The Genres menu under the buttons, like the one on the website: the library's genres, films or series. */
+function GenresMenu({ onClose }: { onClose: () => void }) {
+  const { api, t, serverUrl } = useSession();
+  const [kind, setKind] = useState<'movies' | 'shows'>('movies');
+  const genres = useQuery({
+    queryKey: [serverUrl, 'genres', kind],
+    queryFn: () => api.get<Genre[]>(`/api/genres?type=${kind}`),
+    staleTime: 5 * 60_000,
+  });
+  const open = (href: string) => {
+    onClose();
+    router.push(href as Href);
+  };
+  const tab = (value: 'movies' | 'shows', label: string) => (
+    <FocusPressable key={value} accessibilityRole="button" accessibilityState={{ selected: kind === value }} onPress={() => setKind(value)} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: kind === value ? colors.button : colors.raised }}>
+      <Text style={{ color: kind === value ? colors.buttonInk : colors.ink, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+    </FocusPressable>
+  );
+  return (
+    <View style={{ marginHorizontal: 16, marginBottom: 16, padding: 12, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surface }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {tab('movies', t('genres.movies'))}
+        {tab('shows', t('genres.shows'))}
+      </View>
+      {genres.isLoading ? (
+        <ActivityIndicator color={colors.accent} style={{ paddingVertical: 12 }} />
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {(genres.data ?? []).map((g) => (
+            <FocusPressable key={g.id} accessibilityRole="link" onPress={() => open(genreHref(kind, g.id))} style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 })}>
+              <Text style={{ color: colors.ink, fontSize: 13 }}>{g.name}</Text>
+            </FocusPressable>
+          ))}
+        </View>
+      )}
+      <FocusPressable accessibilityRole="link" onPress={() => open('/genres')} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
+        <Text style={{ color: colors.accent, fontWeight: '600' }}>{t('genres.all')} ›</Text>
+      </FocusPressable>
+    </View>
   );
 }
 
