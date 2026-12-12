@@ -1905,6 +1905,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   of op de tv bekeken.
 - Versie 0.20.31 in alle `package.json`'s, `app/app.json` (versionCode 20031) en beide lockfiles. Server, website en app
   veranderen, dus de release bouwt de APK en het `.aab`. Na de release: server, accountservice (website) en app bijwerken.
+- PR #220 aangemaakt 12 dec op verzoek van de eigenaar ("Maak maar de PR"); geen sessielink in de tekst. De eigenaar
+  merget zelf.
 
 ## Versie 0.19.11
 
