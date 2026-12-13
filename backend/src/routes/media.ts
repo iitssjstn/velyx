@@ -562,8 +562,13 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     } else if (preparing) void ctx.heavy.track(accountOf(request.user!), `keyframes:${keyframesKey(file)}`, () => ctx.hls.prepare(keyframesKey(file), loaded.abs)).catch(() => undefined);
     const expiresAt = playbackJwtExpiresAt(file.durationSec);
     const token = await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt, artwork: true, ...chain });
-    const directUrl = ctx.cloud.status().directAccess?.url ?? null;
+    const directAccess = ctx.cloud.status().directAccess;
+    const directUrl = directAccess?.url ?? null;
     const publicDirectUrl = directUrl && !isAccountControlUrl(directUrl, ctx.config.cloudUrl) ? directUrl : null;
+    // Cast from home: the TV is at home too, so it may play over the server's own name on the home
+    // network (it checks first that the name answers, and else keeps the public address).
+    const atHomeNow = isHomeRequest(request, ctx.settings.get().homeNetworks) || isSamePublicAddress(request.ip, directAccess?.publicIp);
+    const homeUrl = atHomeNow && publicDirectUrl && directAccess?.home?.url ? directAccess.home.url : null;
     const configuredServerUrl = ctx.settings.serverUrl();
     const publicServerUrl = configuredServerUrl && !isAccountControlUrl(configuredServerUrl, ctx.config.cloudUrl) ? configuredServerUrl : null;
     return {
@@ -573,6 +578,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       // is signed in to this server.
       serverId: ctx.settings.get().cloud?.serverId ?? null,
       directUrl: publicDirectUrl,
+      homeUrl,
       serverUrl: publicDirectUrl || publicServerUrl,
       decision: castDecision,
       // Load it on the TV once GET /api/cast/ready says so.

@@ -34,17 +34,28 @@ const seerrShow = {
   ],
 };
 
-function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null; unreadable?: boolean } = {}) {
+function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boolean; seasonOverview?: string; open?: boolean; download?: object | null; unreadable?: boolean; upcoming?: object[]; nextEpisode?: object; fetching?: object[]; announced?: object } = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : null });
-    if (url === '/api/shows/7') return new Response(JSON.stringify({ ...show, tmdbId: opts.tmdbId ?? null, nextAirDate: opts.nextAirDate ?? null }), { status: 200 });
+    if (url === '/api/shows/7')
+      return new Response(
+        JSON.stringify({
+          ...show,
+          tmdbId: opts.tmdbId ?? null,
+          nextAirDate: opts.nextAirDate ?? null,
+          nextEpisode: opts.nextEpisode ?? null,
+          seasons: show.seasons.map((x) => (x.seasonNumber === 2 && opts.upcoming ? { ...x, missingCount: opts.upcoming.length, totalCount: x.episodeCount + opts.upcoming.length } : x)).concat(opts.announced ? [opts.announced as typeof show.seasons[number]] : []),
+        }),
+        { status: 200 },
+      );
+    if (url === '/api/shows/7/seasons/2/fetching') return new Response(JSON.stringify({ episodes: opts.fetching ?? [] }), { status: 200 });
     if (url === '/api/seerr') return new Response(JSON.stringify({ enabled: opts.seerr ?? false }), { status: 200 });
     if (url === '/api/seerr/tv/1399/open') return new Response(JSON.stringify({ open: opts.open ?? true }), { status: 200 });
     if (url === '/api/seerr/tv/1399/download') return new Response(JSON.stringify({ download: opts.download ?? null }), { status: 200 });
     if (url === '/api/seerr/tv/1399') return new Response(JSON.stringify(seerrShow), { status: 200 });
     if (url === '/api/seerr/requests') return new Response(JSON.stringify({ id: 3, title: 'Reacher', state: 'requested' }), { status: 200 });
-    if (url === '/api/shows/7/seasons/2') return new Response(JSON.stringify({ ...season2, overview: opts.seasonOverview ?? null, episodes: season2.episodes.map((e) => (opts.unreadable && e.episodeNumber === 5 ? { ...e, unreadable: true } : e)) }), { status: 200 });
+    if (url === '/api/shows/7/seasons/2') return new Response(JSON.stringify({ ...season2, upcoming: opts.upcoming ?? [], overview: opts.seasonOverview ?? null, episodes: season2.episodes.map((e) => (opts.unreadable && e.episodeNumber === 5 ? { ...e, unreadable: true } : e)) }), { status: 200 });
     if (url.includes('/similar')) return new Response(JSON.stringify([]), { status: 200 });
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }));
@@ -59,6 +70,56 @@ function setup(opts: { nextAirDate?: string | null; tmdbId?: number; seerr?: boo
   );
   return calls;
 }
+
+const dayFromNow = (n: number) => {
+  const d = new Date(Date.now() + n * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const missing = (n: number, airDate: string | null, still: string | null = '/s.jpg') => ({ seasonNumber: 2, episodeNumber: n, title: `Coming ${n}`, overview: n === 8 ? null : `About ${n}`, airDate, runtime: 50, stillPath: still });
+
+describe('episodes that are not here yet', () => {
+  it('lists them under the episodes, lighter and without Play, with when they air', async () => {
+    setup({
+      upcoming: [missing(6, dayFromNow(-3)), missing(7, dayFromNow(4)), missing(8, dayFromNow(11), null)],
+      nextEpisode: { seasonNumber: 2, episodeNumber: 7, title: 'Coming 7', airDate: dayFromNow(4) },
+    });
+    const list = await screen.findByRole('list', { name: 'Not on the server yet' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByText('Aired 3 days ago')).toBeTruthy();
+    expect(within(rows[0]).getByText('Not here yet')).toBeTruthy();
+    expect(within(rows[1]).getByText('In 4 days')).toBeTruthy();
+    expect(within(rows[2]).getByText('No picture yet')).toBeTruthy();
+    expect(within(rows[2]).getByText('No description yet.')).toBeTruthy();
+    // Nothing to play or mark as watched.
+    expect(within(list).queryByRole('link')).toBeNull();
+    expect(within(list).queryByRole('button')).toBeNull();
+    // The season says how many there are and that it is partly here; the page names the next one.
+    expect(screen.getByText(/11 episodes · 8 on the server/)).toBeTruthy();
+    expect(screen.getByText('Partly available')).toBeTruthy();
+    expect(screen.getByText('S02E07 · Coming 7')).toBeTruthy();
+  });
+
+  it('says where Sonarr is with an episode that aired', async () => {
+    setup({
+      upcoming: [missing(6, dayFromNow(-3)), missing(7, dayFromNow(-20)), missing(8, dayFromNow(-30))],
+      fetching: [
+        { episodeNumber: 6, state: 'fetching', download: { fraction: 0.4, status: 'downloading' } },
+        { episodeNumber: 7, state: 'wanted' },
+        { episodeNumber: 8, state: 'unmonitored' },
+      ],
+    });
+    expect(await screen.findByText('Fetching 40%')).toBeTruthy();
+    expect(screen.getByText('Sonarr is looking')).toBeTruthy();
+    expect(screen.getByText('Not followed by Sonarr')).toBeTruthy();
+  });
+
+  it('shows a season that is only announced as a tab with when it starts', async () => {
+    setup({ announced: { id: null, announced: true, seasonNumber: 3, name: 'Season 3', overview: null, airDate: dayFromNow(30), posterPath: null, episodeCount: 0, watchedCount: 0, percentWatched: 0, missingCount: 8, totalCount: 8 } });
+    const tab = await screen.findByRole('tab', { name: /Season 3/ });
+    expect(within(tab).getByText(/^From /)).toBeTruthy();
+  });
+});
 
 describe('series page', () => {
   it('says when the next episode airs, in small grey under the facts, and nothing without a date', async () => {

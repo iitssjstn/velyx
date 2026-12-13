@@ -27,6 +27,9 @@ const itemSchema = z.object({
   tvdbId: z.number().int().nullable().optional(),
 });
 const episodeSchema = z.array(z.object({ id: z.number().int().positive(), seasonNumber: z.number().int(), episodeNumber: z.number().int() })).max(20_000);
+const seasonEpisodesSchema = z
+  .array(z.object({ id: z.number().int().positive(), seasonNumber: z.number().int(), episodeNumber: z.number().int(), monitored: z.boolean().optional(), hasFile: z.boolean().optional() }).passthrough())
+  .max(5000);
 const itemsSchema = z.array(itemSchema).max(10_000);
 const statusSchema = z.object({ version: z.string().max(80).optional() });
 const profilesSchema = z.array(z.object({ id: z.number().int().positive(), name: z.string().max(200) })).max(500);
@@ -45,7 +48,8 @@ const queueSchema = z.object({
         trackedDownloadStatus: z.string().max(80).nullable().optional(),
         estimatedCompletionTime: z.string().max(80).nullable().optional(),
         seasonNumber: z.number().int().nullable().optional(),
-        episode: z.object({ seasonNumber: z.number().int().optional() }).nullable().optional(),
+        episodeId: z.number().int().nullable().optional(),
+        episode: z.object({ seasonNumber: z.number().int().optional(), episodeNumber: z.number().int().optional() }).nullable().optional(),
       }),
     )
     .max(5000),
@@ -54,6 +58,12 @@ const queueSchema = z.object({
 const QUEUE_FRESH_MS = 15_000;
 /** How long the list of what Sonarr or Radarr have is used before asking again. */
 const LIST_FRESH_MS = 60_000;
+
+/**
+ * Where Sonarr is with an episode that is not on the server: fetching it now (with how far), looking
+ * for it (it is followed), or not following it (it will not come by itself).
+ */
+export type EpisodeFetch = { state: 'fetching'; download: Download } | { state: 'wanted' } | { state: 'unmonitored' };
 
 export interface ArrChoice {
   id: number;
@@ -85,6 +95,7 @@ export function normalizeArrUrl(value: string, name = 'Sonarr/Radarr'): string {
 export class ArrService {
   private lists = new Map<ArrServiceName, { at: number; items: Promise<ArrItem[]> }>();
   private queues = new Map<ArrServiceName, { at: number; queue: Promise<QueueRecord[]> }>();
+  private seasonStates = new Map<string, { at: number; states: Promise<Map<number, EpisodeFetch>> }>();
 
   constructor(private readonly deps: { settings: SettingsService; fetchImpl?: FetchLike; now?: () => number }) {}
 
@@ -105,6 +116,7 @@ export class ArrService {
   forget(): void {
     this.lists.clear();
     this.queues.clear();
+    this.seasonStates.clear();
   }
 
   async qualityProfiles(service: ArrServiceName): Promise<ArrChoice[]> {
@@ -195,6 +207,12 @@ export class ArrService {
    * kept a few seconds; null when nothing of it is in the queue.
    */
   async progress(service: ArrServiceName, itemId: number): Promise<Download | null> {
+    const records = (await this.queue(service)).filter((r) => (service === 'radarr' ? r.movieId : r.seriesId) === itemId);
+    return downloadOf(records);
+  }
+
+  /** The queue of Sonarr or Radarr, kept a few seconds. */
+  private queue(service: ArrServiceName): Promise<QueueRecord[]> {
     let hit = this.queues.get(service);
     if (!hit || this.now() - hit.at > QUEUE_FRESH_MS) {
       const queue = this.fetchQueue(service);
@@ -202,8 +220,40 @@ export class ArrService {
       this.queues.set(service, hit);
       queue.catch(() => this.queues.delete(service));
     }
-    const records = (await hit.queue).filter((r) => (service === 'radarr' ? r.movieId : r.seriesId) === itemId);
-    return downloadProgress(records.map((r) => ({ size: r.size ?? undefined, sizeLeft: r.sizeleft ?? undefined, status: (r.trackedDownloadStatus === 'warning' || r.trackedDownloadStatus === 'error' ? 'warning' : r.status) ?? undefined, estimatedCompletionTime: r.estimatedCompletionTime ?? undefined, episode: { seasonNumber: r.episode?.seasonNumber ?? r.seasonNumber ?? undefined } })));
+    return hit.queue;
+  }
+
+  /**
+   * Per episode number of a season of a Sonarr series: fetching (from the queue), followed or not.
+   * Episodes Sonarr already has a file for are left out. Kept a few seconds per season.
+   */
+  async episodeStates(series: ArrItem, seasonNumber: number): Promise<Map<number, EpisodeFetch>> {
+    const key = `${series.id}:${seasonNumber}`;
+    let hit = this.seasonStates.get(key);
+    if (!hit || this.now() - hit.at > QUEUE_FRESH_MS) {
+      const states = this.loadEpisodeStates(series, seasonNumber);
+      hit = { at: this.now(), states };
+      this.seasonStates.set(key, hit);
+      states.catch(() => this.seasonStates.delete(key));
+      if (this.seasonStates.size > 200) this.seasonStates.delete(this.seasonStates.keys().next().value!);
+    }
+    return hit.states;
+  }
+
+  private async loadEpisodeStates(series: ArrItem, seasonNumber: number): Promise<Map<number, EpisodeFetch>> {
+    const parsed = seasonEpisodesSchema.safeParse(await this.saved('sonarr', `episode?seriesId=${series.id}&seasonNumber=${seasonNumber}`));
+    if (!parsed.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+    const queue = (await this.queue('sonarr')).filter((r) => r.seriesId === series.id);
+    const out = new Map<number, EpisodeFetch>();
+    for (const e of parsed.data) {
+      if (e.seasonNumber !== seasonNumber) continue;
+      const records = queue.filter((r) => r.episodeId === e.id || (r.episode?.seasonNumber === seasonNumber && r.episode?.episodeNumber === e.episodeNumber));
+      const download = records.length ? downloadOf(records) : null;
+      if (download) out.set(e.episodeNumber, { state: 'fetching', download });
+      else if (e.hasFile) continue;
+      else out.set(e.episodeNumber, series.monitored && e.monitored ? { state: 'wanted' } : { state: 'unmonitored' });
+    }
+    return out;
   }
 
   private async fetchQueue(service: ArrServiceName): Promise<QueueRecord[]> {
@@ -328,4 +378,8 @@ export class ArrService {
       throw new HttpError(502, `${name} returned an invalid response.`);
     }
   }
+}
+/** One download from queue records of Sonarr or Radarr. */
+function downloadOf(records: QueueRecord[]): Download | null {
+  return downloadProgress(records.map((r) => ({ size: r.size ?? undefined, sizeLeft: r.sizeleft ?? undefined, status: (r.trackedDownloadStatus === 'warning' || r.trackedDownloadStatus === 'error' ? 'warning' : r.status) ?? undefined, estimatedCompletionTime: r.estimatedCompletionTime ?? undefined, episode: { seasonNumber: r.episode?.seasonNumber ?? r.seasonNumber ?? undefined } })));
 }

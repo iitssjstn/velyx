@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SUBTITLE_STYLE } from './subtitleStyle';
-import { applyCastTextTrackStyle, castAddress, castLoadRequest, castTextTrackStyle, castTrackIds, loadCastWithCurrentSubtitle, openCastDialog, sessionUsable, tvFilePosition, followTv, tvMedia, tvSubtitleKey, tvChanged, type CastSession, type TvSeen } from './cast';
+import { applyCastTextTrackStyle, castAddress, castHome, castLoadRequest, castTextTrackStyle, castTrackIds, loadCastWithCurrentSubtitle, openCastDialog, sessionUsable, tvFilePosition, followTv, tvMedia, tvSubtitleKey, tvChanged, type CastSession, type TvSeen } from './cast';
 
 const url = (path: string) => `http://nas:3000${path.startsWith('/') ? path : `/${path}`}`;
 const session = (seek: 'range' | 'restart'): CastSession => ({
@@ -34,6 +34,20 @@ describe('casting from the app', () => {
     expect(request.mediaInfo.mediaTracks[1]).toEqual({ id: 2, type: 'text', subtype: 'subtitles', contentId: 'http://nas:3000/api/media/5/subtitles/3.vtt?cast=tok.en', contentType: 'text/vtt', name: 'Nederlands', language: 'nl' });
     expect(request.mediaInfo.streamType).toBe('BUFFERED');
     expect(request.mediaInfo.textTrackStyle).toMatchObject({ fontFamily: 'sans-serif', fontGenericFamily: 'sansSerif', fontScale: 1, foregroundColor: '#FFFFFFFF', backgroundColor: '#00000099', edgeType: 'outline', edgeColor: '#000000FF' });
+  });
+
+  it('gives the TV the home name when cast from home over the direct name', () => {
+    const direct = 'https://abc.media.vidalune.com:32400';
+    const home = 'https://abc-home.media.vidalune.com:32400';
+    const at = (path: string) => `${direct}${path}`;
+    const fromHome = castLoadRequest({ session: { ...session('range'), serverUrl: direct, directUrl: direct, homeUrl: home }, url: at, title: 'Dune', subtitle: null, artwork: null, at: 0, keyframe: null, subtitleKey: null });
+    expect(fromHome.request.mediaInfo.customData.vidalune.home).toEqual({ from: direct, to: home });
+    // Away (no home name), or over another address than the direct name: nothing.
+    expect(castLoadRequest({ session: { ...session('range'), serverUrl: direct, directUrl: direct, homeUrl: null }, url: at, title: 'Dune', subtitle: null, artwork: null, at: 0, keyframe: null, subtitleKey: null }).request.mediaInfo.customData.vidalune).not.toHaveProperty('home');
+    expect(castLoadRequest({ session: { ...session('range'), serverUrl: 'https://legacy.example.com', directUrl: null, homeUrl: home }, url, title: 'Dune', subtitle: null, artwork: null, at: 0, keyframe: null, subtitleKey: null }).request.mediaInfo.customData.vidalune).not.toHaveProperty('home');
+    expect(castHome(`${direct}/`, { homeUrl: `${home}/` })).toEqual({ from: direct, to: home });
+    expect(castHome(direct, { homeUrl: direct })).toBeUndefined();
+    expect(castHome(null, { homeUrl: home })).toBeUndefined();
   });
 
   it('maps saved app subtitle preferences to the Cast receiver style', () => {

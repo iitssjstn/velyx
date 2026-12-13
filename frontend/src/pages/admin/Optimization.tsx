@@ -73,7 +73,8 @@ function OptimizationSource() {
     enabled: kind === 'show',
     queryFn: () => api.get<ShowDetail>(`/api/shows/${id}`),
   });
-  const seasons = show.data?.seasons ?? [];
+  // Only seasons on the server (an announced season has nothing to optimise).
+  const seasons = (show.data?.seasons ?? []).filter((season) => !season.announced);
   const currentSeason = seasons.some((season) => season.seasonNumber === seasonNumber) ? seasonNumber : (seasons.find((season) => season.seasonNumber > 0) ?? seasons[0])?.seasonNumber;
   const season = useQuery({
     queryKey: ['show', id, 'season', currentSeason],

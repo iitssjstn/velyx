@@ -1,4 +1,5 @@
 import { ProgressSaver, progressTarget, START_SLACK_SEC } from './progress.js';
+import { homeChecker, preferHome } from './home.js';
 import { needsTracks, showsSplash, startOptions } from './screen.js';
 import { SubtitleLoad, barVisible, ccLabel, cueCss, fileTimes, formatTime } from './overlay.js';
 import {
@@ -154,9 +155,16 @@ const prepare = (request) => {
 
 // A load the TV starts itself (next episode, other audio) is prepared before it goes out.
 let ownLoad = null;
-player.setMessageInterceptor(MessageType.LOAD, (request) => {
-  if (ownLoad && request.media?.contentId === ownLoad) ownLoad = null;
-  else prepare(request);
+const homeAnswers = homeChecker();
+player.setMessageInterceptor(MessageType.LOAD, async (request) => {
+  if (ownLoad && request.media?.contentId === ownLoad) {
+    ownLoad = null;
+    return request;
+  }
+  // A sender at home: over the home network when the server's home name answers (see home.js). The
+  // TV's own loads after it follow, as they use the address this one ends up with.
+  await preferHome(request, homeAnswers);
+  prepare(request);
   return request;
 });
 

@@ -86,6 +86,8 @@ export interface ShowCard {
   showAddedAt?: number;
   /** When the next episode airs (YYYY-MM-DD); null or missing when none is planned. */
   nextAirDate?: string | null;
+  /** The next episode to air, with its number and title (from TMDB). */
+  nextEpisode?: { seasonNumber: number; episodeNumber: number; title: string | null; airDate: string | null } | null;
   seasonCount: number;
   episodeCount: number;
   watchedCount: number;
@@ -283,7 +285,14 @@ export interface MovieDetail {
 }
 
 export interface SeasonSummary {
-  id: number;
+  /** Null for a season that is not on the server yet (only announced by TMDB). */
+  id: number | null;
+  /** Only known from TMDB: nothing of it is here. */
+  announced?: boolean;
+  /** Episodes TMDB lists that are not here (yet). */
+  missingCount?: number;
+  /** Episodes here plus the missing ones. */
+  totalCount?: number;
   seasonNumber: number;
   name: string;
   overview: string | null;
@@ -306,6 +315,8 @@ export interface ShowDetail {
   status: string | null;
   /** When the next episode airs (YYYY-MM-DD); null or missing when none is planned. */
   nextAirDate?: string | null;
+  /** The next episode to air, with its number and title (from TMDB). */
+  nextEpisode?: { seasonNumber: number; episodeNumber: number; title: string | null; airDate: string | null } | null;
   network: string | null;
   rating: number | null;
   minAge?: number | null;
@@ -350,13 +361,27 @@ export interface EpisodeSummary {
   unreadable?: boolean;
 }
 
+/** An episode TMDB has that is not on the server: announced, or aired and not fetched yet. */
+export interface UpcomingEpisode {
+  seasonNumber: number;
+  episodeNumber: number;
+  title: string | null;
+  overview: string | null;
+  airDate: string | null;
+  runtime: number | null;
+  stillPath: string | null;
+}
+
 export interface SeasonDetail {
-  id: number;
+  /** Null for a season that is only announced. */
+  id: number | null;
   seasonNumber: number;
   name: string | null;
   overview: string | null;
   posterPath: string | null;
   episodes: EpisodeSummary[];
+  /** Episodes of this season that are not here (yet), in order. */
+  upcoming?: UpcomingEpisode[];
 }
 
 export interface EpisodeDetail {

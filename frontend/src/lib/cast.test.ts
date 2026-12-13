@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { applyCastSubtitleStyle, castBase, castTextTrackStyle, castUrl } from './cast';
+import { applyCastSubtitleStyle, castBase, castHome, castTextTrackStyle, castUrl } from './cast';
+
+describe('castHome', () => {
+  it('moves the direct name to the home name, only when there is one', () => {
+    expect(castHome('https://abc.media.vidalune.com:32400', { homeUrl: 'https://abc-home.media.vidalune.com:32400/' })).toEqual({ from: 'https://abc.media.vidalune.com:32400', to: 'https://abc-home.media.vidalune.com:32400' });
+    expect(castHome('https://abc.media.vidalune.com:32400', { homeUrl: null })).toBeUndefined();
+    expect(castHome(null, { homeUrl: 'https://abc-home.media.vidalune.com:32400' })).toBeUndefined();
+  });
+});
 
 describe('cast addresses', () => {
   const s = { directUrl: 'https://server.media.vidalune.com:32400', serverUrl: 'http://192.168.1.10:3000/' };

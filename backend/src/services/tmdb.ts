@@ -73,7 +73,8 @@ export interface TmdbTvDetails {
   overview?: string;
   first_air_date?: string;
   status?: string;
-  next_episode_to_air?: { air_date?: string | null } | null;
+  next_episode_to_air?: { air_date?: string | null; season_number?: number; episode_number?: number; name?: string } | null;
+  last_episode_to_air?: { air_date?: string | null; season_number?: number; episode_number?: number } | null;
   vote_average?: number;
   vote_count?: number;
   poster_path?: string | null;

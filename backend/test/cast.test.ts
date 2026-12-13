@@ -115,6 +115,28 @@ describe('casting to a Chromecast', () => {
     expect(castPath('/api/subtitles/9.vtt')).toEqual({ subtitleId: 9, table: 'subtitles' });
   });
 
+  it('gives a cast from home the home name, so the TV can play over the home network', async () => {
+    const { admin, dune } = await setup();
+    env.ctx.settings.update({
+      cloud: {
+        serverId: 'server-id',
+        secret: 'server-secret-at-least-20-characters',
+        account: 'justin@example.com',
+        directAccess: { configured: true, hostname: 'server.media.vidalune.com', publicIp: null, port: 32400, dnsReady: true, tlsReady: true, portOpen: true, checkedAt: Date.now(), url: 'https://server.media.vidalune.com:32400', localEndpoints: [], home: { hostname: 'server-home.media.vidalune.com', address: '192.168.1.50', port: 32400, dnsReady: true } },
+        directTlsReady: true,
+        homeTlsReady: true,
+      },
+    });
+    const home = (await session(admin, dune.id)).json();
+    expect(home).toMatchObject({ directUrl: 'https://server.media.vidalune.com:32400', homeUrl: 'https://server-home.media.vidalune.com:32400' });
+    // Away from home the TV is not on the home network: no home name.
+    const away = await env.app.inject({ method: 'POST', url: '/api/cast/session', headers: { cookie: admin }, payload: { fileId: dune.id }, remoteAddress: '198.51.100.9' });
+    expect(away.json().homeUrl).toBeNull();
+    // Without the home name in the certificate there is none either.
+    env.ctx.cloud.setHomeTlsReady(false);
+    expect((await session(admin, dune.id)).json().homeUrl).toBeNull();
+  });
+
   it('opens a subtitle only when the table the address names has it for the cast file', async () => {
     const { admin, dune, arrival } = await setup();
     // The same id in both tables: an online subtitle of Dune, a local subtitle of Arrival.
