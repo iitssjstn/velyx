@@ -96,6 +96,7 @@ describe('deleting a title', () => {
   });
   it('says what happened', () => {
     expect(deleteNotice({ deleted: 1, failed: [], via: 'radarr', request: 'cleared' }, 'Heat', nl)).toBe('“Heat” verwijderd.');
-    expect(deleteNotice({ deleted: 1, failed: [{ path: 'a.mkv', error: 'Alleen-lezen' }], via: null, request: null }, 'Heat', nl)).toBe('1 bestand(en) verwijderd; 1 konden niet verwijderd worden: Alleen-lezen');
+    expect(deleteNotice({ deleted: 1, failed: [{ path: 'a.mkv', error: 'Alleen-lezen' }], via: null, request: null }, 'Heat', nl)).toBe('1 bestand(en) verwijderd; 1 konden niet verwijderd worden: a.mkv: Alleen-lezen');
+    expect(deleteNotice({ deleted: 0, failed: [{ path: '/media/films/Heat (1995)/Heat.mkv', error: 'Kapot' }], via: null, request: null }, 'Heat', nl)).toContain('Heat.mkv: Kapot');
   });
 });

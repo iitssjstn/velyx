@@ -3,7 +3,7 @@ import path from 'node:path';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { cleanupDecisions, cleanupPlanned, episodes, libraries, mediaFiles, movies, shows, userLibraries, users, watchProgress } from '../db/schema.js';
-import { resolveMediaPath } from './paths.js';
+import { isInside, realpathOrNull, resolveMediaPath } from './paths.js';
 import { removeCopiesBeside } from './optimized-copy.js';
 import { tr, type Language } from '../i18n/index.js';
 import { DEFAULT_CLEANUP_RULES, type CleanupRules, type CustomCleanupRule } from './settings.js';
@@ -327,9 +327,16 @@ export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> |
       fail('This file is not a clean-up suggestion (any more).');
       continue;
     }
+    // The optimizer's copy next to it goes too.
+    const done = () => {
+      removeCopiesBeside(db, [id]);
+      results.push({ fileId: id, libraryId: row.f.libraryId, path: row.f.path, size: row.f.size, ok: true, error: null });
+    };
     const abs = resolveMediaPath(row.root, row.f.path);
     if (!abs) {
-      fail('The file was not found inside its library folder.');
+      // Already gone (Radarr/Sonarr deleted it a moment ago, or someone by hand): that is what was asked.
+      if (alreadyGone(row.root, row.f.path)) done();
+      else fail('The file was not found inside its library folder.');
       continue;
     }
     try {
@@ -338,18 +345,35 @@ export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> |
         continue;
       }
       fs.accessSync(path.dirname(abs), fs.constants.W_OK);
-    } catch {
-      fail('The library folder is read-only. Mount it without :ro to allow deleting.');
+    } catch (err) {
+      if (isMissing(err)) done();
+      else fail('The library folder is read-only. Mount it without :ro to allow deleting.');
       continue;
     }
     try {
       fs.unlinkSync(abs);
-      // The optimizer's copy next to it goes too.
-      removeCopiesBeside(db, [id]);
-      results.push({ fileId: id, libraryId: row.f.libraryId, path: row.f.path, size: row.f.size, ok: true, error: null });
+      done();
     } catch (err) {
-      fail('Could not delete the file: {reason}', { reason: (err as NodeJS.ErrnoException).code ?? (err as Error).message });
+      if (isMissing(err)) done();
+      else fail('Could not delete the file: {reason}', { reason: (err as NodeJS.ErrnoException).code ?? (err as Error).message });
     }
   }
   return results;
+}
+
+const isMissing = (err: unknown) => ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException)?.code ?? '');
+
+/**
+ * True when a file is simply not there any more, inside a library folder that is there. A missing
+ * library folder (a NAS that is not mounted) is not "gone": then nothing was deleted.
+ */
+function alreadyGone(libraryRoot: string, filePath: string): boolean {
+  const root = realpathOrNull(libraryRoot);
+  if (!root || !(isInside(libraryRoot, filePath) || isInside(root, filePath))) return false;
+  try {
+    fs.lstatSync(filePath);
+    return false;
+  } catch (err) {
+    return isMissing(err);
+  }
 }
