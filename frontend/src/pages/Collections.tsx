@@ -77,9 +77,14 @@ export function CollectionForm({ initial, onDone }: { initial?: CollectionSummar
   );
 }
 
-/** Link to the Browse page with a smart collection's filters. */
-export function smartHref(c: Pick<SmartCollection, 'kind' | 'query'>): string {
-  const qs = new URLSearchParams(c.query).toString();
+/**
+ * Link to the Browse page with a smart collection's filters. A saved one also carries its id
+ * (`smart`), so an admin can change its filter there; the list itself ignores it.
+ */
+export function smartHref(c: Pick<SmartCollection, 'kind' | 'query'> & Partial<Pick<SmartCollection, 'id' | 'custom'>>): string {
+  const params = new URLSearchParams(c.query);
+  if (c.custom && c.id != null) params.set('smart', String(c.id));
+  const qs = params.toString();
   return `/${c.kind}${qs ? `?${qs}` : ''}`;
 }
 

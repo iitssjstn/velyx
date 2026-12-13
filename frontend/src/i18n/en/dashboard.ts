@@ -77,7 +77,7 @@ export const dashboard = {
   cpuSystem: 'CPU (system)',
   cpuVidalune: 'CPU (Vidalune)',
   diskLoad: 'Disks (this computer)',
-  diskLoadDetail: '{busy}% · Read {read}/s · write {write}/s',
+  diskLoadDetail: 'Read {read}/s · write {write}/s',
   memory: 'Memory',
   memoryDetail: '{used} of {total} · Vidalune {velyx}',
   versionUptime: 'v{version} · up {uptime}',

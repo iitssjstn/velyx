@@ -33,6 +33,7 @@ export const audit: Messages['audit'] = {
     cacheCleared: 'Cache gewist',
     collectionCreated: 'Collectie aangemaakt',
     collectionDeleted: 'Collectie verwijderd',
+    collectionUpdated: 'Collectie gewijzigd',
     cleanupDeleted: 'Bestand verwijderd bij opschonen',
     titleDeleted: 'Titel verwijderd vanaf de pagina',
     historyImported: 'Kijkgeschiedenis overgenomen van een andere server',

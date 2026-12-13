@@ -34,6 +34,12 @@ export function seasonsOf(row: Pick<Row, 'seasons'>): number[] | null {
   }
 }
 
+/** A quality profile and/or folder of Radarr/Sonarr chosen for one request, instead of the usual ones. */
+export interface RequestChoice {
+  qualityProfileId?: number;
+  rootFolder?: string;
+}
+
 /**
  * Requests without Seerr: Vidalune keeps them itself, an administrator approves them (or they are
  * approved straight away), and approved ones go to Radarr (movies) or Sonarr (shows) with the profile
@@ -145,27 +151,40 @@ export class RequestDesk {
     return this.handler('movie') === 'vidalune' || this.handler('tv') === 'vidalune';
   }
 
+  /** Throws unless Radarr/Sonarr really have the quality profile and folder an administrator chose for this request. */
+  async checkChoice(row: Row, choice: RequestChoice): Promise<void> {
+    const service = serviceFor(row.mediaType);
+    const name = service === 'sonarr' ? 'Sonarr' : 'Radarr';
+    if (!this.arr.configured(service)) throw new HttpError(409, `${name} is not connected.`);
+    const [profiles, folders] = await Promise.all([this.arr.qualityProfiles(service), this.arr.rootFolders(service)]);
+    if (choice.qualityProfileId && !profiles.some((p) => p.id === choice.qualityProfileId)) throw new HttpError(400, `${name} has no such quality profile.`);
+    if (choice.rootFolder && !folders.some((f) => f.path === choice.rootFolder)) throw new HttpError(400, `${name} has no such folder.`);
+  }
+
   /**
-   * Sends a request of Vidalune's to Radarr or Sonarr. On success it is approved; when that fails the
-   * request is marked failed with the reason (an administrator can try again) and the error is thrown.
+   * Sends a request of Vidalune's to Radarr or Sonarr, with the usual quality profile and folder or
+   * the ones chosen for it (`choice`). On success it is approved; when that fails the request is
+   * marked failed with the reason (an administrator can try again) and the error is thrown.
    */
-  async send(row: Row): Promise<Row> {
+  async send(row: Row, choice?: RequestChoice): Promise<Row> {
     const service = serviceFor(row.mediaType);
     const now = Date.now();
     try {
-      if (!this.ready(service)) throw new HttpError(409, `${service === 'sonarr' ? 'Sonarr' : 'Radarr'} is not set up for requests. Choose a quality profile and folder under Admin → Integrations.`);
-      const target = this.settings.get().requests[service];
-      const to = { qualityProfileId: target.qualityProfileId!, rootFolder: target.rootFolder };
+      const saved = this.settings.get().requests[service];
+      const to = { qualityProfileId: choice?.qualityProfileId ?? saved?.qualityProfileId ?? null, rootFolder: choice?.rootFolder ?? saved?.rootFolder ?? '' };
+      if (!this.arr.configured(service) || !to.qualityProfileId || !to.rootFolder) {
+        throw new HttpError(409, `${service === 'sonarr' ? 'Sonarr' : 'Radarr'} is not set up for requests. Choose a quality profile and folder under Admin → Integrations.`);
+      }
       if (row.mediaType === 'movie') {
         const m = await this.tmdb.movie(row.tmdbId);
-        await this.arr.addMovie({ tmdbId: row.tmdbId, title: m.title ?? row.title, year: yearOf(m.release_date) }, to);
+        await this.arr.addMovie({ tmdbId: row.tmdbId, title: m.title ?? row.title, year: yearOf(m.release_date) }, { qualityProfileId: to.qualityProfileId, rootFolder: to.rootFolder });
       } else {
         const s = await this.tmdb.show(row.tmdbId);
         const tvdbId = s.external_ids?.tvdb_id;
         if (!tvdbId) throw new HttpError(409, 'Sonarr cannot add this show: TMDB does not know its TVDB id.');
         const all = (s.seasons ?? []).map((x) => x.season_number).filter((n): n is number => Number.isInteger(n) && n > 0);
         const wanted = seasonsOf(row) ?? all;
-        await this.arr.addSeries({ tvdbId, title: s.name ?? row.title, year: yearOf(s.first_air_date), seasons: all, anime: isAnime(s) }, wanted, to);
+        await this.arr.addSeries({ tvdbId, title: s.name ?? row.title, year: yearOf(s.first_air_date), seasons: all, anime: isAnime(s) }, wanted, { qualityProfileId: to.qualityProfileId, rootFolder: to.rootFolder });
       }
     } catch (err) {
       const reason = err instanceof HttpError ? err.message : (err as Error).message;

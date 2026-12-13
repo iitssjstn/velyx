@@ -13,8 +13,8 @@ import { accountOf, type SessionUser } from '../auth/sessions.js';
 
 const mediaType = z.enum(['movie', 'tv']);
 const tmdbId = z.coerce.number().int().positive().max(100_000_000);
-/** Requests one person may make per hour. */
-const REQUESTS_PER_HOUR = 20;
+/** Requests one person may make per hour, unless an administrator set another limit for the account. */
+export const REQUESTS_PER_HOUR = 20;
 /** How long what Seerr knows of a show's seasons is used for its page's button. */
 const SHOW_FRESH_MS = 5 * 60_000;
 /** Only asked again after this long (a list of requests does not ask Seerr for each one every time). */
@@ -249,8 +249,11 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const body = z.object({ mediaType, tmdbId, seasons: z.array(z.number().int().min(1).max(1000)).max(200).nullable().default(null) }).parse(request.body);
     const user = request.user!;
     const now = Date.now();
-    const mine = (recent.get(user.id) ?? []).filter((t) => t > now - 3_600_000);
-    if (mine.length >= REQUESTS_PER_HOUR) throw new HttpError(429, 'You made many requests in the last hour. Try again later.');
+    const mine = (recent.get(accountOf(user)) ?? []).filter((t) => t > now - 3_600_000);
+    // The account's own limit (profiles share it); null = the usual one, 0 = none.
+    const own = db.select({ limit: users.requestLimit }).from(users).where(eq(users.id, accountOf(user))).get()?.limit ?? null;
+    const limit = own ?? REQUESTS_PER_HOUR;
+    if (limit > 0 && mine.length >= limit) throw new HttpError(429, 'You made many requests in the last hour. Try again later.');
     // Title and poster from the catalog itself (never taken from the browser).
     let d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
     // A movie here is here; of a show, only the seasons that are here (the others can be requested).
@@ -437,19 +440,29 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.post<{ Params: { id: string; action: string } }>('/api/admin/seerr/requests/:id/:action', { preHandler: requireAdmin }, async (request) => {
     const id = parseId(request.params.id);
     const { action } = z.object({ action: z.enum(['approve', 'decline']) }).strict().parse({ action: request.params.action });
-    // Declining may say why (shown to whoever asked); approving takes nothing.
+    // Declining may say why (shown to whoever asked); approving a request of Vidalune's may choose
+    // another quality profile or folder of Radarr/Sonarr than the usual ones, for this request only.
     const body = z
-      .object({ reason: z.string().trim().max(300).optional() })
+      .object({
+        reason: z.string().trim().max(300).optional(),
+        qualityProfileId: z.number().int().positive().optional(),
+        rootFolder: z.string().trim().min(1).max(1000).optional(),
+      })
       .strict()
       .parse(request.body ?? {});
     const reason = action === 'decline' && body.reason ? body.reason : null;
     const row = db.select().from(seerrRequests).where(eq(seerrRequests.id, id)).get();
     if (!row) throw new HttpError(404, 'Request not found.');
+    const choice = body.qualityProfileId !== undefined || body.rootFolder !== undefined ? { qualityProfileId: body.qualityProfileId, rootFolder: body.rootFolder } : null;
+    if (choice) {
+      if (action !== 'approve' || row.via !== 'vidalune') throw new HttpError(400, 'A quality profile or folder can only be chosen when approving a request that Vidalune sends to Radarr or Sonarr.');
+      await ctx.requests.checkChoice(row, choice);
+    }
     if (row.via === 'vidalune') {
       // Waiting, or failed before (tried again); what is under way already is not sent twice.
       if (row.state !== 'requested' && row.state !== 'failed' && !(action === 'decline' && row.state === 'approved')) throw new HttpError(409, 'This request was handled already.');
       let next: typeof row;
-      if (action === 'approve') next = await ctx.requests.send(row);
+      if (action === 'approve') next = await ctx.requests.send(row, choice ?? undefined);
       else {
         const now = Date.now();
         db.update(seerrRequests).set({ state: 'declined', declineReason: reason, updatedAt: now }).where(eq(seerrRequests.id, id)).run();
@@ -458,7 +471,12 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
       }
       forget(row.mediaType, row.tmdbId);
       ctx.discover.forget();
-      ctx.audit.record(action === 'approve' ? 'seerr.approved' : 'seerr.declined', { actor: request.user, ip: request.ip, target: row.title });
+      ctx.audit.record(action === 'approve' ? 'seerr.approved' : 'seerr.declined', {
+        actor: request.user,
+        ip: request.ip,
+        target: row.title,
+        detail: choice ? [choice.qualityProfileId ? `profile ${choice.qualityProfileId}` : null, choice.rootFolder ? `folder ${choice.rootFolder}` : null].filter(Boolean).join(', ') : undefined,
+      });
       return view(next);
     }
     if (row.seerrId === null) throw new HttpError(404, 'Seerr no longer has this request.');

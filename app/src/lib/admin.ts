@@ -104,6 +104,26 @@ export interface AdminUser {
   disabled: boolean;
   lastLoginAt: number | null;
   seerrAccess: boolean;
+  /** Requests per hour for this account: null = the usual 20, 0 = no limit. */
+  requestLimit?: number | null;
+}
+
+/** The usual number of requests per hour (same as the server). */
+export const REQUESTS_PER_HOUR = 20;
+
+/** The choices for "requests per hour", as chip values: 'usual', a number, or '0' for no limit. */
+export function requestLimitChoices(current: number | null | undefined): string[] {
+  const base = [1, 5, 10, 50, 100];
+  const numbers = current != null && current > 0 && !base.includes(current) ? [...base, current].sort((a, b) => a - b) : base;
+  return ['usual', ...numbers.map(String), '0'];
+}
+
+/** The chip value for a stored limit, and back. */
+export function requestLimitValue(limit: number | null | undefined): string {
+  return limit == null ? 'usual' : String(limit);
+}
+export function requestLimitFrom(value: string): number | null {
+  return value === 'usual' ? null : Number(value);
 }
 
 export interface AdminNotification {
@@ -130,13 +150,22 @@ export function showsAdminTab(user: { role: string } | null, tv: boolean): boole
   return !tv && user?.role === 'admin';
 }
 
-export type RequestAction = 'approve' | 'decline' | 'cancel';
+/** A quality profile and folder of Radarr/Sonarr chosen for one request (POST …/approve). */
+export interface RequestChoice {
+  qualityProfileId: number;
+  rootFolder: string;
+}
 
-/** What an administrator can do with a request: one waiting for approval can be approved or declined. */
+export type RequestAction = 'approve' | 'approveWith' | 'decline' | 'cancel';
+
+/**
+ * What an administrator can do with a request: one waiting for approval can be approved or declined.
+ * One that Vidalune sends to Radarr/Sonarr can also be approved with another profile or folder.
+ */
 export function requestActions(state: RequestState, via: 'seerr' | 'vidalune' = 'seerr'): RequestAction[] {
-  if (state === 'requested') return ['approve', 'decline', 'cancel'];
+  if (state === 'requested') return via === 'vidalune' ? ['approve', 'approveWith', 'decline', 'cancel'] : ['approve', 'decline', 'cancel'];
   // Vidalune could not send it to Sonarr/Radarr: approving tries again.
-  if (state === 'failed' && via === 'vidalune') return ['approve', 'cancel'];
+  if (state === 'failed' && via === 'vidalune') return ['approve', 'approveWith', 'cancel'];
   if (state === 'available' || state === 'removed') return [];
   return ['cancel'];
 }
@@ -213,8 +242,9 @@ export function uptime(sec: number): string {
   return `${min} min`;
 }
 
-/** The disk-load meter on the admin tab: its fill and "Read 12 MB/s · write 512 KB/s", or null without a reading. */
-export function diskLoadMeter(load: AdminDashboard['diskLoad']): { fraction: number; read: string; write: string } | null {
+/** The disk-load meter on the admin tab: its fill, "42%" for the right of the row and the read/write speeds for the line below, or null without a reading. */
+export function diskLoadMeter(load: AdminDashboard['diskLoad']): { fraction: number; percent: string; read: string; write: string } | null {
   if (!load) return null;
-  return { fraction: Math.max(0, Math.min(1, load.busy / 100)), read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) };
+  const fraction = Math.max(0, Math.min(1, load.busy / 100));
+  return { fraction, percent: `${Math.round(fraction * 100)}%`, read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) };
 }

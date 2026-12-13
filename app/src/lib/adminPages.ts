@@ -96,6 +96,7 @@ const AUDIT_ACTIONS: Record<string, Record<Language, string>> = {
   'cache.cleared': { en: 'Cleared cache', nl: 'Cache gewist' },
   'collection.created': { en: 'Created collection', nl: 'Collectie aangemaakt' },
   'collection.deleted': { en: 'Deleted collection', nl: 'Collectie verwijderd' },
+  'collection.updated': { en: 'Changed collection', nl: 'Collectie gewijzigd' },
   'cleanup.deleted': { en: 'Deleted a file during clean-up', nl: 'Bestand verwijderd bij opschonen' },
   'title.deleted': { en: 'Deleted a title from its page', nl: 'Titel verwijderd vanaf de pagina' },
   'history.imported': { en: 'Brought watch history from another server', nl: 'Kijkgeschiedenis overgenomen van een andere server' },

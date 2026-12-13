@@ -136,6 +136,32 @@ describe('requests through Seerr', () => {
     expect(screen.queryByRole('button', { name: 'Approve the request for The Matrix' })).toBeNull();
   });
 
+  it('lets an administrator approve one of Vidalune\'s requests with another quality profile or folder', async () => {
+    role = 'admin';
+    const calls = setup(<RequestsPage />, (_method, url) => {
+      if (url === '/api/seerr') return { enabled: true };
+      if (url === '/api/admin/seerr/requests') return [
+        { id: 9, mediaType: 'movie', tmdbId: 603, title: 'The Matrix', posterPath: null, state: 'requested', createdAt: 0, user: 'anna', via: 'vidalune' },
+        { id: 10, mediaType: 'movie', tmdbId: 604, title: 'Through Seerr', posterPath: null, state: 'requested', createdAt: 0, user: 'anna', via: 'seerr' },
+      ];
+      if (url === '/api/admin/requests') return { radarr: { qualityProfileId: 4, rootFolder: '/movies' }, sonarr: { qualityProfileId: 6, rootFolder: '/tv' } };
+      if (url === '/api/admin/requests/radarr/options') return { profiles: [{ id: 4, name: 'HD-1080p' }, { id: 6, name: 'Ultra-HD' }], folders: [{ path: '/movies' }, { path: '/movies-4k' }] };
+      return {};
+    });
+    // Not for a request that goes through Seerr.
+    await screen.findByRole('button', { name: 'Approve the request for Through Seerr' });
+    expect(screen.queryByRole('button', { name: 'Approve Through Seerr with another quality profile or folder' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve The Matrix with another quality profile or folder' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve “The Matrix”' });
+    // Starts on the usual ones.
+    const profile = (await within(dialog).findByLabelText('Quality profile')) as HTMLSelectElement;
+    await vi.waitFor(() => expect(profile.value).toBe('4'));
+    await userEvent.selectOptions(profile, 'Ultra-HD');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Folder'), '/movies-4k');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.call === 'POST /api/admin/seerr/requests/9/approve')?.body).toEqual({ qualityProfileId: 6, rootFolder: '/movies-4k' }));
+  });
+
   it('shows how far fetching a request is, in your list and on its page', async () => {
     const eta = Date.now() + 25 * 60_000 + 20_000;
     setup(<RequestsPage />, (_method, url) => {

@@ -161,17 +161,23 @@ function FilterPanel({ kind, source, params, genres, onApply, onClose }: { kind:
   );
 }
 
-/** Saves the current filters as a smart collection (admin). */
-function SaveSmartCollection({ kind, query, summary, onDone }: { kind: Kind; query: Record<string, string>; summary: string; onDone: () => void }) {
+/**
+ * Saves the current filters as a smart collection (admin). With `existing` (opened from a saved
+ * smart collection) it changes that one's filter and name, or saves them as a new one.
+ */
+export function SaveSmartCollection({ kind, query, summary, existing, onDone }: { kind: Kind; query: Record<string, string>; summary: string; existing?: { id: number; name: string } | null; onDone: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { t } = useT();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(existing?.name ?? '');
   const save = useMutation({
-    mutationFn: () => api.post('/api/collections/smart', { name: name.trim(), kind, query }),
-    onSuccess: () => {
+    mutationFn: (asNew: boolean) =>
+      existing && !asNew
+        ? api.put(`/api/collections/smart/${existing.id}`, { name: name.trim(), kind, query })
+        : api.post('/api/collections/smart', { name: name.trim(), kind, query }),
+    onSuccess: (_data, asNew) => {
       void qc.invalidateQueries({ queryKey: ['collections', 'smart'] });
-      toast.success(t('smart.saved'));
+      toast.success(existing && !asNew ? t('smart.updated') : t('smart.saved'));
       onDone();
       navigate('/collections');
     },
@@ -182,7 +188,7 @@ function SaveSmartCollection({ kind, query, summary, onDone }: { kind: Kind; que
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        save.mutate(false);
       }}
     >
       <p className="text-sm text-muted">{kind === 'movies' ? t('smart.explainMovies', { summary }) : t('smart.explainShows', { summary })}</p>
@@ -192,6 +198,9 @@ function SaveSmartCollection({ kind, query, summary, onDone }: { kind: Kind; que
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>{t('common.cancel')}</Button>
+        {existing && (
+          <Button variant="secondary" disabled={save.isPending || !name.trim()} onClick={() => save.mutate(true)}>{t('smart.saveAsNew')}</Button>
+        )}
         <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>
       </div>
     </form>
@@ -209,6 +218,14 @@ export function BrowsePage({ kind }: { kind: Kind }) {
   const sourceParam = params.get('source');
   const source: BrowseSource = sourceParam === 'library' || sourceParam === 'seerr' ? sourceParam : 'all';
   const [saving, setSaving] = useState(false);
+  // Opened from a saved smart collection: an admin can change its filter here.
+  const smartId = user?.role === 'admin' ? Number(params.get('smart')) || null : null;
+  const smartList = useQuery({
+    queryKey: ['collections', 'smart'],
+    queryFn: () => api.get<Array<{ id: number | null; name: string }>>('/api/collections/smart'),
+    enabled: smartId !== null,
+  });
+  const editing = smartId !== null ? (smartList.data?.find((c) => c.id === smartId) ?? null) : null;
   const title = kind === 'movies' ? t('nav.movies') : t('nav.tvShows');
   const query = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? undefined]));
   if (query.filter === 'all') query.filter = undefined;
@@ -349,7 +366,7 @@ export function BrowsePage({ kind }: { kind: Kind }) {
           </button>
           {user?.role === 'admin' && (
             <button type="button" onClick={() => setSaving(true)} className="ml-auto inline-flex items-center gap-1.5 px-2 text-sm text-muted hover:text-ink">
-              <Sparkles className="size-4" /> {t('smart.saveAs')}
+              <Sparkles className="size-4" /> {editing ? t('smart.update', { name: editing.name }) : t('smart.saveAs')}
             </button>
           )}
         </div>
@@ -404,12 +421,13 @@ export function BrowsePage({ kind }: { kind: Kind }) {
         </>
       )}
 
-      <Modal title={t('smart.new')} open={saving} onClose={() => setSaving(false)}>
+      <Modal title={editing ? t('smart.edit') : t('smart.new')} open={saving} onClose={() => setSaving(false)}>
         {saving && (
           <SaveSmartCollection
             kind={kind}
             query={Object.fromEntries([...FILTER_KEYS, 'sort', 'order'].flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])))}
             summary={chips.map((c) => c.label).join(' · ')}
+            existing={editing ? { id: editing.id!, name: editing.name } : null}
             onDone={() => setSaving(false)}
           />
         )}

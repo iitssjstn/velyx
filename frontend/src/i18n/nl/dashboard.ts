@@ -78,7 +78,7 @@ export const dashboard: Messages['dashboard'] = {
   cpuSystem: 'CPU (systeem)',
   cpuVidalune: 'CPU (Vidalune)',
   diskLoad: 'Schijven (deze computer)',
-  diskLoadDetail: '{busy}% · Lezen {read}/s · schrijven {write}/s',
+  diskLoadDetail: 'Lezen {read}/s · schrijven {write}/s',
   memory: 'Geheugen',
   memoryDetail: '{used} van {total} · Vidalune {velyx}',
   versionUptime: 'v{version} · draait {uptime}',

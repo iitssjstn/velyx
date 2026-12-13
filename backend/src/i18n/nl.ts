@@ -43,6 +43,8 @@ export const nl: Record<string, string> = {
   'Backup not found.': 'Back-up niet gevonden.',
   'Category not found.': 'Categorie niet gevonden.',
   'Collection not found.': 'Collectie niet gevonden.',
+  'Smart collection not found.': 'Slimme collectie niet gevonden.',
+  'A quality profile or folder can only be chosen when approving a request that Vidalune sends to Radarr or Sonarr.': 'Een kwaliteitsprofiel of map kies je alleen bij het goedkeuren van een aanvraag die Vidalune naar Radarr of Sonarr stuurt.',
   'Episode not found.': 'Aflevering niet gevonden.',
   'File not found.': 'Bestand niet gevonden.',
   'Favorite not found.': 'Favoriet niet gevonden.',

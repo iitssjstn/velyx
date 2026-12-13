@@ -39,6 +39,7 @@ export type AuditAction =
   | 'cache.cleared'
   | 'collection.created'
   | 'collection.deleted'
+  | 'collection.updated'
   | 'segments.edited'
   | 'segments.reset'
   | 'segments.analyze'

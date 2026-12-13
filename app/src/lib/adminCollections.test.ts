@@ -6,6 +6,7 @@ import {
   collectionKeys,
   EMPTY_SMART,
   editHref,
+  draftFrom,
   filterLines,
   inCollection,
   paramId,
@@ -139,5 +140,18 @@ describe('collections', () => {
       expect(MESSAGES.en[k]).toBeTruthy();
       expect(MESSAGES.nl[k]).toBeTruthy();
     }
+  });
+});
+
+describe('draftFrom', () => {
+  it('puts a saved filter back in the form and gives the same filter when saved again', () => {
+    const c = { kind: 'movies' as const, query: { filter: 'unwatched', genre: '28', resolution: '1080p', hdr: '1', yearFrom: '1990', yearTo: '1999', minRating: '7', maxRuntime: '95', sort: 'added' } };
+    const d = draftFrom(c);
+    expect(d).toMatchObject({ kind: 'movies', filter: 'unwatched', genre: '28', hdr: true, sort: 'added' });
+    expect(smartQuery(d)).toEqual(c.query);
+  });
+
+  it('starts from "everything" for a filter without rules', () => {
+    expect(draftFrom({ kind: 'shows', query: {} })).toEqual({ ...EMPTY_SMART, kind: 'shows' });
   });
 });

@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Search as SearchIcon, X } from 'lucide-react';
+import { Check, Search as SearchIcon, SlidersHorizontal, X } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { ConfirmModal } from '../components/Modal';
+import { ApproveWith, type RequestChoice } from '../components/ApproveWith';
 import { toast } from '../components/Toast';
 import { api } from '../lib/api';
 import { Button } from '../components/Button';
@@ -37,11 +38,15 @@ function AllRequests() {
   });
   const [declining, setDeclining] = useState<AdminRequest | null>(null);
   const [reason, setReason] = useState('');
+  // Approving one with another quality profile or folder of Radarr/Sonarr (Vidalune's requests only).
+  const [choosing, setChoosing] = useState<AdminRequest | null>(null);
   const decide = useMutation({
-    mutationFn: ({ r, action, why }: { r: AdminRequest; action: 'approve' | 'decline'; why?: string }) => api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && why?.trim() ? { reason: why.trim() } : {}),
+    mutationFn: ({ r, action, why, choice }: { r: AdminRequest; action: 'approve' | 'decline'; why?: string; choice?: RequestChoice }) =>
+      api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && why?.trim() ? { reason: why.trim() } : action === 'approve' && choice ? choice : {}),
     onSuccess: (_res, { r, action }) => {
       toast.success(t(action === 'approve' ? 'requests.approved' : 'requests.declined', { title: r.title }));
       setDeclining(null);
+      setChoosing(null);
       void qc.invalidateQueries({ queryKey: ['seerr'] });
     },
     onError: (e) => toast.error(e),
@@ -80,6 +85,9 @@ function AllRequests() {
                   <Button variant="secondary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'approve'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => decide.mutate({ r, action: 'approve' })} aria-label={t('requests.approveOf', { title: r.title })}>
                     <span className="hidden sm:inline">{t('requests.approve')}</span>
                   </Button>
+                  {r.via === 'vidalune' && (
+                    <Button variant="ghost" icon={<SlidersHorizontal className="size-4" />} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => setChoosing(r)} aria-label={t('requests.approveWithOf', { title: r.title })} title={t('requests.approveWith')} />
+                  )}
                   <Button variant="ghost" loading={decide.isPending && decide.variables?.r.id === r.id && decide.variables.action === 'decline'} disabled={decide.isPending && decide.variables?.r.id === r.id} onClick={() => {
                       setReason('');
                       setDeclining(r);
@@ -95,6 +103,12 @@ function AllRequests() {
           ))}
         </ul>
       )}
+      <ApproveWith
+        request={choosing}
+        loading={decide.isPending}
+        onApprove={(choice) => choosing && decide.mutate({ r: choosing, action: 'approve', choice })}
+        onClose={() => setChoosing(null)}
+      />
       <ConfirmModal
         open={!!declining}
         title={t('requests.declineTitle', { title: declining?.title ?? '' })}

@@ -45,7 +45,7 @@ export default function Admin() {
         {d.update.available && d.update.latest ? <Pill text={t('admin.update', { v: d.update.latest })} tone="accent" /> : null}
         <Text style={styles.muted}>{t('admin.counts', { movies: d.counts.movies, shows: d.counts.shows, users: d.counts.users })}</Text>
         {d.cpu.system !== null && <Meter label={t('admin.cpu')} fraction={d.cpu.system / 100} detail={`${Math.round(d.cpu.system)}%`} />}
-        {disks && d.diskLoad && <Meter label={t('admin.diskLoad')} fraction={disks.fraction} detail={t('admin.diskLoadDetail', { busy: Math.round(d.diskLoad.busy), read: disks.read, write: disks.write })} />}
+        {disks && <Meter label={t('admin.diskLoad')} fraction={disks.fraction} detail={disks.percent} note={t('admin.diskLoadDetail', { read: disks.read, write: disks.write })} />}
       </Card>
 
       {storage.length > 0 && (
@@ -111,17 +111,18 @@ export default function Admin() {
   );
 }
 
-function Meter({ label, fraction, detail, warn }: { label: string; fraction: number; detail: string; warn?: boolean }) {
+function Meter({ label, fraction, detail, note, warn }: { label: string; fraction: number; detail: string; note?: string; warn?: boolean }) {
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   return (
-    <View style={{ gap: 6 }} accessible accessibilityLabel={`${label}: ${detail}`}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={styles.muted}>{label}</Text>
-        <Text style={styles.muted}>{detail}</Text>
+    <View style={{ gap: 6 }} accessible accessibilityLabel={note ? `${label}: ${detail}, ${note}` : `${label}: ${detail}`}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+        <Text style={[styles.muted, { flexShrink: 1 }]} numberOfLines={1}>{label}</Text>
+        <Text style={styles.muted} numberOfLines={1}>{detail}</Text>
       </View>
       <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' }}>
         <View style={{ width: `${pct}%`, height: 6, backgroundColor: warn || pct >= 90 ? colors.danger : colors.accent }} />
       </View>
+      {note ? <Text style={[styles.muted, { fontSize: 12 }]} numberOfLines={1}>{note}</Text> : null}
     </View>
   );
 }

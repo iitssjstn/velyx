@@ -167,6 +167,15 @@ function InviteList() {
   );
 }
 
+/** The usual number of requests per hour (the server's REQUESTS_PER_HOUR). */
+const REQUESTS_PER_HOUR = 20;
+
+/** Limits to choose from, with the account's own when it is another one. */
+export function limitChoices(current: number | null): number[] {
+  const base = [1, 5, 10, 50, 100, 0];
+  return current === null || base.includes(current) ? base : [...base.slice(0, -1), current, 0].sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b));
+}
+
 function UserForm({ user, isSelf, onDone }: { user?: AdminUser; isSelf: boolean; onDone: () => void }) {
   const qc = useQueryClient();
   const { t } = useT();
@@ -179,6 +188,8 @@ function UserForm({ user, isSelf, onDone }: { user?: AdminUser; isSelf: boolean;
     /** null = every library, including ones added later. */
     libraryIds: user?.libraryIds ?? null,
     seerrAccess: user?.seerrAccess ?? true,
+    /** Requests per hour; null = the usual limit, 0 = no limit. */
+    requestLimit: user?.requestLimit ?? null,
   });
   const [error, setError] = useState<string | null>(null);
   const m = useMutation({
@@ -191,8 +202,9 @@ function UserForm({ user, isSelf, onDone }: { user?: AdminUser; isSelf: boolean;
           role: form.role,
           libraryIds: form.libraryIds,
           seerrAccess: form.seerrAccess,
+          requestLimit: form.requestLimit,
         });
-      const body: Record<string, unknown> = { displayName: form.displayName.trim() || null, libraryIds: form.libraryIds, seerrAccess: form.seerrAccess };
+      const body: Record<string, unknown> = { displayName: form.displayName.trim() || null, libraryIds: form.libraryIds, seerrAccess: form.seerrAccess, requestLimit: form.requestLimit };
       if (!isSelf) {
         body.role = form.role;
         body.disabled = form.disabled;
@@ -273,6 +285,23 @@ function UserForm({ user, isSelf, onDone }: { user?: AdminUser; isSelf: boolean;
               <span className="mt-0.5 block text-xs text-faint">{t('users.seerrAccessHint')}</span>
             </span>
           </label>
+        )}
+        {form.seerrAccess && (
+          <div className="mt-3">
+            <label className="label" htmlFor="u-limit">{t('users.requestLimit')}</label>
+            <select
+              id="u-limit"
+              className="input"
+              value={form.requestLimit === null ? '' : String(form.requestLimit)}
+              onChange={(e) => setForm({ ...form, requestLimit: e.target.value === '' ? null : Number(e.target.value) })}
+            >
+              <option value="">{t('users.requestLimitUsual', { n: REQUESTS_PER_HOUR })}</option>
+              {limitChoices(form.requestLimit).map((n) => (
+                <option key={n} value={String(n)}>{n === 0 ? t('users.requestLimitNone') : t('users.requestLimitN', { n })}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-faint">{t('users.requestLimitHint')}</p>
+          </div>
         )}
       </fieldset>
       {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}

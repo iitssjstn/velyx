@@ -32,6 +32,7 @@ export const audit = {
     cacheCleared: 'Cleared cache',
     collectionCreated: 'Created collection',
     collectionDeleted: 'Deleted collection',
+    collectionUpdated: 'Changed collection',
     cleanupDeleted: 'Deleted a file during clean-up',
     titleDeleted: 'Deleted a title from its page',
     historyImported: 'Brought watch history from another server',

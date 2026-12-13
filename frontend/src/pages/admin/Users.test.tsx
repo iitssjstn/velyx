@@ -9,7 +9,7 @@ vi.mock('../../lib/auth', () => ({
   useAuth: () => ({ user: { id: 1, username: 'justin', role: 'admin' } }),
   displayName: (u: { displayName?: string | null; username: string }) => u.displayName || u.username,
 }));
-const { UsersPage } = await import('./Users');
+const { UsersPage, limitChoices } = await import('./Users');
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -93,5 +93,26 @@ describe('Seerr per user', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Edit user' }));
     expect(screen.getByText('Administrators can always request.')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /Sees Seerr/ })).toBeNull();
+  });
+});
+
+describe('requests per hour', () => {
+  const viewer = { ...admin, id: 3, username: 'anna', role: 'user', requestLimit: null };
+
+  it('starts on the usual limit and can be set per account', async () => {
+    const calls = setup('justin@example.com', [], [admin, viewer]);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Edit user' }))[1]);
+    const limit = screen.getByLabelText('Requests per hour') as HTMLSelectElement;
+    expect(limit.value).toBe('');
+    expect(screen.getByRole('option', { name: 'Usual (20)' })).toBeTruthy();
+    await userEvent.selectOptions(limit, 'No limit');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.call === 'PUT /api/users/3')?.body).toMatchObject({ requestLimit: 0 }));
+  });
+
+  it('keeps an account\'s own limit among the choices', () => {
+    expect(limitChoices(null)).toEqual([1, 5, 10, 50, 100, 0]);
+    expect(limitChoices(30)).toEqual([1, 5, 10, 30, 50, 100, 0]);
+    expect(limitChoices(5)).toEqual([1, 5, 10, 50, 100, 0]);
   });
 });

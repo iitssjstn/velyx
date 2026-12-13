@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canBlock, diskLoadMeter, diskUsed, formatBytes, optimizationAction, optimizationTitle, requestActions, showsAdminTab, storageMeters, uptime } from './admin';
+import { canBlock, requestLimitChoices, requestLimitFrom, requestLimitValue, diskLoadMeter, diskUsed, formatBytes, optimizationAction, optimizationTitle, requestActions, showsAdminTab, storageMeters, uptime } from './admin';
 import { translator } from './i18n';
 
 describe('the Admin tab', () => {
@@ -18,7 +18,10 @@ describe('the Admin tab', () => {
     expect(requestActions('available')).toEqual([]);
     expect(requestActions('removed')).toEqual([]);
     expect(requestActions('failed')).toEqual(['cancel']);
-    expect(requestActions('failed', 'vidalune')).toEqual(['approve', 'cancel']);
+    expect(requestActions('failed', 'vidalune')).toEqual(['approve', 'approveWith', 'cancel']);
+    // Another profile or folder only for what Vidalune sends to Radarr/Sonarr.
+    expect(requestActions('requested', 'vidalune')).toEqual(['approve', 'approveWith', 'decline', 'cancel']);
+    expect(requestActions('requested', 'seerr')).not.toContain('approveWith');
   });
 
   it('stops a copy that waits or is being made, and starts one again that stopped', () => {
@@ -70,6 +73,7 @@ describe('diskLoadMeter', () => {
   it('fills by how busy the disks are and shows read and write per second', () => {
     expect(diskLoadMeter({ busy: 42.5, readBytesPerSec: 12_000_000, writeBytesPerSec: 512_000 })).toEqual({
       fraction: 0.425,
+      percent: '43%',
       read: formatBytes(12_000_000),
       write: formatBytes(512_000),
     });
@@ -81,6 +85,22 @@ describe('diskLoadMeter', () => {
   });
 
   it('never fills past full', () => {
-    expect(diskLoadMeter({ busy: 140, readBytesPerSec: 0, writeBytesPerSec: 0 })?.fraction).toBe(1);
+    expect(diskLoadMeter({ busy: 140, readBytesPerSec: 0, writeBytesPerSec: 0 })).toMatchObject({ fraction: 1, percent: '100%' });
+  });
+});
+
+describe('requests per hour', () => {
+  it('offers the usual limit, a few numbers and no limit', () => {
+    expect(requestLimitChoices(null)).toEqual(['usual', '1', '5', '10', '50', '100', '0']);
+  });
+  it('keeps a stored number that is not one of the choices', () => {
+    expect(requestLimitChoices(30)).toEqual(['usual', '1', '5', '10', '30', '50', '100', '0']);
+  });
+  it('turns a stored limit into a choice and back', () => {
+    expect(requestLimitValue(null)).toBe('usual');
+    expect(requestLimitValue(0)).toBe('0');
+    expect(requestLimitFrom('usual')).toBeNull();
+    expect(requestLimitFrom('0')).toBe(0);
+    expect(requestLimitFrom('50')).toBe(50);
   });
 });

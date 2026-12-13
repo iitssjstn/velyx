@@ -85,6 +85,20 @@ export async function collectionRoutes(app: FastifyInstance, ctx: AppContext): P
     return { id: row.id, name: row.name, kind: body.kind, query: body.query };
   });
 
+  // Change a saved smart collection's filter (and name). Built-in ones have no id and cannot be changed.
+  app.put<{ Params: { id: string } }>('/api/collections/smart/:id', { preHandler: requireAdmin }, async (request) => {
+    const row = db.select().from(collections).where(eq(collections.id, parseId(request.params.id))).get();
+    if (!row || row.kind !== 'smart') throw notFound('Smart collection');
+    const body = smartRules.extend({ name: z.string().trim().min(1).max(100).optional() }).strict().parse(request.body);
+    const name = body.name ?? row.name;
+    db.update(collections)
+      .set({ name, sortTitle: sortTitle(name), rules: JSON.stringify({ kind: body.kind, query: body.query }), updatedAt: Date.now() })
+      .where(eq(collections.id, row.id))
+      .run();
+    ctx.audit.record('collection.updated', { actor: request.user, ip: request.ip, target: name, detail: 'smart collection filter' });
+    return { id: row.id, name, kind: body.kind, query: body.query };
+  });
+
   app.get('/api/collections', { preHandler: requireUser }, async (request) => visible(request).map((c) => summary(request.user!.id, c)));
 
   app.get<{ Params: { id: string } }>('/api/collections/:id', { preHandler: requireUser }, async (request) => {
