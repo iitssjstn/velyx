@@ -8,6 +8,7 @@ import { renderPoster, useGrid } from './media';
 import { ErrorState, FocusPressable, Heading, styles } from './ui';
 import { genreHeaderFolded, genreHeaderLine, type GenreHeaderEvent } from '../lib/genreHeader';
 import { CATALOG_GENRES, discoverPath, mergePages, type DiscoverPage, type DiscoverRow } from '../lib/discover';
+import { genreParam } from '../lib/phoneHome';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 import type { Card, Paged } from '../lib/types';
@@ -20,11 +21,11 @@ const PAGE = 60;
 
 export function GenreBrowser() {
   const { api, t, serverUrl } = useSession();
-  const params = useLocalSearchParams<{ scope?: string; kind?: string }>();
+  const params = useLocalSearchParams<{ scope?: string; kind?: string; genre?: string }>();
   const { columns, itemWidth, side, gap } = useGrid();
   const [scope, setScope] = useState<Scope>(params.scope === 'seerr' ? 'seerr' : 'library');
   const [kind, setKind] = useState<Kind>(params.kind === 'shows' ? 'shows' : 'movies');
-  const [selectedGenre, setSelectedGenre] = useState<number | null>(null);
+  const [selectedGenre, setSelectedGenre] = useState<number | null>(genreParam(params.genre));
   const { open: openDiscover } = useOpenDiscover();
   const [folded, setFolded] = useState(false);
   const fold = (event: GenreHeaderEvent) => {
@@ -39,8 +40,8 @@ export function GenreBrowser() {
   useEffect(() => {
     if (params.scope === 'library' || params.scope === 'seerr') setScope(params.scope);
     if (params.kind === 'movies' || params.kind === 'shows') setKind(params.kind);
-    setSelectedGenre(null);
-  }, [params.scope, params.kind]);
+    setSelectedGenre(genreParam(params.genre));
+  }, [params.scope, params.kind, params.genre]);
 
   const localGenres = useQuery({
     queryKey: [serverUrl, 'genres', kind],

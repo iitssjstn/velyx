@@ -146,8 +146,14 @@ export function deleteChoices(type: TitleType, seasons: { seasonNumber: number; 
   return [{ value: 'all', label: t('adminItem.deleteWholeShow') }, ...seasons.map((s) => ({ value: s.seasonNumber as DeleteChoice, label: s.name || t('adminItem.seasonN', { n: s.seasonNumber }) }))];
 }
 
+/** The first failure, with the file's name, so it is clear which file it is about. */
+export function failureText(f: { path: string | null; error: string | null }): string {
+  const name = f.path?.split(/[\\/]/).filter(Boolean).pop();
+  return name ? `${name}: ${f.error ?? ''}` : (f.error ?? '');
+}
+
 /** What to say afterwards: deleted, or which files could not be deleted. */
 export function deleteNotice(r: DeleteResult, title: string, t: Translate): string {
-  if (r.failed.length) return t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: r.failed[0].error ?? '' });
+  if (r.failed.length) return t('adminItem.deletedSome', { count: r.deleted, failed: r.failed.length, error: failureText(r.failed[0]) });
   return t('adminItem.deleted', { title });
 }

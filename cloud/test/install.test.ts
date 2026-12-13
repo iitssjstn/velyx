@@ -257,6 +257,11 @@ describe('installing Vidalune from vidalune.com', () => {
     expect(en.body).toContain('<link rel="canonical" href="https://vidalune.example/?lang=en" />');
     expect(en.body).toContain('hreflang="nl" href="https://vidalune.example/?lang=nl"');
     expect(en.body).toContain('<meta property="og:title" content="Vidalune — your media, your server" />');
+    expect(en.body).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/og\.png" \/>/);
+    expect(en.body).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    const og = await app.inject({ url: '/og.png' });
+    expect(og.statusCode).toBe(200);
+    expect(og.headers['content-type']).toContain('image/png');
     const jsonLd = /<script type="application\/ld\+json">([^<]+)<\/script>/.exec(en.body);
     expect(jsonLd).not.toBeNull();
     expect(JSON.parse(jsonLd![1])).toMatchObject({

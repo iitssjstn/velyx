@@ -10,6 +10,8 @@ let env: TestEnv;
 let admin: string;
 let calls: Array<{ method: string; path: string; body: unknown }>;
 let arrDown = false;
+/** Radarr/Sonarr deletes the folder itself, like the real ones do with deleteFiles=true. */
+let arrDeletes: string | null = null;
 let seerrCalls: string[];
 
 const fakeArr = async (input: string, init?: RequestInit) => {
@@ -26,6 +28,7 @@ const fakeArr = async (input: string, init?: RequestInit) => {
   calls.push({ method, path: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
   if (url.pathname.endsWith('/system/status')) return Response.json({ version: '4.0.0' });
   if (arrDown) return new Response(null, { status: 500 });
+  if (method === 'DELETE' && arrDeletes) fs.rmSync(arrDeletes, { recursive: true, force: true });
   if (method !== 'GET') return new Response(null, { status: 200 });
   if (url.pathname.endsWith('/movie')) return Response.json([{ id: 8, title: 'Heat', tmdbId: 949 }]);
   if (url.pathname.endsWith('/series')) return Response.json([{ id: 4, title: 'Reacher', tmdbId: 108978, tvdbId: 366924 }]);
@@ -49,6 +52,7 @@ beforeEach(async () => {
   calls = [];
   seerrCalls = [];
   arrDown = false;
+  arrDeletes = null;
   env = await createTestEnv({ fetchImpl: fakeArr });
   admin = await setupAdmin(env.app, 'justin');
   for (const f of ['Heat (1995)/Heat.1995.mkv', 'Alien (1979)/Alien.1979.mkv']) touch(path.join(films(), f), 'x'.repeat(100));
@@ -131,6 +135,26 @@ describe('deleting a title from its page', () => {
     expect(res.json()).toMatchObject({ deleted: 1, via: 'radarr' });
     expect(calls.find((c) => c.method === 'DELETE')?.path).toBe('/radarr/api/v3/movie/8?deleteFiles=true&addImportExclusion=false');
     expect(fs.existsSync(path.join(films(), 'Heat (1995)/Heat.1995.mkv'))).toBe(false);
+  });
+
+  it('counts what Radarr already deleted as deleted, not as a failure', async () => {
+    await connect('radarr');
+    arrDeletes = path.join(films(), 'Heat (1995)');
+    const res = await post({ type: 'movie', id: heat()!.id, confirm: true });
+    expect(res.json()).toEqual({ deleted: 1, failed: [], via: 'radarr', request: null });
+  });
+
+  it('counts a whole show Sonarr already deleted as deleted, not as failures', async () => {
+    await connect('sonarr');
+    arrDeletes = path.join(tv(), 'Reacher');
+    const res = await post({ type: 'show', id: reacher().id, confirm: true });
+    expect(res.json()).toMatchObject({ deleted: 3, failed: [], via: 'sonarr' });
+  });
+
+  it('still reports a failure when the library folder itself is gone (not mounted)', async () => {
+    fs.rmSync(films(), { recursive: true, force: true });
+    const res = await post({ type: 'movie', id: heat()!.id, confirm: true });
+    expect(res.json()).toMatchObject({ deleted: 0, failed: [{ error: expect.any(String) }] });
   });
 
   it('stops Sonarr looking for a deleted season', async () => {

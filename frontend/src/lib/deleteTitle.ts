@@ -26,3 +26,9 @@ export function deleteBody(
 export function leavesPage(choice: DeleteChoice): boolean {
   return choice === 'all';
 }
+
+/** The first failure, with the file's name, so it is clear which file it is about. */
+export function failureText(f: { path: string | null; error: string | null }): string {
+  const name = f.path?.split(/[\\/]/).filter(Boolean).pop();
+  return name ? `${name}: ${f.error ?? ''}` : (f.error ?? '');
+}

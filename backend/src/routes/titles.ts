@@ -1,15 +1,12 @@
-import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
-import { episodes, libraries, mediaFiles, movies, seerrRequests, shows } from '../db/schema.js';
+import { episodes, mediaFiles, movies, seerrRequests, shows } from '../db/schema.js';
 import { HttpError } from '../http-error.js';
 import { requestLanguage } from '../i18n/index.js';
 import { deleteFiles } from '../services/cleanup.js';
-import { removeCopiesBeside } from '../services/optimized-copy.js';
-import { resolveMediaPath } from '../services/paths.js';
 
 const deleteBody = z
   .object({
@@ -80,17 +77,10 @@ export async function titleRoutes(app: FastifyInstance, ctx: AppContext): Promis
       }
     }
 
-    // What Radarr/Sonarr already deleted counts as deleted; the rest Vidalune deletes itself.
-    const root = new Map(db.select({ id: libraries.id, path: libraries.path }).from(libraries).all().map((l) => [l.id, l.path]));
-    const gone = fileRows.filter((f) => {
-      const abs = resolveMediaPath(root.get(f.libraryId) ?? '', f.path);
-      return abs !== null && !fs.existsSync(abs);
-    });
-    removeCopiesBeside(db, gone.map((f) => f.id));
-    const goneIds = new Set(gone.map((f) => f.id));
-    const results = deleteFiles(db, fileRows.filter((f) => !goneIds.has(f.id)).map((f) => f.id), null, lang);
-    const deleted = gone.length + results.filter((r) => r.ok).length;
-    const size = [...gone, ...fileRows.filter((f) => results.some((r) => r.ok && r.fileId === f.id))].reduce((n, f) => n + f.size, 0);
+    // Vidalune deletes what is left; what Radarr/Sonarr already deleted counts as deleted.
+    const results = deleteFiles(db, fileRows.map((f) => f.id), null, lang);
+    const deleted = results.filter((r) => r.ok).length;
+    const size = results.filter((r) => r.ok).reduce((n, r) => n + r.size, 0);
     const failed = results.filter((r) => !r.ok).map((r) => ({ path: r.path, error: r.error }));
 
     // The request goes, so the title (or season) can be requested again. Seerr away: deleting still

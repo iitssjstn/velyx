@@ -28,6 +28,17 @@ export const HOME_CHIPS = [
   { key: 'collections', label: 'account.collections', href: '/collections' },
 ] as const;
 
+/** The genre page opened on one genre of the library, from the Genres menu on Home. */
+export function genreHref(kind: 'movies' | 'shows', genre: number): string {
+  return `/genres?scope=library&kind=${kind}&genre=${genre}`;
+}
+
+/** A genre from the menu: only ids the server gave, a whole number above 0. */
+export function genreParam(value: string | undefined): number | null {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export interface PhoneHero {
   /** "Pick up where you left off" or "New on your server". */
   kicker: string;
