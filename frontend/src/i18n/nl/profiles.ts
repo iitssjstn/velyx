@@ -5,7 +5,6 @@ export const profiles: Messages['profiles'] = {
   done: 'Klaar',
   switch: 'Ander profiel',
   kids: 'Kinderen {age}+',
-  kidsShort: 'Kinderen',
   locked: 'Beveiligd met een pincode',
   pinFor: 'Pincode van {name}',
   pinHint: 'Vul de 4 cijfers van dit profiel in.',

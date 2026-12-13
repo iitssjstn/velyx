@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
 import { AdminScreen, Card, Pill, SmallButton, useAdminAction } from '../../components/Admin';
 import { ErrorState, FocusPressable, Loading, ProgressLine, styles } from '../../components/ui';
-import { formatBytes, storageMeters, uptime, type AdminDashboard } from '../../lib/admin';
+import { diskLoadMeter, formatBytes, storageMeters, uptime, type AdminDashboard } from '../../lib/admin';
 import { formatClock } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
@@ -31,6 +31,7 @@ export default function Admin() {
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   const storage = storageMeters(d, t);
+  const disks = diskLoadMeter(d.diskLoad);
   const paused = d.scan.status === 'paused';
   const refresh = () => {
     void q.refetch();
@@ -44,6 +45,7 @@ export default function Admin() {
         {d.update.available && d.update.latest ? <Pill text={t('admin.update', { v: d.update.latest })} tone="accent" /> : null}
         <Text style={styles.muted}>{t('admin.counts', { movies: d.counts.movies, shows: d.counts.shows, users: d.counts.users })}</Text>
         {d.cpu.system !== null && <Meter label={t('admin.cpu')} fraction={d.cpu.system / 100} detail={`${Math.round(d.cpu.system)}%`} />}
+        {disks && d.diskLoad && <Meter label={t('admin.diskLoad')} fraction={disks.fraction} detail={t('admin.diskLoadDetail', { busy: Math.round(d.diskLoad.busy), read: disks.read, write: disks.write })} />}
       </Card>
 
       {storage.length > 0 && (

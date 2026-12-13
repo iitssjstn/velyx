@@ -274,7 +274,16 @@ export class RemuxEngine implements PlaybackEngine {
    * land just after the target; the stream then really begins there, so that is what is returned.
    */
   seekLanding(absolutePath: string, target: number): Promise<number> {
-    if (target <= 0) return Promise.resolve(0);
+    return this.findLanding(absolutePath, target).then((r) => r.start);
+  }
+
+  /**
+   * seekLanding(), and whether the answer is exact. When FFmpeg cannot tell in time (a busy server, a NAS
+   * waking up), the keyframes read ahead of time give the keyframe at or before the target; without
+   * those the target itself is a guess (`exact: false`), so the player knows the subtitles may be off.
+   */
+  findLanding(absolutePath: string, target: number, keyframes?: number[] | null): Promise<{ start: number; exact: boolean }> {
+    if (target <= 0) return Promise.resolve({ start: 0, exact: true });
     let version = '';
     try {
       const st = fs.statSync(absolutePath);
@@ -284,23 +293,25 @@ export class RemuxEngine implements PlaybackEngine {
     }
     const key = `${absolutePath}\0${version}\0${target.toFixed(3)}`;
     const known = version ? this.landings.get(key) : undefined;
-    if (known !== undefined) return Promise.resolve(known);
+    if (known !== undefined) return Promise.resolve({ start: known, exact: true });
     const args = ['-v', 'error', '-nostdin', '-noaccurate_seek', '-ss', target.toFixed(3), '-copyts', '-start_at_zero', ...LOCAL_ONLY, '-i', absolutePath, '-map', '0:v:0', '-c', 'copy', '-frames:v', '1', '-f', 'framemd5', '-'];
     return new Promise((resolve) => {
       execFile(this.ffmpegPath, args, { timeout: 15000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
         const landing = err ? null : parseFramemd5Start(String(stdout));
         if (landing === null) {
           log.warn(`Could not determine the seek position for ${absolutePath}${err ? `: ${err.message}` : ''}`);
-          resolve(target);
+          const before = keyframeAtOrBefore(keyframes, target);
+          resolve(before === null ? { start: target, exact: false } : { start: before, exact: true });
           return;
         }
         // Far past the target is not a landing but a misread: keep the target then.
-        const found = landing > target + MAX_LANDING_AFTER_TARGET_SEC ? target : Math.max(0, landing);
-        if (version) {
+        const misread = landing > target + MAX_LANDING_AFTER_TARGET_SEC;
+        const found = misread ? target : Math.max(0, landing);
+        if (version && !misread) {
           if (this.landings.size >= MAX_LANDINGS) this.landings.delete(this.landings.keys().next().value!);
           this.landings.set(key, found);
         }
-        resolve(found);
+        resolve({ start: found, exact: !misread });
       });
     });
   }
@@ -371,4 +382,12 @@ export class RemuxEngine implements PlaybackEngine {
   get activeTranscodes(): number {
     return this.transcodes.size;
   }
+}
+
+/** The last keyframe at or before `target` (seconds from the file's start), or null when none is known. */
+export function keyframeAtOrBefore(keyframes: number[] | null | undefined, target: number): number | null {
+  if (!keyframes?.length) return null;
+  let best: number | null = null;
+  for (const t of keyframes) if (t <= target + 0.001 && (best === null || t > best)) best = t;
+  return best;
 }

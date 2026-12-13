@@ -5,7 +5,7 @@
  */
 export type GenreHeaderEvent = 'title' | 'filters';
 
-export function genreHeaderFolded(folded: boolean, event: GenreHeaderEvent, tv: boolean, genreChosen: boolean): boolean {
+export function genreHeaderFolded(event: GenreHeaderEvent, tv: boolean, genreChosen: boolean): boolean {
   if (!tv || !genreChosen) return false;
   return event === 'title';
 }

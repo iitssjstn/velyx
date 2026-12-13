@@ -24,6 +24,7 @@ import { requestLanguage } from '../i18n/index.js';
 import type { RemuxEngine } from '../playback/remux.js';
 import { TIME_OF_DAY } from '../services/maintenance-window.js';
 import { qualityCapSchema } from '../playback/quality.js';
+import { diskSampler } from '../services/disk-load.js';
 
 const log = createLogger('admin');
 
@@ -127,6 +128,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   const db = ctx.db;
   let ffmpegVersion: string | null | undefined;
   const sampleCpu = cpuSampler();
+  const sampleDisks = diskSampler();
 
   // ------------------------------------------------------------------ dashboard
   // The update notice next to Account (website and app): whether a newer Vidalune is out, and how this server was installed.
@@ -169,6 +171,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
       ffprobe: ffmpegVersion,
       activeStreams: ((ctx.playback.get('remux') as RemuxEngine | undefined)?.activeStreams ?? 0) + ctx.hls.activeSessions,
       cpu: sampleCpu(),
+      // How busy this computer's own disks are since the last look (Linux; a NAS is not counted).
+      diskLoad: sampleDisks(),
       streams: ctx.streams.active(),
       disk: ctx.storage.dataDisk(),
       // Where the films and series are: one entry per disk, with the libraries on it.

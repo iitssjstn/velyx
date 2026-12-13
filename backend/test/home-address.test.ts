@@ -98,11 +98,17 @@ describe('the home address on a server in a Docker bridge network', () => {
     expect(env.ctx.cloud.status().homeAddress).toBeNull();
 
     // From outside (through the relay or the internet), or by name: nothing is learned.
-    await env.app.inject({ url: '/', headers: { host: '192.168.1.10:8096' }, remoteAddress: '203.0.113.50' });
-    await env.app.inject({ url: '/', headers: { host: 'vidalune.example.com' }, remoteAddress: '192.168.1.20' });
+    const me = (host: string, remoteAddress: string, cookie?: string) =>
+      env.app.inject({ url: '/api/auth/me', headers: { host, ...(cookie ? { cookie } : {}) }, remoteAddress });
+    await me('192.168.1.10:8096', '203.0.113.50', admin);
+    await me('vidalune.example.com', '192.168.1.20', admin);
+    expect(env.ctx.cloud.status().homeAddress).toBeNull();
+    // Someone on the network who is not signed in cannot point the home name somewhere else.
+    await me('192.168.1.66:8096', '192.168.1.20');
+    await env.app.inject({ url: '/', headers: { host: '192.168.1.66:8096' }, remoteAddress: '192.168.1.20' });
     expect(env.ctx.cloud.status().homeAddress).toBeNull();
 
-    await env.app.inject({ url: '/', headers: { host: '192.168.1.10:8096' }, remoteAddress: '192.168.1.20' });
+    await me('192.168.1.10:8096', '192.168.1.20', admin);
     expect(env.ctx.cloud.status().homeAddress).toEqual({ address: '192.168.1.10', source: 'browser' });
     // It tells vidalune.com right away (only the address and the listener's port).
     await new Promise((resolve) => setTimeout(resolve, 20));

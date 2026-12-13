@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PlaybackRegistry, type MediaFileRow } from '../src/playback/engine.js';
 import { DirectPlayEngine } from '../src/playback/direct-play.js';
-import { RemuxEngine, audioFilters, outputChannels, parseFramemd5Start, planRemux, remuxArgs } from '../src/playback/remux.js';
+import { RemuxEngine, audioFilters, keyframeAtOrBefore, outputChannels, parseFramemd5Start, planRemux, remuxArgs } from '../src/playback/remux.js';
 import { shiftVtt } from '../src/services/subtitles.js';
 
 const CHROME = { containers: ['mp4', 'webm', 'mkv'], videoCodecs: ['h264', 'vp9', 'av1'], audioCodecs: ['aac', 'mp3', 'opus', 'flac'] };
@@ -181,5 +181,22 @@ describe('seek landing', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('says when the landing is a guess, and uses the keyframes read ahead of time when FFmpeg cannot tell', async () => {
+    const engine = new RemuxEngine(path.join(os.tmpdir(), 'no-such-ffmpeg'));
+    const missing = path.join(os.tmpdir(), 'vidalune-no-such-file.mkv');
+    expect(await engine.findLanding(missing, 9)).toEqual({ start: 9, exact: false });
+    expect(await engine.findLanding(missing, 9, [0, 4.004, 8.008, 12.012])).toEqual({ start: 8.008, exact: true });
+    expect(await engine.findLanding(missing, 0)).toEqual({ start: 0, exact: true });
+    expect(await engine.seekLanding(missing, 9)).toBe(9);
+  });
+
+  it('finds the keyframe at or before a time', () => {
+    expect(keyframeAtOrBefore([0, 4, 8, 12], 9)).toBe(8);
+    expect(keyframeAtOrBefore([0, 4, 8, 12], 8)).toBe(8);
+    expect(keyframeAtOrBefore([2, 4], 1)).toBeNull();
+    expect(keyframeAtOrBefore([], 5)).toBeNull();
+    expect(keyframeAtOrBefore(null, 5)).toBeNull();
   });
 });

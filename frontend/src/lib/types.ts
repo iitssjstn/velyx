@@ -718,6 +718,8 @@ export interface Dashboard {
   ffprobe: string | null;
   activeStreams: number;
   cpu: { system: number | null; velyx: number | null };
+  /** How busy this computer's own disks are (Linux; a NAS is not counted); null elsewhere or on an older server. */
+  diskLoad?: { busy: number; readBytesPerSec: number; writeBytesPerSec: number } | null;
   streams: ActiveStream[];
   /** Where Vidalune keeps its own data. */
   disk: DiskInfo | null;

@@ -126,6 +126,7 @@ describe.skipIf(!available)('remux streaming (real FFmpeg)', () => {
   it('reports where a seeked stream really starts, and that stream matches it', async () => {
     const kf = (await env.app.inject({ url: `/api/media/${fileId}/keyframe?t=5.3`, headers: { cookie: admin } })).json();
     expect(kf.seek).toBe(5.3);
+    expect(kf.exact).toBe(true);
     expect(kf.start).toBeLessThanOrEqual(5.3);
     expect(kf.start).toBeGreaterThanOrEqual(2);
     const res = await env.app.inject({ url: `/api/media/${fileId}/remux?audio=1&start=${kf.seek}`, headers: { cookie: admin } });

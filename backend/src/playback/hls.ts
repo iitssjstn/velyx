@@ -249,6 +249,19 @@ export class HlsSessions {
     return copyLayout(await this.keyframes(cacheKey, input), duration);
   }
 
+  /** A file's keyframes when they were read before (memory or disk); never starts reading them. */
+  storedKeyframes(cacheKey: string): number[] | null {
+    const mem = this.known.get(cacheKey);
+    if (mem) return mem;
+    try {
+      const stored = JSON.parse(fs.readFileSync(this.keyframesFile(cacheKey), 'utf8')) as unknown;
+      if (Array.isArray(stored) && stored.every((t) => typeof t === 'number')) return this.remember(cacheKey, stored as number[]);
+    } catch {
+      /* not read before */
+    }
+    return null;
+  }
+
   /** Whether the keyframes of a file are known, so its list of pieces can be made at once. */
   ready(cacheKey: string): boolean {
     return this.known.has(cacheKey) || fs.existsSync(this.keyframesFile(cacheKey));
@@ -302,14 +315,8 @@ export class HlsSessions {
   }
 
   private keyframes(cacheKey: string, input: string): Promise<number[]> {
-    const mem = this.known.get(cacheKey);
-    if (mem) return Promise.resolve(mem);
-    try {
-      const stored = JSON.parse(fs.readFileSync(this.keyframesFile(cacheKey), 'utf8')) as unknown;
-      if (Array.isArray(stored) && stored.every((t) => typeof t === 'number')) return Promise.resolve(this.remember(cacheKey, stored as number[]));
-    } catch {
-      /* not read before */
-    }
+    const stored = this.storedKeyframes(cacheKey);
+    if (stored) return Promise.resolve(stored);
     const running = this.scans.get(cacheKey);
     if (running) {
       // A viewer waits for a background read: it is no longer stopped, and if it was just stopped, read again.

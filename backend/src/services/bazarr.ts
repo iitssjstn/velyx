@@ -220,6 +220,18 @@ export class BazarrService {
   }
 
   /** What Bazarr is doing (or just did) for a file. */
+  /** Finished jobs are only kept a while, so the list of them does not grow with every video ever improved. */
+  private prune(): void {
+    const now = this.now();
+    for (const [fileId, job] of this.jobs) if (job.finishedAt && now - job.finishedAt > JOB_KEPT_MS) this.jobs.delete(fileId);
+  }
+
+  /** How many jobs this server remembers (running and recently finished). */
+  remembered(): number {
+    this.prune();
+    return this.jobs.size;
+  }
+
   job(fileId: number): ImproveJob | null {
     const job = this.jobs.get(fileId);
     if (!job) return null;
@@ -283,15 +295,19 @@ export class BazarrService {
       startedAt: this.now(),
       finishedAt: null,
     };
+    this.prune();
     this.jobs.set(fileId, job);
     const b = this.saved();
     const deadline = this.now() + ACTION_TIMEOUT_MS[request.action];
     const ours = jobMatcher(request.action, subtitle?.path);
+    // Searching and translating have the same name in Bazarr for every video: one that was already waiting
+    // may be another video's. Only a sync names its subtitle, so only then is a waiting job ours.
+    const named = request.action === 'sync' && Boolean(subtitle?.path);
     void (async () => {
       // Bazarr 1.5 and later queue the action and answer at once; older versions answer when it is done.
       const before = await this.bazarrJobs(b);
       await this.call(b.url, b.apiKey, resource, 'PATCH', ACTION_TIMEOUT_MS[request.action]);
-      if (before) await this.waitForBazarr(b, Math.max(0, ...before.map((j) => j.job_id)), ours, deadline);
+      if (before) await this.waitForBazarr(b, Math.max(0, ...before.map((j) => j.job_id)), ours, named, deadline);
     })()
       .then(async () => {
         this.items.delete(fileId);
@@ -326,18 +342,20 @@ export class BazarrService {
 
   /**
    * Waits until the job Bazarr queued for this action has finished: the newest job after `after` with a
-   * matching name, or (when Bazarr refused a duplicate) a matching one already waiting or running.
+   * matching name, or (when Bazarr refused a duplicate of a sync, which names its subtitle) a matching one
+   * already waiting or running.
    */
-  private async waitForBazarr(b: { url: string; apiKey: string }, after: number, ours: (job: BazarrJob) => boolean, deadline: number): Promise<void> {
+  private async waitForBazarr(b: { url: string; apiKey: string }, after: number, ours: (job: BazarrJob) => boolean, named: boolean, deadline: number): Promise<void> {
     const pollMs = this.deps.pollMs ?? JOB_POLL_MS;
-    const lookUntil = this.now() + JOB_APPEAR_MS;
+    // A few rounds of asking (about 20 seconds).
+    const lookUntil = this.now() + Math.min(JOB_APPEAR_MS, pollMs * 7);
     let tracked: number | null = null;
     for (;;) {
       const jobs = await this.bazarrJobs(b);
       if (!jobs) return;
       if (tracked === null) {
         const fresh = jobs.filter((j) => j.job_id > after && ours(j)).sort((x, y) => x.job_id - y.job_id)[0];
-        const waiting = jobs.find((j) => ours(j) && (j.status === 'pending' || j.status === 'running'));
+        const waiting = named ? jobs.find((j) => ours(j) && (j.status === 'pending' || j.status === 'running')) : undefined;
         tracked = (fresh ?? waiting)?.job_id ?? null;
         // Not found: it finished and left the short list of finished jobs, or Bazarr ran it right away.
         if (tracked === null && this.now() >= lookUntil) return;

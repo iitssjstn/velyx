@@ -681,7 +681,10 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (!Number.isFinite(t) || t < 0) throw new HttpError(400, 'Invalid time.');
     const target = file.durationSec ? Math.min(t, Math.max(0, file.durationSec - 1)) : t;
     const engine = ctx.playback.get('remux') as RemuxEngine;
-    return { start: await ctx.heavy.track(accountOf(request.user!), `seek:${file.id}:${target}`, () => engine.seekLanding(abs, target)), seek: target };
+    // Keyframes read ahead of time belong to the original file, not to a compatible copy.
+    const keyframes = optimizationId(request.query) ? null : ctx.hls.storedKeyframes(keyframesKey(file));
+    const landing = await ctx.heavy.track(accountOf(request.user!), `seek:${file.id}:${target}`, () => engine.findLanding(abs, target, keyframes));
+    return { start: landing.start, exact: landing.exact, seek: target };
   });
 
   /** Whether the file can still be read, so the player can tell "file gone" apart from "cannot decode". */
