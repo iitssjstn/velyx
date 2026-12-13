@@ -35,6 +35,8 @@ export interface AdminDashboard {
   serverName: string;
   uptimeSec: number;
   cpu: { system: number | null; velyx: number | null };
+  /** How busy the server computer's own disks are (Linux; a NAS is not counted); null elsewhere or on an older server. */
+  diskLoad?: { busy: number; readBytesPerSec: number; writeBytesPerSec: number } | null;
   streams: AdminStream[];
   /** Where Vidalune keeps its own data. */
   disk: Disk | null;
@@ -209,4 +211,10 @@ export function uptime(sec: number): string {
   if (d > 0) return `${d} d ${h % 24} h`;
   if (h > 0) return `${h} h ${min % 60} min`;
   return `${min} min`;
+}
+
+/** The disk-load meter on the admin tab: its fill and "Read 12 MB/s · write 512 KB/s", or null without a reading. */
+export function diskLoadMeter(load: AdminDashboard['diskLoad']): { fraction: number; read: string; write: string } | null {
+  if (!load) return null;
+  return { fraction: Math.max(0, Math.min(1, load.busy / 100)), read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) };
 }

@@ -224,6 +224,34 @@ describe('improving a subtitle through Bazarr', () => {
     expect((await improve(file.id)).json().result).toMatchObject({ key: `ext-${nl.id}` });
   });
 
+  it("does not wait on another video's search that was already waiting in Bazarr", async () => {
+    const file = heatFile();
+    // Another video's search sits in Bazarr's queue; ours runs at once and leaves no job behind.
+    queue = [{ job_id: 5, job_name: 'Searching subtitles', status: 'pending' }];
+    onPatch = async () => new Response(null, { status: 204 });
+    expect((await ask(file.id, { action: 'search', language: 'nl' })).statusCode).toBe(202);
+    expect(await finished(file.id)).toMatchObject({ state: 'done', error: null });
+    expect(queue[0]!.status).toBe('pending');
+  });
+
+  it('forgets finished jobs after a while, not only when that video is asked about again', async () => {
+    const file = heatFile();
+    const ep = env.ctx.db.select().from(mediaFiles).all().filter((f) => f.episodeId)[0]!;
+    expect((await ask(file.id, { action: 'search', language: 'nl' })).statusCode).toBe(202);
+    await finished(file.id);
+    expect(env.ctx.bazarr.remembered()).toBe(1);
+    const realNow = Date.now;
+    Date.now = () => realNow() + 11 * 60_000;
+    try {
+      expect(env.ctx.bazarr.remembered()).toBe(0);
+      expect((await ask(ep.id, { action: 'search', language: 'nl' })).statusCode).toBe(202);
+      await finished(ep.id);
+      expect(env.ctx.bazarr.remembered()).toBe(1);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it('says so when the job in Bazarr fails, and follows a sync job by its subtitle path', async () => {
     const file = heatFile();
     const sub = env.ctx.db.select().from(subtitles).where(eq(subtitles.mediaFileId, file.id)).get()!;

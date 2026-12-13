@@ -28,7 +28,7 @@ export function GenreBrowser() {
   const { open: openDiscover } = useOpenDiscover();
   const [folded, setFolded] = useState(false);
   const fold = (event: GenreHeaderEvent) => {
-    const next = genreHeaderFolded(folded, event, Platform.isTV, selectedGenre !== null);
+    const next = genreHeaderFolded(event, Platform.isTV, selectedGenre !== null);
     if (next === folded) return;
     LayoutAnimation.configureNext(LayoutAnimation.create(240, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
     setFolded(next);

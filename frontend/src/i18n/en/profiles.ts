@@ -4,7 +4,6 @@ export const profiles = {
   done: 'Done',
   switch: 'Switch profile',
   kids: 'Kids {age}+',
-  kidsShort: 'Kids',
   locked: 'Protected with a PIN',
   pinFor: 'PIN of {name}',
   pinHint: 'Enter the 4 digits of this profile.',

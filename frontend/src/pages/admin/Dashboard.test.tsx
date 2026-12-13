@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StorageCard, StorageWarning } from './Dashboard';
+import { DiskLoadMeter, StorageCard, StorageWarning } from './Dashboard';
 import type { Dashboard } from '../../lib/types';
 
 const GB = 1024 ** 3;
@@ -64,5 +64,18 @@ describe('library storage', () => {
     expect(screen.getByRole('meter', { name: 'Library: Movies, Shows' }).getAttribute('aria-valuenow')).toBe('75');
     expect(screen.queryByRole('meter', { name: 'Movies' })).toBeNull();
     expect(screen.getByText(/Old: folder not available/)).toBeTruthy();
+  });
+});
+
+describe('disk load', () => {
+  it('shows how busy the disks are and how much is read and written', () => {
+    render(<DiskLoadMeter load={{ busy: 42.4, readBytesPerSec: 12 * 1024 ** 2, writeBytesPerSec: 512 * 1024 }} />);
+    expect(screen.getByRole('meter', { name: 'Disks (this computer)' }).getAttribute('aria-valuenow')).toBe('42');
+    expect(document.body.textContent).toContain('42% · Read 12.0 MB/s · write 512 KB/s');
+  });
+
+  it('shows nothing without a reading (Windows, macOS or an older server)', () => {
+    const { container } = render(<DiskLoadMeter load={null} />);
+    expect(container.textContent).toBe('');
   });
 });

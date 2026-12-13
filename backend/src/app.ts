@@ -396,10 +396,6 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     crossOriginResourcePolicy: { policy: 'same-origin' },
     hsts: false,
   });
-  // Opened at home by its address ("192.168.1.10:8096"): that is the server's home address.
-  app.addHook('onRequest', async (request) => {
-    ctx.cloud.noticeHost(request.headers.host, request.ip);
-  });
   app.addHook('onSend', async (_request, reply, payload) => {
     const relay = ctx.cloud.status().relay;
     const directAccess = ctx.cloud.status().directAccess;
@@ -498,6 +494,14 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
     // The session was extended on the server: renew the cookie too, or the browser would still
     // drop it when the original sign-in expires, however often Vidalune is used.
     if (resolved?.extended) reply.setCookie(SESSION_COOKIE, unsigned.value, sessionCookieOptions(ctx.config.cookieSecure, request.protocol, ctx.sessions.ttlMs));
+  });
+
+  // Opened at home by its address ("192.168.1.10:8096"): that is the server's home address. Only learned
+  // from someone signed in (not a cast token): any device on the network could otherwise point the home
+  // name somewhere else and send home viewers the long way round.
+  app.addHook('onRequest', async (request) => {
+    if (!request.user || request.castFile !== null) return;
+    ctx.cloud.noticeHost(request.headers.host, request.ip);
   });
 
   // A Chromecast loads the stream and subtitles from its own page (another origin): allowed for

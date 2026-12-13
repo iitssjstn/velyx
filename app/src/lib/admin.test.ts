@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canBlock, diskUsed, formatBytes, optimizationAction, optimizationTitle, requestActions, showsAdminTab, storageMeters, uptime } from './admin';
+import { canBlock, diskLoadMeter, diskUsed, formatBytes, optimizationAction, optimizationTitle, requestActions, showsAdminTab, storageMeters, uptime } from './admin';
 import { translator } from './i18n';
 
 describe('the Admin tab', () => {
@@ -63,5 +63,24 @@ describe('the Admin tab', () => {
     // An older server sends no library disks; an unknown size is left out.
     expect(storageMeters({ disk: disk(200) }, translator('en')).map((m) => m.label)).toEqual(['Vidalune storage']);
     expect(storageMeters({ disk: null, mediaDisks: [{ total: 0, free: 0, used: 0, level: 'ok', libraries: [{ id: 3, name: 'X' }] }] }, nl)).toEqual([]);
+  });
+});
+
+describe('diskLoadMeter', () => {
+  it('fills by how busy the disks are and shows read and write per second', () => {
+    expect(diskLoadMeter({ busy: 42.5, readBytesPerSec: 12_000_000, writeBytesPerSec: 512_000 })).toEqual({
+      fraction: 0.425,
+      read: formatBytes(12_000_000),
+      write: formatBytes(512_000),
+    });
+  });
+
+  it('shows nothing without a reading (an older server, or not Linux)', () => {
+    expect(diskLoadMeter(null)).toBeNull();
+    expect(diskLoadMeter(undefined)).toBeNull();
+  });
+
+  it('never fills past full', () => {
+    expect(diskLoadMeter({ busy: 140, readBytesPerSec: 0, writeBytesPerSec: 0 })?.fraction).toBe(1);
   });
 });

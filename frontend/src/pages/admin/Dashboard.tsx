@@ -39,6 +39,19 @@ function Meter({ label, value, detail, warnAt = 90 }: { label: string; value: nu
   );
 }
 
+/** How busy this computer's own disks are (only on Linux; nothing on an older server or elsewhere). */
+export function DiskLoadMeter({ load }: { load: Dashboard['diskLoad'] }) {
+  const { t } = useT();
+  if (!load) return null;
+  return (
+    <Meter
+      label={t('dashboard.diskLoad')}
+      value={load.busy}
+      detail={t('dashboard.diskLoadDetail', { busy: Math.round(load.busy), read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) })}
+    />
+  );
+}
+
 /**
  * Banner when Vidalune's storage runs low, or with `names` the disk of those libraries; exported
  * for tests.
@@ -279,6 +292,7 @@ export function DashboardPage() {
           <div className="mt-4 space-y-3">
             <Meter label={t('dashboard.cpuSystem')} value={d.cpu.system} />
             <Meter label={t('dashboard.cpuVidalune')} value={d.cpu.velyx} />
+            <DiskLoadMeter load={d.diskLoad} />
             <Meter label={t('dashboard.memory')} value={(memUsed / d.memory.systemTotal) * 100} detail={t('dashboard.memoryDetail', { used: formatBytes(memUsed), total: formatBytes(d.memory.systemTotal), velyx: formatBytes(d.memory.rss) })} />
           </div>
           <dl className="mt-4 grid grid-cols-[9rem_1fr] gap-y-2 text-sm">
