@@ -1,13 +1,13 @@
-import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
-import { collectionItems, collections, credits, episodes, genres, mediaFiles, movieGenres, movies, people, seasons, showGenres, shows } from '../db/schema.js';
+import { collectionItems, collections, credits, episodes, genres, mediaFiles, movieGenres, movies, people, seasons, showGenres, shows, upcomingEpisodes } from '../db/schema.js';
 import { createLogger } from '../logger.js';
 import { pickBest, rankCandidates, type ScoredCandidate } from './matcher.js';
 import { sortTitle } from './parser.js';
 import type { ImageCache } from './images.js';
 import { fromTmdb, mergeTranslations, parseTranslations, UI_LANGUAGES, uiLanguageOf, type Translations } from './localize.js';
 import { pickRating } from './ratings.js';
-import { TmdbClient, TmdbError, yearOf, type TmdbCast, type TmdbCrew, type TmdbGenre, type TmdbMovieDetails } from './tmdb.js';
+import { TmdbClient, TmdbError, yearOf, type TmdbCast, type TmdbCrew, type TmdbGenre, type TmdbMovieDetails, type TmdbSeasonDetails, type TmdbTvDetails } from './tmdb.js';
 
 const log = createLogger('metadata');
 const MAX_CAST = 20;
@@ -231,8 +231,12 @@ export class MetadataService {
       ['w342', d.poster_path],
       ['w1280', d.backdrop_path],
     ]);
-    const localSeasons = this.db.select({ n: seasons.seasonNumber }).from(seasons).where(eq(seasons.showId, showId)).all();
-    await this.updateSeasons(showId, tmdbId, localSeasons.map((s) => s.n), d.episode_run_time?.[0] ?? null);
+    const localSeasons = this.db.select({ n: seasons.seasonNumber }).from(seasons).where(eq(seasons.showId, showId)).all().map((s) => s.n);
+    const extra = announcedSeasons(d, localSeasons);
+    await this.updateSeasons(showId, tmdbId, [...localSeasons, ...extra], d.episode_run_time?.[0] ?? null);
+    // Episodes of seasons no longer looked at (deleted here, or TMDB moved on) are forgotten.
+    const kept = [...localSeasons, ...extra];
+    this.db.delete(upcomingEpisodes).where(and(eq(upcomingEpisodes.showId, showId), kept.length ? notInArray(upcomingEpisodes.seasonNumber, kept) : undefined)).run();
     await this.rate('show', showId, tmdbId);
     log.info(`Metadata updated for show "${d.name}"`);
   }
@@ -253,7 +257,13 @@ export class MetadataService {
         .from(seasons)
         .where(and(eq(seasons.showId, showId), eq(seasons.seasonNumber, n)))
         .get();
-      if (!seasonRow) continue;
+      this.storeUpcoming(showId, n, s, fallbackRuntime);
+      if (!seasonRow) {
+        // A season that is not here yet: only its episodes, for the show page.
+        await this.images.prefetch((s.episodes ?? []).map((e) => ['w300', e.still_path ?? null] as [string, string | null]));
+        await this.translateSeason(tmdbId, n, null, showId);
+        continue;
+      }
       this.db
         .update(seasons)
         .set({ name: s.name ?? null, overview: s.overview || null, airDate: s.air_date ?? null, posterPath: s.poster_path ?? null })
@@ -279,8 +289,51 @@ export class MetadataService {
         stills.push(['w300', meta.still_path ?? null]);
       }
       await this.images.prefetch([['w342', s.poster_path ?? null], ...stills]);
-      await this.translateSeason(tmdbId, n, seasonRow.id);
+      await this.translateSeason(tmdbId, n, seasonRow.id, showId);
     }
+  }
+
+  /**
+   * Keeps the episodes of a season that TMDB has and the server does not (announced or not fetched
+   * yet). Specials are left out. Episodes that arrive later are filtered out when the page is built.
+   */
+  private storeUpcoming(showId: number, seasonNumber: number, s: TmdbSeasonDetails, fallbackRuntime: number | null): void {
+    if (seasonNumber === 0) return;
+    const here = new Set(
+      this.db
+        .select({ n: episodes.episodeNumber })
+        .from(episodes)
+        .where(and(eq(episodes.showId, showId), eq(episodes.seasonNumber, seasonNumber)))
+        .all()
+        .map((e) => e.n),
+    );
+    const old = new Map(
+      this.db
+        .select()
+        .from(upcomingEpisodes)
+        .where(and(eq(upcomingEpisodes.showId, showId), eq(upcomingEpisodes.seasonNumber, seasonNumber)))
+        .all()
+        .map((e) => [e.episodeNumber, e]),
+    );
+    this.db.transaction((tx) => {
+      tx.delete(upcomingEpisodes).where(and(eq(upcomingEpisodes.showId, showId), eq(upcomingEpisodes.seasonNumber, seasonNumber))).run();
+      for (const e of s.episodes ?? []) {
+        if (!Number.isInteger(e.episode_number) || e.episode_number < 0 || here.has(e.episode_number)) continue;
+        tx.insert(upcomingEpisodes)
+          .values({
+            showId,
+            seasonNumber,
+            episodeNumber: e.episode_number,
+            title: e.name?.trim() || null,
+            overview: e.overview?.trim() || null,
+            translations: old.get(e.episode_number)?.translations ?? null,
+            airDate: validDate(e.air_date),
+            runtime: e.runtime ?? fallbackRuntime,
+            stillPath: e.still_path ?? null,
+          })
+          .run();
+      }
+    });
   }
 
   /** Interface languages the metadata is not fetched in: their titles and descriptions are kept as translations. */
@@ -293,7 +346,7 @@ export class MetadataService {
    * A season's episodes in the other interface language(s): one more request per season and
    * language. TMDB's placeholder names ("Episode 3") and empty descriptions are not kept.
    */
-  async translateSeason(tmdbId: number, seasonNumber: number, seasonId: number): Promise<void> {
+  async translateSeason(tmdbId: number, seasonNumber: number, seasonId: number | null, showId?: number): Promise<void> {
     for (const lang of this.otherLanguages()) {
       let s;
       try {
@@ -303,15 +356,26 @@ export class MetadataService {
         continue;
       }
       const placeholder = /^(episode|aflevering)\s+\d+$/i;
-      const season = this.db.select({ translations: seasons.translations }).from(seasons).where(eq(seasons.id, seasonId)).get();
-      const seasonT: Translations = { [lang]: { ...(s.overview?.trim() ? { overview: s.overview.trim() } : {}) } };
-      if (Object.keys(seasonT[lang]!).length) this.db.update(seasons).set({ translations: JSON.stringify(mergeTranslations(parseTranslations(season?.translations), seasonT)) }).where(eq(seasons.id, seasonId)).run();
-      for (const ep of this.db.select().from(episodes).where(eq(episodes.seasonId, seasonId)).all()) {
-        const meta = s.episodes?.find((e) => e.episode_number === ep.episodeNumber);
-        if (!meta) continue;
+      const entryOf = (n: number) => {
+        const meta = s.episodes?.find((e) => e.episode_number === n);
+        if (!meta) return null;
         const entry = { ...(meta.name?.trim() && !placeholder.test(meta.name.trim()) ? { title: meta.name.trim() } : {}), ...(meta.overview?.trim() ? { overview: meta.overview.trim() } : {}) };
-        if (!Object.keys(entry).length) continue;
-        this.db.update(episodes).set({ translations: JSON.stringify(mergeTranslations(parseTranslations(ep.translations), { [lang]: entry })) }).where(eq(episodes.id, ep.id)).run();
+        return Object.keys(entry).length ? entry : null;
+      };
+      if (seasonId !== null) {
+        const season = this.db.select({ translations: seasons.translations }).from(seasons).where(eq(seasons.id, seasonId)).get();
+        const seasonT: Translations = { [lang]: { ...(s.overview?.trim() ? { overview: s.overview.trim() } : {}) } };
+        if (Object.keys(seasonT[lang]!).length) this.db.update(seasons).set({ translations: JSON.stringify(mergeTranslations(parseTranslations(season?.translations), seasonT)) }).where(eq(seasons.id, seasonId)).run();
+        for (const ep of this.db.select().from(episodes).where(eq(episodes.seasonId, seasonId)).all()) {
+          const entry = entryOf(ep.episodeNumber);
+          if (entry) this.db.update(episodes).set({ translations: JSON.stringify(mergeTranslations(parseTranslations(ep.translations), { [lang]: entry })) }).where(eq(episodes.id, ep.id)).run();
+        }
+      }
+      if (showId !== undefined) {
+        for (const ep of this.db.select().from(upcomingEpisodes).where(and(eq(upcomingEpisodes.showId, showId), eq(upcomingEpisodes.seasonNumber, seasonNumber))).all()) {
+          const entry = entryOf(ep.episodeNumber);
+          if (entry) this.db.update(upcomingEpisodes).set({ translations: JSON.stringify(mergeTranslations(parseTranslations(ep.translations), { [lang]: entry })) }).where(eq(upcomingEpisodes.id, ep.id)).run();
+        }
       }
     }
   }
@@ -474,6 +538,26 @@ export class MetadataService {
  * When the next episode airs (YYYY-MM-DD), from TMDB's `next_episode_to_air`; null for a show that
  * ended or was cancelled, or when no date is known.
  */
+/** A YYYY-MM-DD date from TMDB, or null. */
+function validDate(value: string | null | undefined): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
+/**
+ * Seasons not on the server whose episodes the show page lists: the season of the next episode, and
+ * the season of the latest aired one when it is newer than anything here (a new season that started).
+ * Older seasons that were never fetched are left out, so a long show does not fill the page.
+ */
+export function announcedSeasons(d: Pick<TmdbTvDetails, 'next_episode_to_air' | 'last_episode_to_air'>, local: number[]): number[] {
+  const newest = local.filter((n) => n > 0).reduce((a, b) => Math.max(a, b), 0);
+  const out = new Set<number>();
+  const next = d.next_episode_to_air?.season_number;
+  if (Number.isInteger(next) && next! > 0 && !local.includes(next!)) out.add(next!);
+  const last = d.last_episode_to_air?.season_number;
+  if (Number.isInteger(last) && last! > newest && !local.includes(last!)) out.add(last!);
+  return [...out].sort((a, b) => a - b);
+}
+
 export function nextAirDateOf(d: { status?: string; next_episode_to_air?: { air_date?: string | null } | null }): string | null {
   if (d.status === 'Ended' || d.status === 'Canceled') return null;
   const date = d.next_episode_to_air?.air_date;

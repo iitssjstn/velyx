@@ -12,7 +12,10 @@ import { Artwork, useWide } from '../../components/media';
 import { Block, DetailSkeleton } from '../../components/Skeleton';
 import { TV } from '../../components/screen';
 import { CastRow } from '../../components/CastRow';
-import { TvAbout, TvDetail, TvEpisodeRow, TvSeasonTabs } from '../../components/TvDetail';
+import { TvAbout, TvDetail, TvEpisodeList, TvSeasonTabs } from '../../components/TvDetail';
+import { MissingEpisode, PillView, SeasonLine, useSeasonFetching } from '../../components/EpisodeList';
+import { nextEpisodeLine, seasonsHere } from '../../lib/episodeList';
+import { airText, seasonBadge } from '../../lib/airing';
 import { ageLabel, factLine } from '../../lib/tvDetail';
 import { savedRequest, watchedRequest } from '../../lib/lists';
 import { errorMessage } from '../../lib/connection';
@@ -65,17 +68,30 @@ export default function Show() {
     queryFn: () => api.get<SeasonDetail>(`/api/shows/${id}/seasons/${current}`),
   });
   const currentSeason = seasons.find((x) => x.seasonNumber === current) ?? null;
+  const upcoming = season.data?.upcoming ?? [];
+  const fetchOf = useSeasonFetching(id, current, upcoming.length);
   if (q.isLoading) return <DetailSkeleton wide={wide} kind="show" id={id} />;
   if (!s) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const regular = s.seasons.filter((x) => x.seasonNumber > 0).length || s.seasons.length;
   const airDay = nextAirDay(s.nextAirDate, language);
-  const airs = airDay ? t('library.nextAirs', { day: airDay }) : null;
+  // The next episode by name with when it airs (same as the website); else only the day.
+  const next = nextEpisodeLine(s.nextEpisode, language);
+  const airs = next ? `${next.lead}: ${next.episode}${next.when ? ` · ${next.when}` : ''}` : airDay ? t('library.nextAirs', { day: airDay }) : null;
   const facts = [s.year, ageLabel(s.minAge), s.network, regular === 1 ? t('show.season') : t('show.seasons', { n: regular }), t('show.episodes', { n: s.episodeCount })].filter(Boolean).join(' · ');
   const heading = (
     <View style={{ gap: 4 }}>
       <Text style={styles.title} accessibilityRole="header">{s.title}</Text>
       <Text style={styles.muted}>{facts}</Text>
-      {airs && <Text style={[styles.muted, { fontSize: 13 }]}>{airs}</Text>}
+      {next ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
+          <Text style={[styles.muted, { fontSize: 13 }]}>
+            {next.lead}: <Text style={{ color: colors.ink, fontWeight: '600' }}>{next.episode}</Text>
+          </Text>
+          {next.when ? <PillView pill={{ text: next.when, tone: 'soon' }} /> : null}
+        </View>
+      ) : airs ? (
+        <Text style={[styles.muted, { fontSize: 13 }]}>{airs}</Text>
+      ) : null}
       {s.watchedCount > 0 && <Text style={styles.muted}>{t('show.watched', { watched: s.watchedCount, total: s.episodeCount })}</Text>}
     </View>
   );
@@ -101,7 +117,7 @@ export default function Show() {
         activeLabel={t('actions.showUnwatched')}
         request={(on) => watchedRequest({ showId: s.id }, on)}
       />
-      <AdminTitleMenu type="show" id={s.id} title={s.title} year={s.year} match={s.match} collections={s.collections} seasons={seasons} />
+      <AdminTitleMenu type="show" id={s.id} title={s.title} year={s.year} match={s.match} collections={s.collections} seasons={seasonsHere(seasons)} />
     </View>
   );
   const picker = asking && <SeasonPicker details={asking} visible onClose={() => setAsking(null)} onRequested={(title) => dialog.alert('Vidalune', t('request.requested', { title }))} />;
@@ -121,11 +137,16 @@ export default function Show() {
           below={
             <View style={{ gap: 4 }}>
               <TvSeasonTabs seasons={seasons} current={current} onPick={setPicked} />
+              {currentSeason?.missingCount ? (
+                <View style={{ paddingHorizontal: 48, paddingTop: 6 }}>
+                  <SeasonLine season={currentSeason} tv />
+                </View>
+              ) : null}
               {season.data && (
-                <TvEpisodeRow
-                  key={season.data.seasonNumber}
+                <TvEpisodeList
                   episodes={season.data.episodes}
-                  upNextId={s.upNext?.id ?? null}
+                  upcoming={upcoming}
+                  fetch={fetchOf}
                   label={(e) => `${episodeCode(e.seasonNumber, e.episodeNumber)}${e.title ? ` ${e.title}` : ''}`}
                 />
               )}
@@ -173,18 +194,23 @@ export default function Show() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: wide ? 24 : 16, gap: 8 }} accessibilityRole="tablist">
         {seasons.map((x) => (
           <FocusPressable
-            key={x.id}
+            key={x.seasonNumber}
             accessibilityRole="tab"
             accessibilityState={{ selected: x.seasonNumber === current }}
             onPress={() => setPicked(x.seasonNumber)}
             style={{ paddingHorizontal: 14, height: 36, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: x.seasonNumber === current ? colors.accent : colors.raised }}
           >
-            <Text style={{ color: x.seasonNumber === current ? colors.accentInk : colors.ink, fontWeight: '600' }}>{x.name}</Text>
+            <Text style={{ color: x.seasonNumber === current ? colors.accentInk : colors.ink, fontWeight: '600' }}>
+              {x.name}
+              {/* An announced season says when it starts, as on the website. */}
+              {x.announced && seasonBadge(x, language) ? <Text style={{ fontWeight: '400' }}>{` · ${seasonBadge(x, language)!.text}`}</Text> : null}
+            </Text>
           </FocusPressable>
         ))}
       </ScrollView>
       <View style={{ padding: wide ? 24 : 16, gap: 16, maxWidth: 1000 }}>
-        {currentSeason && (
+        {currentSeason && <SeasonLine season={currentSeason} />}
+        {currentSeason && currentSeason.id !== null && (
           <View style={{ flexDirection: 'row' }}>
             <Toggle
               active={currentSeason.episodeCount > 0 && currentSeason.watchedCount >= currentSeason.episodeCount}
@@ -192,7 +218,7 @@ export default function Show() {
               text={t('actions.watched')}
               label={t('actions.seasonWatched')}
               activeLabel={t('actions.seasonUnwatched')}
-              request={(on) => watchedRequest({ seasonId: currentSeason.id }, on)}
+              request={(on) => watchedRequest({ seasonId: currentSeason.id! }, on)}
             />
           </View>
         )}
@@ -250,6 +276,12 @@ export default function Show() {
             </View>
           </FocusPressable>
         ))}
+        {upcoming.length > 0 && (
+          <View style={{ gap: 14, marginTop: 8 }}>
+            <Text style={{ color: colors.ink, fontSize: 17, fontWeight: '700' }} accessibilityRole="header">{airText(language).notYet}</Text>
+            {upcoming.map((ep) => <MissingEpisode key={ep.episodeNumber} ep={ep} fetch={fetchOf(ep.episodeNumber)} thumb={thumb} />)}
+          </View>
+        )}
       </View>
       {/* The cast always at the bottom, under the episodes (the owner's choice, as on the TV). */}
       <CastRow cast={s.cast ?? []} wide={wide} />

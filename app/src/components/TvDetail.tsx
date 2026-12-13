@@ -5,7 +5,10 @@ import { Artwork } from './media';
 import { Focusable, SIDE, Shade } from './TvHome';
 import { personHref } from '../lib/person';
 import { Lift } from './ui';
-import { aboutFacts, episodeFacts, episodeWatchButton, initials, startEpisode } from '../lib/tvDetail';
+import { aboutFacts, episodeFacts, episodeWatchButton, initials } from '../lib/tvDetail';
+import { airText } from '../lib/airing';
+import type { EpisodeFetch } from '../lib/episodeList';
+import { MissingEpisode } from './EpisodeList';
 import { watchedRequest } from '../lib/lists';
 import { useServerAction } from './actions';
 import { Feather } from '@expo/vector-icons';
@@ -13,11 +16,11 @@ import { ActivityIndicator } from 'react-native';
 import { useSession } from '../lib/session';
 import { progressFraction } from '../lib/format';
 import { colors, radius } from '../lib/theme';
-import type { EpisodeSummary, Person } from '../lib/types';
+import type { EpisodeSummary, Person, UpcomingEpisode } from '../lib/types';
 import { episodeTarget } from '../lib/episodeOpen';
 import { dialog } from '../lib/dialog';
 
-const STILL = 300;
+const STILL = 240;
 const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 };
 
 /**
@@ -57,13 +60,13 @@ export function TvDetail({ backdrop, title, year, facts, note, overview, above, 
 }
 
 /** A show's seasons as tabs, on a TV. */
-export function TvSeasonTabs({ seasons, current, onPick }: { seasons: { id: number; seasonNumber: number; name: string }[]; current: number | null; onPick: (n: number) => void }) {
+export function TvSeasonTabs({ seasons, current, onPick }: { seasons: { seasonNumber: number; name: string }[]; current: number | null; onPick: (n: number) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: SIDE, paddingVertical: 8, gap: 10 }} accessibilityRole="tablist">
       {seasons.map((x) => {
         const on = x.seasonNumber === current;
         return (
-          <Focusable key={x.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onPick(x.seasonNumber)}>
+          <Focusable key={x.seasonNumber} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onPick(x.seasonNumber)}>
             {(focused) => (
               // The chosen season filled in grey-purple, the others outlined; white edge on the focus.
               <View style={{ paddingHorizontal: 18, height: 40, borderRadius: radius.md, justifyContent: 'center', backgroundColor: on ? colors.button : 'transparent', borderWidth: 2, borderColor: focused ? colors.ink : on ? 'transparent' : colors.outline, transform: [{ scale: focused ? 1.06 : 1 }] }}>
@@ -78,27 +81,17 @@ export function TvSeasonTabs({ seasons, current, onPick }: { seasons: { id: numb
 }
 
 /**
- * A season's episodes as one row of stills, on a TV; the story of the chosen episode shows
- * underneath. The row starts at the episode to watch next (give it a `key` per season).
+ * A season's episodes on a TV, one under the other (the owner's choice: the same list as on the website
+ * and the phone). Each row plays its episode; → reaches the round button that marks it watched. Under
+ * them the episodes TMDB lists that are not here yet, lighter, with when they air and where Sonarr is
+ * with them; they take the focus too, so the arrows reach and read them.
  */
-export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeSummary[]; upNextId: number | null; label: (e: EpisodeSummary) => string }) {
-  const start = startEpisode(episodes, upNextId);
-  const [chosenId, setChosenId] = useState<number | null>(episodes[start]?.id ?? null);
-  // Follow the server's answer: the list comes again after marking an episode.
-  const chosen = episodes.find((e) => e.id === chosenId) ?? null;
-  const { t } = useSession();
+export function TvEpisodeList({ episodes, upcoming, fetch, label }: { episodes: EpisodeSummary[]; upcoming: UpcomingEpisode[]; fetch: (n: number) => EpisodeFetch | undefined; label: (e: EpisodeSummary) => string }) {
+  const { t, language } = useSession();
   return (
-    <View>
-      <FlatList
-        horizontal
-        data={episodes}
-        keyExtractor={(e) => String(e.id)}
-        getItemLayout={(_, index) => ({ length: STILL + 20, offset: SIDE + (STILL + 20) * index, index })}
-        initialScrollIndex={start}
-        // Room for the chosen still, which rises with its glow under it.
-        contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 16, paddingBottom: 30, gap: 20 }}
-        showsHorizontalScrollIndicator={false}
-        renderItem={({ item: e }) => (
+    <View style={{ paddingHorizontal: SIDE - 14, paddingTop: 12, gap: 6, maxWidth: 1400 }}>
+      {episodes.map((e) => (
+        <View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Focusable
             accessibilityRole="button"
             accessibilityLabel={label(e)}
@@ -108,41 +101,54 @@ export function TvEpisodeRow({ episodes, upNextId, label }: { episodes: EpisodeS
               if (to) router.push(to);
               else dialog.alert(t('detail.unreadableShort'), t('detail.unreadableFile'));
             }}
-            onFocus={() => setChosenId(e.id)}
-            style={{ width: STILL }}
+            style={{ flex: 1 }}
           >
             {(focused) => (
-              <>
-                <Lift focused={focused} scale={1.08}>
-                <View style={{ width: STILL, height: STILL * 0.5625, borderRadius: radius.md, overflow: 'hidden', borderWidth: 3, borderColor: focused ? colors.accent : 'rgba(255,255,255,0.05)' }}>
-                  <Artwork path={e.stillPath} size="w500" label={label(e)} style={{ width: '100%', height: '100%', borderRadius: radius.md - 3 }} />
+              <View style={{ flexDirection: 'row', gap: 20, padding: 12, borderRadius: radius.lg, borderWidth: 2, borderColor: focused ? colors.ink : 'transparent', backgroundColor: focused ? colors.surface : 'transparent' }}>
+                <View style={{ width: STILL, height: STILL * 0.5625, borderRadius: radius.md, overflow: 'hidden', borderWidth: 2, borderColor: focused ? colors.accent : 'rgba(255,255,255,0.05)' }}>
+                  <Artwork path={e.stillPath} size="w500" label={label(e)} style={{ width: '100%', height: '100%', borderRadius: radius.md - 2 }} />
                   {e.progress && !e.progress.completed && progressFraction(e.progress) > 0 ? (
                     <View style={{ position: 'absolute', left: 10, right: 10, bottom: 8, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' }}>
                       <View style={{ height: 3, width: `${Math.round(progressFraction(e.progress) * 100)}%`, backgroundColor: colors.accent }} />
                     </View>
                   ) : null}
                 </View>
-                </Lift>
-                <Text numberOfLines={1} style={{ color: focused ? colors.ink : 'rgba(236,232,244,0.9)', fontSize: 15, fontWeight: '600', marginTop: 10 }}>{e.title ?? episodeFacts(e)}</Text>
-                <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
-                  {episodeFacts(e)}
-                  {e.progress?.completed ? ' · ✓' : ''}
-                  {e.unreadable ? ` · ${t('detail.unreadableShort')}` : ''}
-                </Text>
-              </>
+                <View style={{ flex: 1, gap: 6, justifyContent: 'center' }}>
+                  <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 18, fontWeight: '600' }}>{e.title ?? episodeFacts(e)}</Text>
+                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 14 }}>
+                    {episodeFacts(e)}
+                    {e.progress?.completed ? ' · ✓' : ''}
+                    {e.unreadable ? ` · ${t('detail.unreadableShort')}` : ''}
+                  </Text>
+                  {e.overview ? <Text numberOfLines={2} style={{ color: 'rgba(236,232,244,0.8)', fontSize: 15, lineHeight: 21 }}>{e.overview}</Text> : null}
+                </View>
+              </View>
             )}
           </Focusable>
-        )}
-      />
-      {chosen?.overview ? <Text numberOfLines={3} style={{ color: 'rgba(236,232,244,0.85)', fontSize: 16, lineHeight: 23, paddingHorizontal: SIDE, maxWidth: 1000 }}>{chosen.overview}</Text> : null}
-      {chosen && <EpisodeWatchButton episode={chosen} />}
+          <EpisodeWatchButton episode={e} />
+        </View>
+      ))}
+      {upcoming.length > 0 && (
+        <>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 14, marginTop: 18 }}>{airText(language).notYet}</Text>
+          {upcoming.map((ep) => (
+            <Focusable key={ep.episodeNumber} accessibilityRole="text">
+              {(focused) => (
+                <View style={{ padding: 12, borderRadius: radius.lg, borderWidth: 2, borderColor: focused ? colors.ink : 'transparent', backgroundColor: focused ? colors.surface : 'transparent', marginRight: 56 }}>
+                  <MissingEpisode ep={ep} fetch={fetch(ep.episodeNumber)} thumb={STILL} tv focused={focused} />
+                </View>
+              )}
+            </Focusable>
+          ))}
+        </>
+      )}
     </View>
   );
 }
 
 /**
- * Under the episode row, one step down: marks the chosen episode watched or not. Holding OK is
- * hard to discover with a remote, so it is a plain button.
+ * Right of an episode (reached with →): a round button that marks it watched or not. Holding OK is
+ * hard to discover with a remote, so it is a plain button; its label says what it does.
  */
 function EpisodeWatchButton({ episode }: { episode: EpisodeSummary }) {
   const { t } = useSession();
@@ -154,41 +160,26 @@ function EpisodeWatchButton({ episode }: { episode: EpisodeSummary }) {
   const watched = shown ?? real.watched;
   const { text } = episodeWatchButton(episode, t, watched);
   return (
-    <View style={{ flexDirection: 'row', paddingHorizontal: SIDE, marginTop: 14 }}>
-      <Focusable
-        accessibilityRole="button"
-        accessibilityState={{ checked: watched, busy }}
-        accessibilityLabel={text}
-        onPress={async () => {
-          if (busy) return;
-          const next = !watched;
-          setShown(next);
-          setBusy(true);
-          const ok = await send(watchedRequest({ episodeId: episode.id }, next));
-          setShown(ok ? null : !next);
-          setBusy(false);
-        }}
-      >
-        {(focused) => (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-              height: 44,
-              paddingHorizontal: 18,
-              borderRadius: radius.pill,
-              borderWidth: 2,
-              borderColor: focused ? colors.ink : 'rgba(221,211,255,0.45)',
-              backgroundColor: focused ? 'rgba(255,255,255,0.1)' : 'rgba(20,18,28,0.6)',
-            }}
-          >
-            {busy ? <ActivityIndicator size="small" color={colors.ink} /> : <Feather name={watched ? 'check-circle' : 'circle'} size={18} color={watched ? colors.accent : colors.ink} />}
-            <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '600' }}>{text}</Text>
-          </View>
-        )}
-      </Focusable>
-    </View>
+    <Focusable
+      accessibilityRole="button"
+      accessibilityState={{ checked: watched, busy }}
+      accessibilityLabel={text}
+      onPress={async () => {
+        if (busy) return;
+        const next = !watched;
+        setShown(next);
+        setBusy(true);
+        const ok = await send(watchedRequest({ episodeId: episode.id }, next));
+        setShown(ok ? null : !next);
+        setBusy(false);
+      }}
+    >
+      {(focused) => (
+        <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: focused ? colors.ink : 'rgba(221,211,255,0.45)', backgroundColor: focused ? 'rgba(255,255,255,0.1)' : 'rgba(20,18,28,0.6)', transform: [{ scale: focused ? 1.1 : 1 }] }}>
+          {busy ? <ActivityIndicator size="small" color={colors.ink} /> : <Feather name={watched ? 'check-circle' : 'circle'} size={20} color={watched ? colors.accent : colors.ink} />}
+        </View>
+      )}
+    </Focusable>
   );
 }
 

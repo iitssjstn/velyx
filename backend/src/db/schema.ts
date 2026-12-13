@@ -262,6 +262,30 @@ export const episodes = sqliteTable(
   ],
 );
 
+/**
+ * Episodes TMDB knows that are not on the server (yet): announced, or aired but not fetched. Kept per
+ * show for the seasons on the server and the season of the next (or latest) episode, so a show page
+ * can say what comes next and when. Never played, counted or cleaned up like real episodes.
+ */
+export const upcomingEpisodes = sqliteTable(
+  'upcoming_episodes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    showId: integer('show_id')
+      .notNull()
+      .references(() => shows.id, { onDelete: 'cascade' }),
+    seasonNumber: integer('season_number').notNull(),
+    episodeNumber: integer('episode_number').notNull(),
+    title: text('title'),
+    overview: text('overview'),
+    translations: text('translations'),
+    airDate: text('air_date'),
+    runtime: integer('runtime'),
+    stillPath: text('still_path'),
+  },
+  (t) => [uniqueIndex('upcoming_show_se_idx').on(t.showId, t.seasonNumber, t.episodeNumber)],
+);
+
 export interface AudioTrackInfo {
   index: number;
   codec: string | null;

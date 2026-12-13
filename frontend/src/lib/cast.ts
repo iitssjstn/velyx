@@ -46,6 +46,8 @@ export interface CastSubtitle {
 export interface CastSession {
   token: string;
   directUrl: string | null;
+  /** The server's own name on the home network, for a cast from home (see `castHome`). */
+  homeUrl?: string | null;
   serverUrl: string | null;
   expiresAt: number;
   contentType: string;
@@ -88,6 +90,16 @@ export function castBase(origin: string, s: Pick<CastSession, 'directUrl' | 'ser
   if (s.directUrl) return trim(s.directUrl);
   if ((host === 'localhost' || host === '127.0.0.1' || host === '::1') && s.serverUrl) return trim(s.serverUrl);
   return trim(origin);
+}
+
+/**
+ * At home the TV may play over the server's own name on the home network (`homeUrl`, only given to a
+ * cast from home): the TV moves the addresses from `from` to `to` once it checks that name answers.
+ */
+export function castHome(base: string | null, s: { homeUrl?: string | null }): { from: string; to: string } | undefined {
+  const to = s.homeUrl?.replace(/\/+$/, '');
+  const from = base?.replace(/\/+$/, '');
+  return to && from && to !== from ? { from, to } : undefined;
 }
 
 /** An address for the Chromecast: absolute, with the cast token (and a start for repackaged streams). */
@@ -390,7 +402,9 @@ export function useCast(item: CastItem | null) {
       media.duration = s.decision.durationSec ?? undefined;
       // Vidalune's cast player saves where the TV is itself, also with this page closed.
       // The Vidalune app on a Google TV opens the title itself, on the same server (serverId, title, subtitle).
-      media.customData = { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', s.token), offset: offset.current, durationSec: s.decision.durationSec, fileId: it.fileId, audioIndex, serverId: s.serverId ?? null, title: it.item ?? null, subtitleKey: subtitleKey.current } };
+      // Only when the TV plays from the server's public direct name: that is what moves home.
+      const home = s.directUrl && base === s.directUrl.replace(/\/+$/, '') ? castHome(base, s) : undefined;
+      media.customData = { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', s.token), offset: offset.current, durationSec: s.decision.durationSec, fileId: it.fileId, audioIndex, serverId: s.serverId ?? null, title: it.item ?? null, subtitleKey: subtitleKey.current, ...(home ? { home } : {}) } };
       media.tracks = s.subtitles.map((sub, i) => {
         const track = new chromeCast.media.Track(i + 1, chromeCast.media.TrackType.TEXT);
         // The same clock as the stream (a repackaged one counts from its start).

@@ -19,12 +19,6 @@ export function episodeFacts(e: EpisodeSummary): string {
   return [episodeCode(e.seasonNumber, e.episodeNumber), runtime].filter(Boolean).join(' · ');
 }
 
-/** The episode a season's row starts at: the one to watch next if it is in this season, else the first. */
-export function startEpisode(episodes: EpisodeSummary[], upNextId: number | null | undefined): number {
-  const i = upNextId == null ? -1 : episodes.findIndex((e) => e.id === upNextId);
-  return Math.max(0, i);
-}
-
 /** One line of the "About" block on a TV detail page: "Genres  Drama, Crime". */
 export interface AboutFact {
   label: string;

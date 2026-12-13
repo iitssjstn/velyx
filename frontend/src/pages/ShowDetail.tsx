@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { useFreshMetadata } from '../lib/fresh-metadata';
 import { useAuth } from '../lib/auth';
 import { formatDate, formatRuntime, resolutionLabel } from '../lib/format';
-import type { EpisodeSummary, SeasonDetail, ShowDetail } from '../lib/types';
+import type { EpisodeSummary, SeasonDetail, ShowDetail, UpcomingEpisode } from '../lib/types';
 import { AgeRating, ageLabel, CollectionLinks, DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
 import { TrailerButton } from '../components/TrailerButton';
 import { FavoriteButton, WatchlistButton } from '../components/FavoriteButton';
@@ -23,6 +23,7 @@ import { toast } from '../components/Toast';
 import { TitleDownload } from '../components/Discover';
 import { useT } from '../i18n';
 import { nextAirDay } from '../lib/nextAir';
+import { airDay, airLabel, airText, missingLabel, seasonBadge, type EpisodeFetch } from '../lib/airing';
 
 function EpisodeRow({ ep, onToggleWatched }: { ep: EpisodeSummary; onToggleWatched: (ep: EpisodeSummary) => void }) {
   const { t } = useT();
@@ -94,6 +95,54 @@ function sameText(a: string, b: string | null | undefined): boolean {
   return !!b && plain(a) === plain(b);
 }
 
+const PILL = 'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap';
+const TONE = {
+  date: 'bg-raised text-muted',
+  soon: 'bg-accent/15 text-accent ring-1 ring-accent/35 ring-inset',
+  aired: 'bg-amber/15 text-amber',
+  partial: 'bg-ok/15 text-ok',
+  fetching: 'bg-accent/15 text-accent',
+  muted: 'bg-raised text-faint',
+} as const;
+
+/** An episode TMDB lists that is not here: lighter, with when it airs and where fetching it is; nothing to play. */
+function MissingRow({ ep, fetch }: { ep: UpcomingEpisode; fetch?: EpisodeFetch }) {
+  const { t, lang } = useT();
+  const day = airDay(ep.airDate, lang);
+  const when = airLabel(ep.airDate, lang);
+  const state = missingLabel(ep.airDate, fetch, lang);
+  const text = airText(lang);
+  const title = ep.title ?? t('series.episode', { n: ep.episodeNumber });
+  return (
+    <li className="flex gap-4 rounded-xl p-2 sm:gap-5 sm:p-3" aria-label={`${ep.episodeNumber} · ${title}`}>
+      <div className="relative w-36 shrink-0 overflow-hidden rounded-lg sm:w-56">
+        {ep.stillPath ? (
+          <div className="opacity-50 grayscale-[55%]">
+            <Artwork path={ep.stillPath} size="w300" aspect="wide" title={title} />
+          </div>
+        ) : (
+          <div className="grid aspect-video place-items-center rounded-lg border border-dashed border-line bg-surface text-xs text-faint">{text.noPicture}</div>
+        )}
+      </div>
+      <div className="min-w-0 flex-1 py-1">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium text-muted">
+                {ep.episodeNumber} · {title}
+              </p>
+              {day && <span className={`${PILL} ${TONE.date}`}>{day}</span>}
+              {when && <span className={`${PILL} ${TONE[when.tone]}`}>{when.text}</span>}
+            </div>
+            <p className="mt-2 line-clamp-3 max-w-3xl text-sm text-faint">{ep.overview ?? text.noOverview}</p>
+          </div>
+          {state && <span className={`${PILL} ${TONE[state.tone]} h-8 px-3`}>{state.text}</span>}
+        </div>
+      </div>
+    </li>
+  );
+}
+
 export function ShowPage() {
   const id = Number(useParams().id);
   return <ShowScreen key={id} id={id} />;
@@ -135,6 +184,16 @@ function ShowScreen({ id }: { id: number }) {
     queryFn: () => api.get<SeasonDetail>(`/api/shows/${id}/seasons/${current}`),
   });
 
+  // Where Sonarr is with the episodes that are not here: only asked when there are such episodes, again
+  // every 15 s while one is being fetched.
+  const upcoming = season.data?.upcoming ?? [];
+  const fetching = useQuery({
+    queryKey: ['show', id, 'season', current, 'fetching'],
+    enabled: upcoming.length > 0,
+    queryFn: () => api.get<{ episodes: EpisodeFetch[] }>(`/api/shows/${id}/seasons/${current}/fetching`),
+    refetchInterval: (query) => (query.state.data?.episodes.some((e) => e.state === 'fetching') ? 15_000 : false),
+  });
+
   const watched = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post('/api/progress/watched', body),
     onSuccess: () => {
@@ -154,6 +213,11 @@ function ShowScreen({ id }: { id: number }) {
   const regularSeasons = seasons.filter((x) => x.seasonNumber > 0).length || seasons.length;
   const creators = s.crew.filter((c) => c.role === 'Creator').map((c) => c.name);
   const airs = nextAirDay(s.nextAirDate, lang);
+  const nextEp = s.nextEpisode ?? null;
+  const nextWhen = nextEp ? [airDay(nextEp.airDate, lang), airLabel(nextEp.airDate, lang)?.text.toLowerCase()].filter(Boolean).join(' · ') : '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const onServer = seasons.filter((x) => !x.announced);
+  const badge = currentSeason ? seasonBadge(currentSeason, lang) : null;
 
   return (
     <div>
@@ -175,7 +239,18 @@ function ShowScreen({ id }: { id: number }) {
             ) : null,
           ]}
         />
-        {airs && <p className="mt-1.5 text-sm text-muted">{t('library.nextAirs', { day: airs })}</p>}
+        {nextEp ? (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+            <span>{airText(lang).next}:</span>
+            <span className="font-semibold text-ink">
+              S{pad(nextEp.seasonNumber)}E{pad(nextEp.episodeNumber)}
+              {nextEp.title ? ` · ${nextEp.title}` : ''}
+            </span>
+            {nextWhen && <span className={`${PILL} ${TONE.soon}`}>{nextWhen}</span>}
+          </p>
+        ) : (
+          airs && <p className="mt-1.5 text-sm text-muted">{t('library.nextAirs', { day: airs })}</p>
+        )}
         {s.genres.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {s.genres.map((g) => (
@@ -221,7 +296,7 @@ function ShowScreen({ id }: { id: number }) {
             </button>
           )}
           <WatchedMenu watchedCount={s.watchedCount} total={s.episodeCount} onMark={(value) => watched.mutate({ showId: s.id, watched: value })} />
-          {user?.role === 'admin' && <AdminItemMenu type="show" id={s.id} title={s.title} seasons={seasons} collections={s.collections} query={s.match.parsedTitle} year={s.match.parsedYear} />}
+          {user?.role === 'admin' && <AdminItemMenu type="show" id={s.id} title={s.title} seasons={onServer} collections={s.collections} query={s.match.parsedTitle} year={s.match.parsedYear} />}
         </div>
         <div className="mt-3 empty:hidden">
           <TitleDownload type="tv" tmdbId={s.tmdbId} title={s.title} />
@@ -250,17 +325,22 @@ function ShowScreen({ id }: { id: number }) {
                 className={`shrink-0 rounded-full px-4 py-2 text-sm transition ${x.seasonNumber === current ? 'bg-ink font-semibold text-bg' : 'text-muted hover:bg-raised hover:text-ink'}`}
               >
                 {seasonName(x)}
-                {x.episodeCount > 0 && x.watchedCount >= x.episodeCount && <Check className="ml-1.5 inline size-3.5" aria-label={t('library.watched')} />}
+                {x.episodeCount > 0 && x.watchedCount >= x.episodeCount && !x.missingCount && <Check className="ml-1.5 inline size-3.5" aria-label={t('library.watched')} />}
+                {x.announced && (() => {
+                  const b = seasonBadge(x, lang);
+                  return b ? <span className={`${PILL} ${TONE[b.tone]} ml-2 px-2 py-px`}>{b.text}</span> : null;
+                })()}
               </button>
             ))}
           </div>
           {currentSeason && (
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <span className="text-faint">
-                {t('series.episodeCount', { count: currentSeason.episodeCount })}
+                {currentSeason.missingCount ? airText(lang).ofTotal(currentSeason.episodeCount, currentSeason.totalCount ?? currentSeason.episodeCount) : t('series.episodeCount', { count: currentSeason.episodeCount })}
                 {currentSeason.watchedCount > 0 && ` · ${t('library.percentWatched', { percent: currentSeason.percentWatched })}`}
               </span>
-              {currentSeason.watchedCount < currentSeason.episodeCount && (
+              {badge && !currentSeason.announced && <span className={`${PILL} ${TONE[badge.tone]}`}>{badge.text}</span>}
+              {currentSeason.id !== null && currentSeason.watchedCount < currentSeason.episodeCount && (
                 <button type="button" className="text-muted hover:text-ink" onClick={() => watched.mutate({ seasonId: currentSeason.id, watched: true })}>
                   {t('library.markSeasonWatched')}
                 </button>
@@ -281,11 +361,25 @@ function ShowScreen({ id }: { id: number }) {
         ) : season.error ? (
           <ErrorState error={season.error} onRetry={() => season.refetch()} />
         ) : (
-          <ul className="mt-4 space-y-1" aria-label={t('series.episodes')}>
-            {season.data?.episodes.map((ep) => (
-              <EpisodeRow key={ep.id} ep={ep} onToggleWatched={(e) => watched.mutate({ episodeId: e.id, watched: !e.progress?.completed })} />
-            ))}
-          </ul>
+          <>
+            {(season.data?.episodes.length ?? 0) > 0 && (
+              <ul className="mt-4 space-y-1" aria-label={t('series.episodes')}>
+                {season.data?.episodes.map((ep) => (
+                  <EpisodeRow key={ep.id} ep={ep} onToggleWatched={(e) => watched.mutate({ episodeId: e.id, watched: !e.progress?.completed })} />
+                ))}
+              </ul>
+            )}
+            {upcoming.length > 0 && (
+              <>
+                <h3 className="mt-6 px-3 text-xs font-semibold tracking-[0.08em] text-faint uppercase">{airText(lang).notYet}</h3>
+                <ul className="mt-2 space-y-1" aria-label={airText(lang).notYet}>
+                  {upcoming.map((ep) => (
+                    <MissingRow key={ep.episodeNumber} ep={ep} fetch={fetching.data?.episodes.find((f) => f.episodeNumber === ep.episodeNumber)} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
         )}
       </section>
       <CastRow cast={s.cast} />

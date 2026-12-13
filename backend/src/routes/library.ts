@@ -34,6 +34,7 @@ import { listQuery, movieListWhere, movieRuntime, showListWhere } from '../servi
 import { visibleCollections } from '../services/collections.js';
 import { assertEpisode, assertMovie, assertShow, canSee, scopeCondition } from '../services/access.js';
 import { COMPLETION_THRESHOLD } from './user-data.js';
+import { nextToAir, today, upcomingOf } from '../services/upcoming.js';
 
 type FileRow = typeof mediaFiles.$inferSelect;
 
@@ -540,13 +541,20 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
     const favorite = catalog.favoriteIds(userId).shows.has(id);
     const pct = (watched: number, total: number) => (total ? Math.round((watched / total) * 100) : 0);
     const watchedCount = eps.filter((e) => progress.get(e.id)?.completed).length;
-    // Seasons in order, specials last; a season without episodes (nothing on disk) is left out.
-    const seasonList = seasonRows
+    // What TMDB has that is not here (yet): counted per season, and seasons that are only announced.
+    const upcoming = upcomingOf(db, id, request.user!.language);
+    // Seasons in order, specials last; a season without episodes (nothing on disk) is left out, unless
+    // TMDB lists episodes for it (a new season): then it is there without anything to play.
+    const localList = seasonRows
       .map((se) => {
         const inSeason = eps.filter((e) => e.seasonId === se.id);
         const seasonWatched = inSeason.filter((e) => progress.get(e.id)?.completed).length;
+        const missing = upcoming.filter((u) => u.seasonNumber === se.seasonNumber).length;
         return {
-          id: se.id,
+          id: se.id as number | null,
+          announced: false,
+          missingCount: missing,
+          totalCount: inSeason.length + missing,
           seasonNumber: se.seasonNumber,
           name: se.name ?? (se.seasonNumber === 0 ? 'Specials' : `Season ${se.seasonNumber}`),
           overview: localized(se, request.user!.language).overview,
@@ -557,7 +565,28 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
           percentWatched: pct(seasonWatched, inSeason.length),
         };
       })
-      .filter((se) => se.episodeCount > 0)
+      .filter((se) => se.episodeCount > 0);
+    const announced = [...new Set(upcoming.map((u) => u.seasonNumber))]
+      .filter((n) => !localList.some((se) => se.seasonNumber === n))
+      .map((n) => {
+        const inSeason = upcoming.filter((u) => u.seasonNumber === n);
+        const dates = inSeason.map((u) => u.airDate).filter((d): d is string => Boolean(d)).sort();
+        return {
+          id: null as number | null,
+          announced: true,
+          missingCount: inSeason.length,
+          totalCount: inSeason.length,
+          seasonNumber: n,
+          name: `Season ${n}`,
+          overview: null as string | null,
+          airDate: dates[0] ?? null,
+          posterPath: null as string | null,
+          episodeCount: 0,
+          watchedCount: 0,
+          percentWatched: 0,
+        };
+      });
+    const seasonList = [...localList, ...announced]
       .sort((a, b) => (a.seasonNumber === 0 ? 1 : 0) - (b.seasonNumber === 0 ? 1 : 0) || a.seasonNumber - b.seasonNumber);
     const upNextDuration = upNext ? db.select({ d: mediaFiles.durationSec }).from(mediaFiles).where(eq(mediaFiles.episodeId, upNext.id)).orderBy(desc(mediaFiles.height)).get()?.d ?? null : null;
     return {
@@ -570,6 +599,11 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       firstAirDate: s.firstAirDate,
       status: s.status,
       nextAirDate: s.nextAirDate,
+      // The next episode to air with its number and title (from TMDB), when it is known.
+      nextEpisode: (() => {
+        const n = nextToAir(upcoming, today());
+        return n ? { seasonNumber: n.seasonNumber, episodeNumber: n.episodeNumber, title: n.title, airDate: n.airDate } : null;
+      })(),
       network: s.network,
       rating: s.rating,
       minAge: s.minAge,
@@ -606,7 +640,12 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       .from(seasons)
       .where(and(eq(seasons.showId, id), eq(seasons.seasonNumber, n)))
       .get();
-    if (!season) throw notFound('Season');
+    const upcoming = upcomingOf(db, id, request.user!.language, n);
+    if (!season) {
+      // A season that is only announced (or aired and not fetched): its episodes from TMDB, nothing to play.
+      if (!upcoming.length) throw notFound('Season');
+      return { id: null, seasonNumber: n, name: `Season ${n}`, overview: null, posterPath: null, episodes: [], upcoming };
+    }
     const eps = db.select().from(episodes).where(eq(episodes.seasonId, season.id)).orderBy(asc(episodes.episodeNumber)).all();
     const progress = catalog.episodeProgress(userId, eps.map((e) => e.id));
     const files = eps.length
@@ -623,6 +662,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       name: season.name,
       overview: localized(season, request.user!.language).overview,
       posterPath: season.posterPath,
+      upcoming,
       episodes: eps.map((e) => {
         const f = files.find((x) => x.episodeId === e.id);
         return {
@@ -646,6 +686,26 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
         };
       }),
     };
+  });
+
+  // Where Sonarr is with the episodes of a season that are not here (when Sonarr is connected and has
+  // the show): fetching with how far, looking for it, or not following it. Empty otherwise.
+  app.get<{ Params: { id: string; season: string } }>('/api/shows/:id/seasons/:season/fetching', { preHandler: requireUser }, async (request) => {
+    const id = parseId(request.params.id);
+    const n = Number(request.params.season);
+    if (!Number.isInteger(n) || n < 1 || n > 10_000) throw notFound('Season');
+    const show = assertShow(db, scopeOf(request), id);
+    const missing = upcomingOf(db, id, null, n).map((u) => u.episodeNumber);
+    if (!missing.length || !ctx.arr.configured('sonarr') || (!show.tmdbId && !show.tvdbId)) return { episodes: [] };
+    try {
+      const series = (await ctx.arr.cachedList('sonarr')).find((i) => (show.tvdbId && i.tvdbId === show.tvdbId) || (show.tmdbId && i.tmdbId === show.tmdbId));
+      if (!series) return { episodes: [] };
+      const states = await ctx.arr.episodeStates(series, n);
+      return { episodes: missing.filter((e) => states.has(e)).map((e) => ({ episodeNumber: e, ...states.get(e)! })) };
+    } catch {
+      // Sonarr unreachable: the page just shows the dates.
+      return { episodes: [] };
+    }
   });
 
   app.get<{ Params: { id: string } }>('/api/episodes/:id', { preHandler: requireUser }, async (request) => {

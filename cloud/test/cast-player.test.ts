@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildCloudApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -11,6 +11,7 @@ import { openDatabase, type DB } from '../src/db/client.js';
 import { ProgressSaver, progressReport, progressTarget, SAVE_EVERY_MS, SETTLE_AFTER_SEC, START_SLACK_SEC, START_TRIES } from '../web/cast/progress.js';
 import { needsTracks, showsSplash, startOptions } from '../web/cast/screen.js';
 import { barVisible, ccLabel, cssColor, cueCss, fileTimes, formatTime, SHOW_FOR_MS, SubtitleLoad, SUBTITLE_ERROR_FOR_MS, SUBTITLE_LOADING_AFTER_MS } from '../web/cast/overlay.js';
+import { HOME_CHECK_MS, HOME_REMEMBER_MS, homeChecker, homeOf, preferHome, rewrite } from '../web/cast/home.js';
 import { castStyle, castUrl, controlsFor, cycleStyle, DEFAULT_TV_STYLE, initialState, keyOf, loadRequestFor, press, segmentMarks, serverOf, skipAt, tabsFor, tvStyleFrom, upNextStart, words, type RemoteState } from '../web/cast/remote.js';
 
 let dir: string;
@@ -60,7 +61,7 @@ describe('cast.vidalune.com', () => {
     expect(page.body).not.toContain('<cast-media-player>');
     for (const id of ['splash', 'bar', 'title', 'played', 'paused', 'waiting', 'cue-style', 'controls', 'menu', 'skip', 'upnext', 'keys', 'subload', 'cc']) expect(page.body, id).toContain(`id="${id}"`);
     expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'");
-    for (const [file, type] of [['receiver.js', 'text/javascript'], ['progress.js', 'text/javascript'], ['screen.js', 'text/javascript'], ['overlay.js', 'text/javascript'], ['remote.js', 'text/javascript'], ['cast.css', 'text/css'], ['logo.svg', 'image/svg+xml']]) {
+    for (const [file, type] of [['receiver.js', 'text/javascript'], ['progress.js', 'text/javascript'], ['screen.js', 'text/javascript'], ['overlay.js', 'text/javascript'], ['remote.js', 'text/javascript'], ['home.js', 'text/javascript'], ['cast.css', 'text/css'], ['logo.svg', 'image/svg+xml']]) {
       const res = await get('cast.vidalune.example', `/${file}`);
       expect(res.status, file).toBe(200);
       expect(res.type, file).toContain(type);
@@ -465,5 +466,75 @@ describe('the cast player with a remote', () => {
     expect(words('nl-NL').nextIn.replace('{n}', '8')).toBe('Volgende aflevering over 8 s');
     expect(words('en-US').skipIntro).toBe('Skip intro');
     expect(words(undefined).playNow).toBe('Play now');
+  });
+});
+
+describe('playing at home over the home network', () => {
+  const from = 'https://abc.media.vidalune.com:32400';
+  const to = 'https://abc-home.media.vidalune.com:32400';
+  const load = () => ({
+    media: {
+      contentId: `${from}/api/media/5/hls/index.m3u8?cast=t`,
+      contentType: 'application/vnd.apple.mpegurl',
+      tracks: [{ trackId: 1, trackContentId: `${from}/api/media/5/subtitles/emb-2.vtt?cast=t` }],
+      metadata: { images: [{ url: `${from}/api/images/x.jpg?cast=t` }, { url: 'https://image.tmdb.org/t/p/w780/y.jpg' }] },
+      customData: { vidalune: { progressUrl: `${from}/api/cast/progress?cast=t`, home: { from, to } } },
+    },
+  });
+
+  it('moves every address of the title to the home name when it answers', async () => {
+    const request = await preferHome(load(), async () => true);
+    expect(request.media.contentId).toBe(`${to}/api/media/5/hls/index.m3u8?cast=t`);
+    expect(request.media.tracks[0]!.trackContentId).toBe(`${to}/api/media/5/subtitles/emb-2.vtt?cast=t`);
+    expect(request.media.metadata.images.map((i) => i.url)).toEqual([`${to}/api/images/x.jpg?cast=t`, 'https://image.tmdb.org/t/p/w780/y.jpg']);
+    expect(request.media.customData.vidalune.progressUrl).toBe(`${to}/api/cast/progress?cast=t`);
+  });
+
+  it('keeps the public address when the home name does not answer, or there is none', async () => {
+    expect((await preferHome(load(), async () => false)).media.contentId.startsWith(from)).toBe(true);
+    const without = load();
+    delete (without.media.customData.vidalune as { home?: unknown }).home;
+    let asked = false;
+    expect((await preferHome(without, async () => (asked = true))).media.contentId.startsWith(from)).toBe(true);
+    expect(asked).toBe(false);
+  });
+
+  it('takes only https addresses', () => {
+    expect(homeOf({ vidalune: { home: { from, to } } })).toEqual({ from, to });
+    expect(homeOf({ vidalune: { home: { from, to: 'http://192.168.1.2:32400' } } })).toBeNull();
+    expect(homeOf({ vidalune: { home: { from, to: 'javascript:alert(1)' } } })).toBeNull();
+    expect(homeOf({ vidalune: { home: { from, to: from } } })).toBeNull();
+    expect(homeOf(null)).toBeNull();
+  });
+
+  it('does not touch an address that only begins like the public one', () => {
+    expect(rewrite(`${from}0/x`, from, to)).toBe(`${from}0/x`);
+    expect(rewrite(`${from}/x`, from, to)).toBe(`${to}/x`);
+  });
+
+  it('asks the home name once in a while, and gives up after a short wait', async () => {
+    let calls = 0;
+    let now = 0;
+    const check = homeChecker(async (url) => {
+      calls += 1;
+      expect(url).toBe(`${to}/api/server/direct/health`);
+    }, () => now);
+    expect(await check(to)).toBe(true);
+    expect(await check(to)).toBe(true);
+    expect(calls).toBe(1);
+    now += HOME_REMEMBER_MS + 1;
+    await check(to);
+    expect(calls).toBe(2);
+    const failing = homeChecker(async () => { throw new TypeError('dns'); });
+    expect(await failing(to)).toBe(false);
+    vi.useFakeTimers();
+    try {
+      const hanging = homeChecker((_url, init) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))));
+      const answer = hanging(to);
+      await vi.advanceTimersByTimeAsync(HOME_CHECK_MS);
+      expect(await answer).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
