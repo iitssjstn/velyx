@@ -24,17 +24,18 @@ function Stat({ label, value, href }: { label: string; value: number | string; h
   );
 }
 
-function Meter({ label, value, detail, warnAt = 90 }: { label: string; value: number | null; detail?: string; warnAt?: number }) {
+function Meter({ label, value, detail, note, warnAt = 90 }: { label: string; value: number | null; detail?: string; note?: string; warnAt?: number }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(100, value));
   return (
     <div className="text-sm">
       <div className="flex justify-between gap-3">
-        <span>{label}</span>
-        <span className="text-muted tabular-nums">{detail ?? (value === null ? '—' : `${pct.toFixed(0)}%`)}</span>
+        <span className="min-w-0 truncate">{label}</span>
+        <span className="shrink-0 text-muted tabular-nums">{detail ?? (value === null ? '—' : `${pct.toFixed(0)}%`)}</span>
       </div>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line" role="meter" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
         <div className={`h-full rounded-full ${pct >= warnAt ? 'bg-danger' : pct >= warnAt - 15 ? 'bg-amber' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
       </div>
+      {note && <p className="mt-1 text-xs text-muted tabular-nums">{note}</p>}
     </div>
   );
 }
@@ -47,7 +48,7 @@ export function DiskLoadMeter({ load }: { load: Dashboard['diskLoad'] }) {
     <Meter
       label={t('dashboard.diskLoad')}
       value={load.busy}
-      detail={t('dashboard.diskLoadDetail', { busy: Math.round(load.busy), read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) })}
+      note={t('dashboard.diskLoadDetail', { read: formatBytes(load.readBytesPerSec), write: formatBytes(load.writeBytesPerSec) })}
     />
   );
 }

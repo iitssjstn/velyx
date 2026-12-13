@@ -691,6 +691,8 @@ export interface AdminUser extends User {
   libraryIds: number[] | null;
   /** Sees Seerr (catalogue, search outside the library, requests); administrators always do. */
   seerrAccess: boolean;
+  /** Requests per hour; null = the usual limit (20), 0 = no limit. */
+  requestLimit?: number | null;
 }
 
 /** An invitation to use this server (Admin → Users). */

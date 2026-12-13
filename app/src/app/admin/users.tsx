@@ -1,8 +1,8 @@
 import { Switch, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { AdminScreen, Card, confirmThen, Pill, SmallButton, useAdminAction } from '../../components/Admin';
+import { AdminScreen, Card, Chips, confirmThen, Pill, SmallButton, useAdminAction } from '../../components/Admin';
 import { ErrorState, Loading, styles } from '../../components/ui';
-import { canBlock, type AdminUser } from '../../lib/admin';
+import { canBlock, REQUESTS_PER_HOUR, requestLimitChoices, requestLimitFrom, requestLimitValue, type AdminUser } from '../../lib/admin';
 import { ago } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { colors } from '../../lib/theme';
@@ -11,7 +11,7 @@ import { colors } from '../../lib/theme';
 export default function Users() {
   const { api, t, serverUrl, user: me } = useSession();
   const q = useQuery({ queryKey: [serverUrl, 'admin', 'users'], queryFn: () => api.get<AdminUser[]>('/api/users') });
-  const change = useAdminAction(({ user, patch }: { user: AdminUser; patch: Partial<Pick<AdminUser, 'disabled' | 'seerrAccess'>> }) => api.put(`/api/users/${user.id}`, patch), [[serverUrl, 'admin']]);
+  const change = useAdminAction(({ user, patch }: { user: AdminUser; patch: Partial<Pick<AdminUser, 'disabled' | 'seerrAccess' | 'requestLimit'>> }) => api.put(`/api/users/${user.id}`, patch), [[serverUrl, 'admin']]);
   if (q.isLoading) return <Loading />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const now = Date.now();
@@ -51,6 +51,19 @@ export default function Users() {
                   onValueChange={(on) => change.mutate({ user: u, patch: { seerrAccess: on } })}
                   trackColor={{ true: colors.button, false: colors.line }}
                   thumbColor={u.seerrAccess ? colors.accent : colors.muted}
+                />
+              </View>
+            )}
+            {u.role !== 'admin' && u.seerrAccess && (
+              <View style={{ gap: 6 }}>
+                <Text style={styles.body}>{t('admin.requestLimit')}</Text>
+                <Chips
+                  value={requestLimitValue(u.requestLimit)}
+                  choices={requestLimitChoices(u.requestLimit).map((v) => ({
+                    value: v,
+                    label: v === 'usual' ? t('admin.requestLimitUsual', { n: REQUESTS_PER_HOUR }) : v === '0' ? t('admin.requestLimitNone') : v,
+                  }))}
+                  onChange={(v) => { if (!busy) change.mutate({ user: u, patch: { requestLimit: requestLimitFrom(v) } }); }}
                 />
               </View>
             )}

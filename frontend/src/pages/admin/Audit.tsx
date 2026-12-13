@@ -42,6 +42,7 @@ const AUDIT_ACTIONS: Record<string, MessageKey> = {
   'cache.cleared': 'audit.actions.cacheCleared',
   'collection.created': 'audit.actions.collectionCreated',
   'collection.deleted': 'audit.actions.collectionDeleted',
+  'collection.updated': 'audit.actions.collectionUpdated',
   'cleanup.deleted': 'audit.actions.cleanupDeleted',
   'title.deleted': 'audit.actions.titleDeleted',
   'history.imported': 'audit.actions.historyImported',

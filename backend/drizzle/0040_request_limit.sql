@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `request_limit` integer;

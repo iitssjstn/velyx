@@ -179,6 +179,49 @@ describe('requests without Seerr', () => {
     expect((await req('GET', '/api/seerr/movie/603/download', viewer.cookie)).json().download).toMatchObject({ fraction: 0.75 });
   });
 
+  it('lets an administrator choose another quality profile or folder when approving one request', async () => {
+    await vidalune();
+    const made = (await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json();
+    const url = `/api/admin/seerr/requests/${made.id}`;
+    // Only what Radarr has, only when approving, and nothing else in the body.
+    expect((await req('POST', `${url}/approve`, admin, { qualityProfileId: 99 })).statusCode).toBe(400);
+    expect((await req('POST', `${url}/approve`, admin, { rootFolder: '/elsewhere' })).statusCode).toBe(400);
+    expect((await req('POST', `${url}/approve`, admin, { qualityProfileId: 'x' })).statusCode).toBe(400);
+    expect((await req('POST', `${url}/decline`, admin, { qualityProfileId: 6 })).statusCode).toBe(400);
+    expect((await req('GET', '/api/seerr/requests', viewer.cookie)).json()[0].state).toBe('requested');
+    expect(arrCalls.filter((c) => c.method === 'POST')).toEqual([]);
+
+    const approved = await req('POST', `${url}/approve`, admin, { qualityProfileId: 6 });
+    expect(approved.statusCode).toBe(200);
+    const added = arrCalls.find((c) => c.method === 'POST' && c.path === 'movie');
+    // The chosen profile for this one; the usual folder because none was chosen.
+    expect(added?.body).toMatchObject({ tmdbId: 603, qualityProfileId: 6, rootFolderPath: '/movies' });
+    // The usual settings did not change.
+    expect(env.ctx.settings.get().requests.radarr).toEqual({ qualityProfileId: 4, rootFolder: '/movies' });
+  });
+
+  it('lets an administrator set how many requests an account may make per hour', async () => {
+    await vidalune();
+    const user = (body: Record<string, unknown>, cookie = admin) => req('PUT', `/api/users/${viewer.id}`, cookie, body);
+    // Only administrators, only whole numbers up to 1000 (or null for the usual limit).
+    expect((await user({ requestLimit: 5 }, viewer.cookie)).statusCode).toBe(403);
+    expect((await user({ requestLimit: -1 })).statusCode).toBe(400);
+    expect((await user({ requestLimit: 2.5 })).statusCode).toBe(400);
+    expect((await user({ requestLimit: 1001 })).statusCode).toBe(400);
+    const set = await user({ requestLimit: 1 });
+    expect(set.json().requestLimit).toBe(1);
+    expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).statusCode).toBe(200);
+    // One an hour: the next is refused before anything is looked up.
+    expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 604 })).statusCode).toBe(429);
+    // No limit (0): asked again, it is only refused because it was requested already.
+    await user({ requestLimit: 0 });
+    expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).statusCode).toBe(409);
+    // Back to the usual limit, and the audit log says what changed.
+    expect((await user({ requestLimit: null })).json().requestLimit).toBeNull();
+    const audit = (await req('GET', '/api/admin/audit?limit=20')).json();
+    expect(JSON.stringify(audit)).toContain('requests per hour: 1');
+  });
+
   it('sends an administrator’s show request straight to Sonarr with only the chosen seasons', async () => {
     await vidalune();
     const made = await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [2, 3] });

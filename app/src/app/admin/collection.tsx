@@ -10,13 +10,13 @@ import {
   collectionBody,
   collectionKeys,
   EMPTY_SMART,
-  filterLines,
   inCollection,
   paramId,
   RATINGS,
   removeItemPath,
   RESOLUTIONS,
   searchPath,
+  draftFrom,
   smartBody,
   smartProblem,
   sortKey,
@@ -217,15 +217,9 @@ function TitleRow({ item, children }: { item: TitleCard; children?: React.ReactN
 }
 
 function NewSmart() {
-  const { api, t, serverUrl } = useSession();
+  const { api, t } = useSession();
   const [name, setName] = useState('');
   const [d, setD] = useState<SmartDraft>(EMPTY_SMART);
-  const set = (patch: Partial<SmartDraft>) => setD((x) => ({ ...x, ...patch }));
-  const genres = useQuery({
-    queryKey: [serverUrl, 'genres', d.kind],
-    queryFn: () => api.get<{ id: number; name: string; count: number }[]>(`/api/genres?type=${d.kind}`),
-    staleTime: 5 * 60_000,
-  });
   const create = useSave(() => api.post('/api/collections/smart', smartBody(name, d)), () => {
     dialog.alert('Vidalune', t('adminCollections.saved'));
     router.back();
@@ -235,6 +229,26 @@ function NewSmart() {
     if (problem) dialog.alert('Vidalune', t(problem));
     else create.mutate(undefined);
   };
+  return (
+    <>
+      <Card>
+        <NameFields name={name} onName={setName} />
+      </Card>
+      <SmartRules d={d} setD={setD} />
+      <Button label={t('adminCollections.create')} busy={create.isPending} disabled={!name.trim()} onPress={submit} />
+    </>
+  );
+}
+
+/** The filters of a smart collection (new or saved), as on the Movies or TV Shows page of the website. */
+function SmartRules({ d, setD }: { d: SmartDraft; setD: React.Dispatch<React.SetStateAction<SmartDraft>> }) {
+  const { api, t, serverUrl } = useSession();
+  const set = (patch: Partial<SmartDraft>) => setD((x) => ({ ...x, ...patch }));
+  const genres = useQuery({
+    queryKey: [serverUrl, 'genres', d.kind],
+    queryFn: () => api.get<{ id: number; name: string; count: number }[]>(`/api/genres?type=${d.kind}`),
+    staleTime: 5 * 60_000,
+  });
   const label = (key: Parameters<typeof t>[0], children: React.ReactNode) => (
     <View style={{ gap: 6 }}>
       <Text style={styles.label}>{t(key)}</Text>
@@ -242,10 +256,6 @@ function NewSmart() {
     </View>
   );
   return (
-    <>
-      <Card>
-        <NameFields name={name} onName={setName} />
-      </Card>
       <Card title={t('adminCollections.rules')}>
         {label(
           'adminCollections.kind',
@@ -286,8 +296,6 @@ function NewSmart() {
           <Chips value={d.sort} choices={SORTS.filter((s) => d.kind === 'movies' || s !== 'runtime').map((s) => ({ value: s, label: t(sortKey(s)) }))} onChange={(sort) => set({ sort })} />,
         )}
       </Card>
-      <Button label={t('adminCollections.create')} busy={create.isPending} disabled={!name.trim()} onPress={submit} />
-    </>
   );
 }
 
@@ -302,32 +310,28 @@ function SmartEdit({ id }: { id: number }) {
 }
 
 function SmartForm({ c, id, refreshing, onRefresh }: { c: SmartCollection; id: number; refreshing: boolean; onRefresh: () => void }) {
-  const { api, t, serverUrl } = useSession();
+  const { api, t } = useSession();
   const [name, setName] = useState(c.name);
-  const genres = useQuery({
-    queryKey: [serverUrl, 'genres', c.kind],
-    queryFn: () => api.get<{ id: number; name: string }[]>(`/api/genres?type=${c.kind}`),
-    enabled: Boolean(c.query.genre),
-    staleTime: 5 * 60_000,
-  });
-  const save = useSave(() => api.put(`/api/collections/${id}`, { name: name.trim() }), () => dialog.alert('Vidalune', t('adminCollections.saved')));
+  const [d, setD] = useState<SmartDraft>(() => draftFrom(c));
+  const save = useSave(() => api.put(`/api/collections/smart/${id}`, smartBody(name, d)), () => dialog.alert('Vidalune', t('adminCollections.saved')));
   const del = useSave(() => api.del(`/api/collections/${id}`), () => {
     dialog.alert('Vidalune', t('adminCollections.deleted'));
     router.back();
   });
-  const lines = filterLines(c, (g) => genres.data?.find((x) => String(x.id) === g)?.name);
+  const submit = () => {
+    const problem = smartProblem(name, d);
+    if (problem) dialog.alert('Vidalune', t(problem));
+    else save.mutate(undefined);
+  };
   return (
     <AdminScreen title={c.name} refreshing={refreshing} onRefresh={onRefresh}>
       <Stack.Screen options={{ title: c.name }} />
       <Card>
         <NameFields name={name} onName={setName} />
-        <Button label={t('adminCollections.save')} busy={save.isPending} disabled={!name.trim()} onPress={() => save.mutate(undefined)} />
+        <Text style={styles.muted}>{t(c.kind === 'movies' ? 'adminCollections.kindMovies' : 'adminCollections.kindShows')} · {t('adminCollections.count', { n: c.count })}</Text>
       </Card>
-      <Card title={t('adminCollections.rules')}>
-        <Text style={styles.body}>{t(c.kind === 'movies' ? 'adminCollections.kindMovies' : 'adminCollections.kindShows')} · {t('adminCollections.count', { n: c.count })}</Text>
-        {lines.length === 0 ? <Text style={styles.muted}>{t('adminCollections.noRules')}</Text> : lines.map((l) => <Text key={l.key} style={styles.body}>• {t(l.key, l.params)}</Text>)}
-        <Text style={styles.muted}>{t('adminCollections.rulesFixed')}</Text>
-      </Card>
+      <SmartRules d={d} setD={setD} />
+      <Button label={t('adminCollections.save')} busy={save.isPending} disabled={!name.trim()} onPress={submit} />
       <SmallButton
         label={t('adminCollections.delete')}
         danger

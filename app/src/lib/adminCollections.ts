@@ -83,7 +83,25 @@ export function smartQuery(d: SmartDraft): Record<string, string> {
   return q;
 }
 
-/** POST /api/collections/smart. */
+/** A saved smart collection's filters back in the form, to change them. */
+export function draftFrom(c: Pick<SmartCollection, 'kind' | 'query'>): SmartDraft {
+  const q = c.query;
+  return {
+    ...EMPTY_SMART,
+    kind: c.kind,
+    filter: q.filter ?? 'all',
+    genre: q.genre ?? '',
+    resolution: q.resolution ?? '',
+    hdr: Boolean(q.hdr),
+    yearFrom: q.yearFrom ?? '',
+    yearTo: q.yearTo ?? '',
+    minRating: q.minRating ?? '',
+    maxRuntime: q.maxRuntime ?? '',
+    sort: q.sort ?? 'title',
+  };
+}
+
+/** POST /api/collections/smart and PUT /api/collections/smart/:id. */
 export function smartBody(name: string, d: SmartDraft): { name: string; kind: SmartKind; query: Record<string, string> } {
   return { name: name.trim(), kind: d.kind, query: smartQuery(d) };
 }

@@ -48,5 +48,8 @@ describe('smart collections', () => {
   it('open the browse page with their filters', () => {
     expect(smartHref({ kind: 'movies', query: { resolution: '4k', sort: 'rating' } })).toBe('/movies?resolution=4k&sort=rating');
     expect(smartHref({ kind: 'shows', query: {} })).toBe('/shows');
+    // A saved one carries its id so an admin can change its filter; built-in ones do not.
+    expect(smartHref({ kind: 'movies', query: { minRating: '8' }, id: 7, custom: true })).toBe('/movies?minRating=8&smart=7');
+    expect(smartHref({ kind: 'movies', query: {}, id: null, custom: false })).toBe('/movies');
   });
 });

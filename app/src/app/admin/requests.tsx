@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Modal, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { AdminScreen, Card, confirmThen, Pill, SmallButton, useAdminAction } from '../../components/Admin';
+import { AdminScreen, Card, Chips, confirmThen, Pill, SmallButton, useAdminAction } from '../../components/Admin';
 import { DownloadBar } from '../../components/DownloadBar';
 import { Artwork } from '../../components/media';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
-import { requestActions, type AdminRequest, type RequestAction } from '../../lib/admin';
+import { requestActions, type AdminRequest, type RequestAction, type RequestChoice } from '../../lib/admin';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
@@ -19,17 +19,22 @@ export default function Requests() {
     refetchInterval: (query) => (query.state.data?.some((r) => r.download) ? DOWNLOAD_POLL_MS : false),
   });
   const act = useAdminAction(
-    ({ r, action, reason }: { r: AdminRequest; action: RequestAction; reason?: string }) =>
-      action === 'cancel' ? api.del(`/api/admin/seerr/requests/${r.id}`) : api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && reason?.trim() ? { reason: reason.trim() } : {}),
+    ({ r, action, reason, choice }: { r: AdminRequest; action: Exclude<RequestAction, 'approveWith'>; reason?: string; choice?: RequestChoice }) =>
+      action === 'cancel'
+        ? api.del(`/api/admin/seerr/requests/${r.id}`)
+        : api.post(`/api/admin/seerr/requests/${r.id}/${action}`, action === 'decline' && reason?.trim() ? { reason: reason.trim() } : action === 'approve' && choice ? choice : {}),
     [[serverUrl, 'admin'], [serverUrl, 'seerr']],
   );
   // Declining asks first, with room to say why (whoever asked sees it).
   const [declining, setDeclining] = useState<AdminRequest | null>(null);
   const [reason, setReason] = useState('');
+  // Approving with another quality profile or folder of Radarr/Sonarr, for this request only.
+  const [choosing, setChoosing] = useState<AdminRequest | null>(null);
   if (q.isLoading) return <Loading />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const run = (r: AdminRequest, action: RequestAction) => {
     if (action === 'approve') return act.mutate({ r, action });
+    if (action === 'approveWith') return setChoosing(r);
     if (action === 'decline') {
       setReason('');
       setDeclining(r);
@@ -37,7 +42,7 @@ export default function Requests() {
     }
     confirmThen(t('admin.cancelConfirm', { title: r.title }), t('admin.cancelRequest'), t('common.cancel'), () => act.mutate({ r, action }));
   };
-  const label = { approve: t('admin.approve'), decline: t('admin.decline'), cancel: t('admin.cancelRequest') };
+  const label = { approve: t('admin.approve'), approveWith: t('admin.approveWith'), decline: t('admin.decline'), cancel: t('admin.cancelRequest') };
   return (
     <AdminScreen title={t('admin.requests')} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
       {q.data.length === 0 && <Text style={styles.muted}>{t('admin.noRequests')}</Text>}
@@ -58,7 +63,7 @@ export default function Requests() {
           {requestActions(r.state, r.via).length > 0 && (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               {requestActions(r.state, r.via).map((a) => (
-                <SmallButton key={a} label={label[a]} filled={a === 'approve'} danger={a !== 'approve'} busy={act.isPending && act.variables?.r.id === r.id && act.variables.action === a} disabled={act.isPending && act.variables?.r.id === r.id} onPress={() => run(r, a)} />
+                <SmallButton key={a} label={label[a]} filled={a === 'approve'} danger={a === 'decline' || a === 'cancel'} busy={act.isPending && act.variables?.r.id === r.id && act.variables.action === a} disabled={act.isPending && act.variables?.r.id === r.id} onPress={() => run(r, a)} />
               ))}
             </View>
           )}
@@ -84,6 +89,79 @@ export default function Requests() {
           </View>
         </View>
       </Modal>
+      <ApproveWith
+        request={choosing}
+        busy={act.isPending && act.variables?.action === 'approve'}
+        onApprove={(choice) => choosing && act.mutate({ r: choosing, action: 'approve', choice }, { onSettled: () => setChoosing(null) })}
+        onClose={() => setChoosing(null)}
+      />
     </AdminScreen>
+  );
+}
+
+interface ArrOptions {
+  profiles: { id: number; name: string }[];
+  folders: { path: string }[];
+}
+
+/** Choose the quality profile and folder for one request that Vidalune sends to Radarr (movie) or Sonarr (show). */
+function ApproveWith({ request, busy, onApprove, onClose }: { request: AdminRequest | null; busy: boolean; onApprove: (choice: RequestChoice) => void; onClose: () => void }) {
+  const { api, t, serverUrl } = useSession();
+  const service = request?.mediaType === 'tv' ? 'sonarr' : 'radarr';
+  const saved = useQuery({
+    queryKey: [serverUrl, 'admin', 'request-settings'],
+    queryFn: () => api.get<Record<'radarr' | 'sonarr', { qualityProfileId: number | null; rootFolder: string }>>('/api/admin/requests'),
+    enabled: !!request,
+  });
+  const options = useQuery({
+    queryKey: [serverUrl, 'admin', 'request-options', service],
+    queryFn: () => api.get<ArrOptions>(`/api/admin/requests/${service}/options`),
+    enabled: !!request,
+  });
+  const [profile, setProfile] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
+  // Start from the usual ones until something is chosen.
+  const usual = saved.data?.[service];
+  const p = profile ?? (usual?.qualityProfileId ? String(usual.qualityProfileId) : '');
+  const f = folder ?? usual?.rootFolder ?? '';
+  const close = () => {
+    setProfile(null);
+    setFolder(null);
+    onClose();
+  };
+  return (
+    <Modal visible={!!request} transparent animationType="fade" onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 }}>
+        <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: 20, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+          <Text style={styles.title} accessibilityRole="header">{t('admin.approveWithTitle', { title: request?.title ?? '' })}</Text>
+          {options.error ? (
+            <ErrorState error={options.error} onRetry={() => void options.refetch()} />
+          ) : !options.data ? (
+            <Loading />
+          ) : (
+            <>
+              <Text style={styles.label}>{t('admin.profile')}</Text>
+              <Chips value={p} choices={options.data.profiles.map((x) => ({ value: String(x.id), label: x.name }))} onChange={setProfile} />
+              <Text style={styles.label}>{t('admin.folder')}</Text>
+              <Chips value={f} choices={options.data.folders.map((x) => ({ value: x.path, label: x.path }))} onChange={setFolder} />
+              <Text style={[styles.muted, { fontSize: 13 }]}>{t('admin.approveWithHint')}</Text>
+            </>
+          )}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+            <Button label={t('common.cancel')} variant="ghost" onPress={close} />
+            <Button
+              label={t('admin.approve')}
+              busy={busy}
+              disabled={!p || !f}
+              onPress={() => {
+                onApprove({ qualityProfileId: Number(p), rootFolder: f });
+                setProfile(null);
+                setFolder(null);
+              }}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

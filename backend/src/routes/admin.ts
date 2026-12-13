@@ -44,6 +44,8 @@ const userCreate = z.object({
   libraryIds: z.array(z.number().int().positive()).max(1000).nullable().optional(),
   /** Sees Seerr (catalogue, search outside the library, requests). Administrators always do. */
   seerrAccess: z.boolean().optional(),
+  /** Requests per hour; null = the usual limit, 0 = no limit. */
+  requestLimit: z.number().int().min(0).max(1000).nullable().optional(),
 });
 const userUpdate = z.object({
   displayName: z.string().trim().max(64).nullable().optional(),
@@ -52,6 +54,7 @@ const userUpdate = z.object({
   password: z.string().optional(),
   libraryIds: z.array(z.number().int().positive()).max(1000).nullable().optional(),
   seerrAccess: z.boolean().optional(),
+  requestLimit: z.number().int().min(0).max(1000).nullable().optional(),
 });
 
 const settingsBody = z.object({
@@ -415,6 +418,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     lastLoginAt: u.lastLoginAt,
     libraryIds: ctx.access.grantedIds(u.id),
     seerrAccess: u.seerrAccess,
+    requestLimit: u.requestLimit,
   });
 
   app.get('/api/users', { preHandler: requireAdmin }, async () => db.select().from(users).where(isNull(users.ownerId)).orderBy(users.username).all().map(userView));
@@ -429,7 +433,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = lower(${body.username})`).get()) throw new HttpError(409, 'That username is taken.');
     const row = db
       .insert(users)
-      .values({ username: body.username, displayName: body.displayName || null, role: body.role, seerrAccess: body.seerrAccess ?? true, passwordHash: await hashPassword(body.password) })
+      .values({ username: body.username, displayName: body.displayName || null, role: body.role, seerrAccess: body.seerrAccess ?? true, requestLimit: body.requestLimit ?? null, passwordHash: await hashPassword(body.password) })
       .returning()
       .get();
     if (body.libraryIds) ctx.access.setGrants(row.id, body.libraryIds);
@@ -453,6 +457,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (body.role) patch.role = body.role;
     if (body.disabled !== undefined) patch.disabled = body.disabled;
     if (body.seerrAccess !== undefined) patch.seerrAccess = body.seerrAccess;
+    if (body.requestLimit !== undefined) patch.requestLimit = body.requestLimit;
     if (body.password !== undefined) {
       const pErr = validatePassword(body.password);
       if (pErr) throw new HttpError(400, pErr);
@@ -467,6 +472,9 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
       body.displayName !== undefined && (body.displayName || null) !== target.displayName ? 'display name changed' : null,
       body.libraryIds !== undefined ? (body.libraryIds === null ? 'library access: all' : `library access: ${body.libraryIds.length} libraries`) : null,
       body.seerrAccess !== undefined && body.seerrAccess !== target.seerrAccess ? (body.seerrAccess ? 'Seerr on' : 'Seerr off') : null,
+      body.requestLimit !== undefined && body.requestLimit !== target.requestLimit
+        ? `requests per hour: ${body.requestLimit === null ? 'usual' : body.requestLimit === 0 ? 'no limit' : body.requestLimit}`
+        : null,
     ].filter(Boolean);
     if (changes.length) ctx.audit.record('user.updated', { actor: request.user, ip: request.ip, target: target.username, detail: changes.join('; ') });
     if (body.password !== undefined) ctx.audit.record('user.password_reset', { actor: request.user, ip: request.ip, target: target.username });

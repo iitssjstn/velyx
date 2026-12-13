@@ -69,6 +69,28 @@ describe('smart collections', () => {
     expect((await send('POST', `/api/collections/${created.id}/items`, { movieId: 1 })).statusCode).toBe(400);
     expect((await send('DELETE', `/api/collections/${created.id}`)).statusCode).toBe(200);
   });
+
+  it('lets admins change the filter of a saved smart collection', async () => {
+    const { add } = seed();
+    add('Alien', 1979, { rating: 8.5 });
+    add('Heat', 1995, { rating: 8.3 });
+    const viewer = await createUser(env.app, admin, 'viewer');
+    const created = (await send('POST', '/api/collections/smart', { name: 'Seventies', kind: 'movies', query: { yearFrom: '1970', yearTo: '1979' } })).json();
+    const url = `/api/collections/smart/${created.id}`;
+    const change = { kind: 'movies', query: { yearFrom: '1990', yearTo: '1999' } };
+    expect((await send('PUT', url, change, viewer.cookie)).statusCode).toBe(403);
+    expect((await send('PUT', url, { kind: 'movies', query: { resolution: '8k' } })).statusCode).toBe(400);
+    expect((await send('PUT', url, { ...change, extra: 1 })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/collections/smart/9999', change)).statusCode).toBe(404);
+    const res = await send('PUT', url, { ...change, name: 'Nineties' });
+    expect(res.statusCode).toBe(200);
+    const smart = (await get('/api/collections/smart', viewer.cookie)).find((c: { id: number | null }) => c.id === created.id);
+    expect(smart).toMatchObject({ name: 'Nineties', count: 1, query: { yearFrom: '1990', yearTo: '1999' }, posterPath: '/Heat.jpg' });
+    // Without a name the name stays; a manual collection is not a smart one.
+    expect((await send('PUT', url, { kind: 'movies', query: {} })).json()).toMatchObject({ name: 'Nineties' });
+    const manual = (await send('POST', '/api/collections', { name: 'Hand' })).json();
+    expect((await send('PUT', `/api/collections/smart/${manual.id}`, change)).statusCode).toBe(404);
+  });
 });
 
 describe('More Like This', () => {

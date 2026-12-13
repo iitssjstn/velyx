@@ -71,7 +71,9 @@ describe('disk load', () => {
   it('shows how busy the disks are and how much is read and written', () => {
     render(<DiskLoadMeter load={{ busy: 42.4, readBytesPerSec: 12 * 1024 ** 2, writeBytesPerSec: 512 * 1024 }} />);
     expect(screen.getByRole('meter', { name: 'Disks (this computer)' }).getAttribute('aria-valuenow')).toBe('42');
-    expect(document.body.textContent).toContain('42% · Read 12.0 MB/s · write 512 KB/s');
+    // The percentage on the right of the label, the speeds on their own line below the bar.
+    expect(screen.getByText('42%')).toBeTruthy();
+    expect(screen.getByText('Read 12.0 MB/s · write 512 KB/s')).toBeTruthy();
   });
 
   it('shows nothing without a reading (Windows, macOS or an older server)', () => {
