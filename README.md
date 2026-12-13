@@ -27,6 +27,7 @@ Vidalune is a lightweight, Docker-first, self-hosted media server for movies and
 - [Subtitles and audio tracks](#subtitles-and-audio-tracks)
 - [Users and roles](#users-and-roles)
 - [Profiles](#profiles)
+- [Music](#music)
 - [Bringing watch history from Plex or Jellyfin](#bringing-watch-history-from-plex-or-jellyfin)
 - [Monitoring and storage](#monitoring-and-storage)
 - [Activity and statistics](#activity-and-statistics)
@@ -287,6 +288,19 @@ tv/
 ```
 
 Samples, trailers, extras and system folders (`@eaDir`, `#recycle`, …) are ignored. Supported video files include `.mkv`, `.mp4`, `.m4v`, `.mov`, `.webm`, `.avi`, `.ts`, `.m2ts`, `.wmv`, `.mpg`. External subtitles are matched by file name: `Movie.srt`, `Movie.nl.srt`, `Movie.en.forced.srt`, `Movie.vtt`.
+
+**Music** — any folder layout; Vidalune reads the tags in the files. A common layout is a folder per artist with a folder per album:
+
+```
+music/
+└── Nina Simone/
+    └── Pastel Blues (1965)/
+        ├── 01 - Be My Husband.flac
+        ├── 02 - Nobody Knows You When You're Down and Out.flac
+        └── cover.jpg
+```
+
+Supported audio files include `.flac`, `.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, `.wav`, `.aiff`, `.wma`, `.ape`, `.wv`, `.dsf`. See [Music](#music).
 
 ## First-run setup
 
@@ -551,6 +565,16 @@ An account can have up to five profiles (its own main profile included), for a h
 - **PIN:** any profile can have a 4-digit PIN (the main one too); switching to it asks for it. After five wrong PINs Vidalune asks to wait, longer with every further try. An administrator can remove a forgotten PIN in Admin → Users → Profiles.
 - **Kids profile:** choose an age (up to 6, 9, 12, 14 or 16). It only sees titles rated for that age or younger, everywhere (Home, browsing, search, people, detail pages and the streams), cannot request anything with Seerr and is never an administrator. Ratings come from TMDB: the Dutch rating first, then the US one, then other countries. Titles without a rating are hidden from kids profiles. Titles matched before ratings existed get theirs in the background; a title without a rating is looked up again after a week.
 - The password, sign-ins, library access and Seerr access belong to the account; a profile never signs in by itself.
+
+## Music
+
+Add a library of the type **Music** under *Admin → Libraries*. The scan reads the tags of every audio file (title, artist, album artist, album, track and disc number, year, genre); a file without tags is named after its file name and folder. An album with tracks by several artists stays one album through its album artist tag; with the compilation tag or the album artist "Various Artists" it is shown as a compilation. The cover is a picture next to the tracks (`cover`, `folder`, `front`, `album`, `albumart` or `artwork` as `.jpg`, `.png` or `.webp`), otherwise the picture inside a track.
+
+The **Music** tab (only shown when there is music) has the tracks played last and the albums added last, every album, artist and track, favorites, and a search over all three. An album page lists its tracks per disc with the quality of each file (for example `FLAC 24-bit / 96 kHz`); an artist page shows the most played tracks, the albums and the albums the artist appears on.
+
+The player stays along the bottom of every page while you browse: play/pause, previous/next, the position in the track, shuffle, repeat (all or one track), volume, and the queue (*Play next*, *Add to queue*, jump to or remove a track). Media keys and the controls on a phone's lock screen work through the browser. A film or episode that starts pauses the music.
+
+Music plays as it is when the browser can (FLAC, MP3, AAC, Ogg, Opus, WAV); anything else is converted to AAC on the fly. Like video, music is sent straight from your server and never through vidalune.com. Favorites and what you play are kept per profile. Kids profiles do not see music.
 
 ## Bringing watch history from Plex or Jellyfin
 

@@ -20,6 +20,7 @@ import {
 import type { Prober, ProbeResult } from './probe.js';
 import { ReplacementTracker, snapshot } from './replacements.js';
 import { isOptimizedCopy, removeCopiesBeside } from './optimized-copy.js';
+import type { MusicScanner } from './music-scanner.js';
 
 const log = createLogger('scanner');
 
@@ -149,6 +150,7 @@ export class LibraryScanner {
     private readonly metadata: MetadataService,
     private readonly probeConcurrency = 1,
     private readonly replacements = new ReplacementTracker(db),
+    private readonly music: MusicScanner | null = null,
   ) {}
 
   async scan(libraryId: number, opts: ScanOptions = {}): Promise<ScanSummary> {
@@ -169,6 +171,15 @@ export class LibraryScanner {
       throw new Error(`Library folder ${lib.path} is not available. Is the volume mounted?`);
     }
     if (!rootStat.isDirectory()) throw new Error(`${lib.path} is not a folder`);
+
+    if (lib.type === 'music') {
+      if (!this.music) throw new Error('Music libraries are not available on this server.');
+      await this.music.scan(lib, opts, summary);
+      summary.durationMs = Date.now() - started;
+      report({ phase: 'done', processed: summary.found, total: summary.found });
+      log.info(`Library scan finished: ${lib.name} — ${summary.added} added, ${summary.updated} updated, ${summary.removed} removed, ${summary.failed} failed`);
+      return summary;
+    }
 
     const { videos, subtitlesByDir, unreadable } = await discoverFiles(lib.path);
     const candidates = videos.filter((v) => !isExtraFile(path.relative(lib.path, v)));

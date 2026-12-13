@@ -26,7 +26,8 @@ export interface LibraryCompatibility {
  * typical current browser; the player still decides per device.
  */
 export function compatibilityReport(db: DB): LibraryCompatibility[] {
-  const libs = db.select().from(libraries).orderBy(libraries.name).all();
+  // Video playback only: a music library has no video to check.
+  const libs = db.select().from(libraries).orderBy(libraries.name).all().filter((lib): lib is typeof lib & { type: 'movies' | 'shows' } => lib.type !== 'music');
   const files = db
     .select({
       libraryId: mediaFiles.libraryId,

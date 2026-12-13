@@ -26,6 +26,7 @@ import { audioModeOptions, type PlaybackDecision } from '../playback/engine.js';
 import { analyzePlayback } from '../playback/compatibility.js';
 import { clientProfile, deviceSupport, effectiveCapabilities, profileName } from '../playback/client-profile.js';
 import { requestLanguage } from '../i18n/index.js';
+import { directEndpoints, isAccountControlUrl, makeRemoteGate } from '../services/direct-endpoints.js';
 import { isHomeRequest, isSamePublicAddress } from '../services/remote-access.js';
 import { CHROMECAST_CAPS, MAX_CAST_CHAIN_MS, playbackJwtExpiresAt, signPlaybackJwt } from '../services/cast.js';
 import { createLogger } from '../logger.js';
@@ -51,18 +52,6 @@ export const capsBody = z
     quality: qualitySchema.optional(),
   })
   .default({});
-
-function isAccountControlUrl(candidate: string, cloudUrl: string): boolean {
-  try {
-    const cloudHost = new URL(cloudUrl).hostname.toLowerCase();
-    const host = new URL(candidate).hostname.toLowerCase();
-    const accountHost = cloudHost.startsWith('app.') ? cloudHost.slice(4) : cloudHost;
-    const appHost = cloudHost.startsWith('app.') ? cloudHost : `app.${cloudHost}`;
-    return host === accountHost || host === appHost;
-  } catch {
-    return false;
-  }
-}
 
 /** ?offset= on subtitle URLs: seconds to subtract from every cue (for streams that start later). */
 /** The correction a viewer saved for a subtitle that came with a file (`ext-<id>`, `emb-<index>`), or 0. */
@@ -209,19 +198,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
    * Playing at home is free; away from home it needs remote access on the Vidalune account that
    * owns this server (like the relay). Browsing the library works everywhere.
    */
-  const remoteGate = async (request: FastifyRequest) => {
-    if (isHomeRequest(request, ctx.settings.get().homeNetworks)) return;
-    const direct = ctx.cloud.status().directAccess;
-    if (direct?.portOpen && isSamePublicAddress(request.ip, direct.publicIp)) return;
-    const access = await ctx.cloud.remoteAccess(request.user?.id);
-    if (access === 'allowed') return;
-    throw new HttpError(
-      402,
-      access === 'not_linked'
-        ? 'Playing away from home needs Vidalune remote access. The administrator links this server to a Vidalune account with remote access (Admin → Vidalune account).'
-        : 'Playing away from home needs Vidalune remote access. The owner of this server does not have it; you can take it for yourself on vidalune.com with your Vidalune account (Account → Account). At home everything keeps working.',
-    );
-  };
+  const remoteGate = makeRemoteGate(ctx);
 
   // GET and HEAD share one handler; an explicit HEAD route keeps our Content-Length intact
   // (Fastify's auto-generated HEAD route would reset it to 0).
@@ -334,18 +311,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     // once they were found ahead of time (Admin → Maintenance, prepared in the maintenance window).
     // Until then copied video keeps the live stream.
     const hlsUrl = decision.hlsUrl && (decision.hlsUrl.includes('vt=1') || ctx.hls.ready(keyframesKey(file))) ? decision.hlsUrl : undefined;
-    const directAccess = ctx.cloud.status().directAccess;
-    // At home the server's own name on the home network goes first (a certificate cannot cover a bare
-    // address). `atHome`: the request came from the home network, or from the same public address.
-    const localEndpoints = directAccess?.home?.url ? [{ type: 'lan' as const, url: directAccess.home.url }] : [];
-    const home = isHomeRequest(request, ctx.settings.get().homeNetworks) || isSamePublicAddress(request.ip, directAccess?.publicIp);
-    const publicEndpoints = [directAccess?.url, ctx.settings.serverUrl()]
-      .filter((url): url is string => !!url && !isAccountControlUrl(url, ctx.config.cloudUrl))
-      .map((url) => ({ type: 'public' as const, url }));
-    const endpoints = [...new Map([
-      ...localEndpoints,
-      ...publicEndpoints,
-    ].map((endpoint) => [endpoint.url, endpoint])).values()];
+    const { endpoints, atHome: home } = directEndpoints(ctx, request);
     const directPlayback = endpoints.length
       ? { endpoints, atHome: home, token: await signPlaybackJwt(ctx.config.sessionSecret, { userId: request.user!.id, fileId: file.id, expiresAt: playbackJwtExpiresAt(file.durationSec), artwork: false, ...castChainOf(request) }) }
       : undefined;

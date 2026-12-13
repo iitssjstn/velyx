@@ -21,7 +21,10 @@ export const MAX_CAST_CHAIN_MS = 12 * 3_600_000;
 
 export interface PlaybackJwtClaims {
   userId: number;
+  /** The video file it opens; 0 for a token that opens a music track instead. */
   fileId: number;
+  /** The music track it opens (its stream only). */
+  trackId?: number;
   expiresAt: number;
   artwork?: boolean;
   /** The public id of the sign-in it came from: signing that out (or out everywhere) ends the token too. */
@@ -40,7 +43,8 @@ export function playbackJwtExpiresAt(durationSec: number | null, now = Date.now(
 }
 
 export async function signPlaybackJwt(secret: string, claims: PlaybackJwtClaims, now = Date.now()): Promise<string> {
-  return new SignJWT({ fileId: claims.fileId, scope: 'media:read', artwork: claims.artwork ?? true, sid: claims.sid, root: Math.floor(claims.root / 1000) })
+  const target = claims.trackId ? { trackId: claims.trackId } : { fileId: claims.fileId };
+  return new SignJWT({ ...target, scope: 'media:read', artwork: claims.artwork ?? true, sid: claims.sid, root: Math.floor(claims.root / 1000) })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setIssuer('vidalune-media')
     .setAudience('vidalune-media')
@@ -62,15 +66,18 @@ export async function verifyPlaybackJwt(secret: string, token: string | undefine
       clockTolerance: 0,
     });
     const userId = Number(payload.sub);
-    const fileId = payload.fileId;
+    const track = payload.trackId;
+    // A token opens either one file or one music track, never both.
+    const fileId = track === undefined ? payload.fileId : payload.fileId === undefined ? 0 : -1;
+    if (track !== undefined && (!Number.isSafeInteger(track) || Number(track) <= 0)) return null;
     const issuedAt = payload.iat;
     const expiresAt = payload.exp;
-    if (protectedHeader.typ !== 'JWT' || !Number.isSafeInteger(userId) || userId <= 0 || !Number.isSafeInteger(fileId) || Number(fileId) <= 0) return null;
+    if (protectedHeader.typ !== 'JWT' || !Number.isSafeInteger(userId) || userId <= 0 || !Number.isSafeInteger(fileId) || Number(fileId) < (track === undefined ? 1 : 0)) return null;
     if (payload.scope !== 'media:read' || typeof payload.artwork !== 'boolean') return null;
     if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || expiresAt! <= issuedAt! || expiresAt! - issuedAt! > MAX_PLAYBACK_JWT_MS / 1000) return null;
     const { sid, root } = payload;
     if (typeof sid !== 'string' || !/^[a-f0-9]{20}$/.test(sid) || !Number.isSafeInteger(root) || Number(root) > issuedAt!) return null;
-    return { userId, fileId: Number(fileId), expiresAt: Number(expiresAt) * 1000, artwork: payload.artwork, sid, root: Number(root) * 1000 };
+    return { userId, fileId: Number(fileId), ...(track !== undefined ? { trackId: Number(track) } : {}), expiresAt: Number(expiresAt) * 1000, artwork: payload.artwork, sid, root: Number(root) * 1000 };
   } catch {
     return null;
   }
@@ -82,7 +89,7 @@ export async function verifyPlaybackJwt(secret: string, token: string | undefine
  * the file id a path belongs to, 'image' for artwork, 'progress' for saving progress, 'tv' and
  * 'tv-session' for the TV's own questions, or null.
  */
-export function castPath(pathname: string): { fileId: number } | { subtitleId: number; table: 'subtitles' | 'online' } | 'image' | 'progress' | 'tv' | 'tv-session' | null {
+export function castPath(pathname: string): { fileId: number } | { trackId: number } | { subtitleId: number; table: 'subtitles' | 'online' } | 'image' | 'progress' | 'tv' | 'tv-session' | null {
   // Vidalune's own cast player saves where the TV is (a POST, with the cast token).
   if (pathname === '/api/cast/progress') return 'progress';
   // …and asks what it needs to be operated with a remote (GET), or for the next episode or another audio track (POST).
@@ -90,6 +97,9 @@ export function castPath(pathname: string): { fileId: number } | { subtitleId: n
   if (pathname === '/api/cast/tv/session') return 'tv-session';
   let m = /^\/api\/media\/(\d+)\/(stream|remux|hls\/(?:index\.m3u8|init\.mp4|seg\/\d+\.m4s)|subtitles\/\d+\.vtt|thumbnails(?:\/\d+\.jpg)?)$/.exec(pathname);
   if (m) return { fileId: Number(m[1]) };
+  // A music track played from the server's direct address (its stream only).
+  m = /^\/api\/music\/tracks\/(\d+)\/stream$/.exec(pathname);
+  if (m) return { trackId: Number(m[1]) };
   // Two tables with their own ids: the one the address names is the one checked.
   m = /^\/api\/(subtitles|online-subtitles)\/(\d+)\.vtt$/.exec(pathname);
   if (m) return { subtitleId: Number(m[2]), table: m[1] === 'subtitles' ? 'subtitles' : 'online' };

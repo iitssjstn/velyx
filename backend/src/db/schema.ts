@@ -93,7 +93,7 @@ export const settings = sqliteTable('settings', {
 export const libraries = sqliteTable('libraries', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
-  type: text('type', { enum: ['movies', 'shows'] }).notNull(),
+  type: text('type', { enum: ['movies', 'shows', 'music'] }).notNull(),
   path: text('path').notNull().unique(),
   createdAt: integer('created_at').notNull().default(now),
   lastScanAt: integer('last_scan_at'),
@@ -1001,4 +1001,126 @@ export const seerrRequests = sqliteTable(
     updatedAt: integer('updated_at').notNull().default(now),
   },
   (t) => [index('seerr_requests_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** Music: an artist (of an album, or of single tracks on it). One per name per library. */
+export const musicArtists = sqliteTable(
+  'music_artists',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    libraryId: integer('library_id')
+      .notNull()
+      .references(() => libraries.id, { onDelete: 'cascade' }),
+    /** Lower-case name without extra spaces: "The Beatles" and "the beatles " are one artist. */
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    sortName: text('sort_name').notNull(),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('music_artists_key_idx').on(t.libraryId, t.key), index('music_artists_sort_idx').on(t.libraryId, t.sortName)],
+);
+
+/** Music: an album, by its album artist and title (a folder of loose tracks becomes one too). */
+export const musicAlbums = sqliteTable(
+  'music_albums',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    libraryId: integer('library_id')
+      .notNull()
+      .references(() => libraries.id, { onDelete: 'cascade' }),
+    artistId: integer('artist_id')
+      .notNull()
+      .references(() => musicArtists.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    title: text('title').notNull(),
+    sortTitle: text('sort_title').notNull(),
+    year: integer('year'),
+    genre: text('genre'),
+    /** A picture next to the tracks (cover.jpg, folder.png, …), as a full path; null: none. */
+    coverFile: text('cover_file'),
+    /** A track with a picture inside it (used when there is no picture next to the tracks). */
+    coverTrackId: integer('cover_track_id'),
+    /** True when the album holds tracks by several artists (shown as such). */
+    compilation: integer('compilation', { mode: 'boolean' }).notNull().default(false),
+    addedAt: integer('added_at').notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex('music_albums_key_idx').on(t.libraryId, t.artistId, t.key),
+    index('music_albums_sort_idx').on(t.libraryId, t.sortTitle),
+    index('music_albums_added_idx').on(t.libraryId, t.addedAt),
+  ],
+);
+
+/** Music: one audio file. */
+export const musicTracks = sqliteTable(
+  'music_tracks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    libraryId: integer('library_id')
+      .notNull()
+      .references(() => libraries.id, { onDelete: 'cascade' }),
+    albumId: integer('album_id')
+      .notNull()
+      .references(() => musicAlbums.id, { onDelete: 'cascade' }),
+    /** The track's own artist (can differ from the album's on a compilation or with a guest). */
+    artistId: integer('artist_id')
+      .notNull()
+      .references(() => musicArtists.id, { onDelete: 'cascade' }),
+    /** The artist as the tags write it ("Lunar Avenue feat. Mira K."). */
+    artistName: text('artist_name').notNull(),
+    title: text('title').notNull(),
+    disc: integer('disc'),
+    number: integer('number'),
+    year: integer('year'),
+    genre: text('genre'),
+    durationSec: real('duration_sec'),
+    path: text('path').notNull().unique(),
+    size: integer('size').notNull(),
+    mtimeMs: integer('mtime_ms').notNull(),
+    codec: text('codec'),
+    container: text('container'),
+    bitrate: integer('bitrate'),
+    sampleRate: integer('sample_rate'),
+    bitDepth: integer('bit_depth'),
+    channels: integer('channels'),
+    hasPicture: integer('has_picture', { mode: 'boolean' }).notNull().default(false),
+    probeError: text('probe_error'),
+    addedAt: integer('added_at').notNull().default(now),
+    updatedAt: integer('updated_at').notNull().default(now),
+  },
+  (t) => [
+    index('music_tracks_album_idx').on(t.albumId, t.disc, t.number),
+    index('music_tracks_artist_idx').on(t.artistId),
+    index('music_tracks_library_idx').on(t.libraryId),
+  ],
+);
+
+/** Favourite tracks, albums and artists, per profile. */
+export const musicFavorites = sqliteTable(
+  'music_favorites',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['track', 'album', 'artist'] }).notNull(),
+    itemId: integer('item_id').notNull(),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
+);
+
+/** What a profile listened to (one row per track per profile, the last time it played). */
+export const musicPlays = sqliteTable(
+  'music_plays',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    trackId: integer('track_id')
+      .notNull()
+      .references(() => musicTracks.id, { onDelete: 'cascade' }),
+    count: integer('count').notNull().default(1),
+    playedAt: integer('played_at').notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.trackId] }), index('music_plays_recent_idx').on(t.userId, t.playedAt)],
 );

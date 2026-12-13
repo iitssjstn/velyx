@@ -169,3 +169,48 @@ input[type='range'].seek::-moz-range-track {
     padding-bottom: 5rem;
   }
 }
+
+/* Room for the music player along the bottom (see MusicBar). */
+.has-music-bar body {
+  padding-bottom: 5.5rem;
+}
+
+/* The thin seek line along the top of the music player, filled up to where the track is. */
+.music-seek {
+  appearance: none;
+  background: transparent;
+}
+.music-seek::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), color-mix(in oklab, var(--color-line) 80%, transparent) var(--fill, 0%));
+}
+.music-seek::-moz-range-track {
+  height: 3px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), color-mix(in oklab, var(--color-line) 80%, transparent) var(--fill, 0%));
+}
+.music-seek::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -4.5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.music-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  opacity: 0;
+}
+.music-seek:hover::-webkit-slider-thumb,
+.music-seek:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+.music-seek:hover::-moz-range-thumb,
+.music-seek:focus-visible::-moz-range-thumb {
+  opacity: 1;
+}

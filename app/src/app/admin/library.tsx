@@ -50,7 +50,7 @@ function Form({ library, roots, refreshing, onRefresh }: { library: LibraryRow |
   const [form, setForm] = useState<LibraryForm>({ name: library?.name ?? '', type: library?.type ?? 'movies', path: library?.path ?? defaultFolder(roots) });
   const [error, setError] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
-  const typeLabel = (type: 'movies' | 'shows') => t(type === 'movies' ? 'libraries.movies' : 'libraries.shows');
+  const typeLabel = (type: 'movies' | 'shows' | 'music') => t(type === 'movies' ? 'libraries.movies' : type === 'music' ? 'libraries.music' : 'libraries.shows');
   const done = (message: string) => {
     void qc.invalidateQueries({ queryKey: [serverUrl] });
     router.back();
@@ -85,10 +85,10 @@ function Form({ library, roots, refreshing, onRefresh }: { library: LibraryRow |
             <Text style={styles.label}>{t('libraries.type')}</Text>
             <Chips
               value={form.type}
-              choices={(['movies', 'shows'] as const).map((v) => ({ value: v, label: typeLabel(v) }))}
+              choices={(['movies', 'shows', 'music'] as const).map((v) => ({ value: v, label: typeLabel(v) }))}
               onChange={(type) =>
                 // Follow the type while the name is still empty or a type's name, like the website.
-                setForm((f) => ({ ...f, type, name: !f.name || f.name === typeLabel('movies') || f.name === typeLabel('shows') ? typeLabel(type) : f.name }))
+                setForm((f) => ({ ...f, type, name: !f.name || f.name === typeLabel('movies') || f.name === typeLabel('shows') || f.name === typeLabel('music') ? typeLabel(type) : f.name }))
               }
             />
           </View>

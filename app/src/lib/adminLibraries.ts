@@ -4,7 +4,7 @@ import type { MessageKey } from './i18n';
 export interface LibraryRow {
   id: number;
   name: string;
-  type: 'movies' | 'shows';
+  type: 'movies' | 'shows' | 'music';
   path: string;
   itemCount: number;
   fileCount: number;
@@ -37,7 +37,7 @@ export interface LibraryIssues {
 
 export interface LibraryForm {
   name: string;
-  type: 'movies' | 'shows';
+  type: 'movies' | 'shows' | 'music';
   path: string;
 }
 

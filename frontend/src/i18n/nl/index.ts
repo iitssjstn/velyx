@@ -29,6 +29,7 @@ import { logs } from './logs';
 import { media } from './media';
 import { mediaInfo } from './mediaInfo';
 import { metadata } from './metadata';
+import { music } from './music';
 import { nav } from './nav';
 import { notFound } from './notFound';
 import { notifications } from './notifications';
@@ -56,4 +57,4 @@ import { subtitleStyle } from './subtitleStyle';
 import { time } from './time';
 import { users } from './users';
 
-export const nl: Messages = { activity, admin, adminItem, arr, bazarr, audit, auth, backup, browse, cleanup, cloud, collections, common, continueWatching, dashboard, detail, device, errors, fixMatch, greeting, health, historyImport, home, install, libraries, library, lists, logs, media, mediaInfo, metadata, nav, notFound, notifications, onlineSubs, person, profiles, optimization, playback, player, quickSearch, requests, roles, schedule, search, searchPage, segments, series, server, sessions, settings, setup, smart, subtitleStyle, time, users };
+export const nl: Messages = { activity, admin, adminItem, arr, bazarr, audit, auth, backup, browse, cleanup, cloud, collections, common, continueWatching, dashboard, detail, device, errors, fixMatch, greeting, health, historyImport, home, install, libraries, library, lists, logs, media, mediaInfo, metadata, music, nav, notFound, notifications, onlineSubs, person, profiles, optimization, playback, player, quickSearch, requests, roles, schedule, search, searchPage, segments, series, server, sessions, settings, setup, smart, subtitleStyle, time, users };

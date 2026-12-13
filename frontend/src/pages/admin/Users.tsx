@@ -41,7 +41,7 @@ function LibraryPicker({ value, onChange }: { value: number[] | null; onChange: 
                 onChange={(e) => onChange(e.target.checked ? [...value, l.id] : value.filter((id) => id !== l.id))}
               />
               {l.name}
-              <span className="text-faint">{l.type === 'movies' ? t('nav.movies') : t('nav.tvShows')}</span>
+              <span className="text-faint">{l.type === 'movies' ? t('nav.movies') : l.type === 'music' ? t('nav.music') : t('nav.tvShows')}</span>
             </label>
           ))}
           {libs.data && !libs.data.libraries.length && <p className="text-sm text-faint">{t('home.noLibraries')}.</p>}

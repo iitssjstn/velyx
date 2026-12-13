@@ -2,6 +2,7 @@ export const nav = {
   main: 'Main',
   home: 'Home',
   movies: 'Movies',
+  music: 'Music',
   tvShows: 'TV Shows',
   genres: 'Genres',
   collections: 'Collections',

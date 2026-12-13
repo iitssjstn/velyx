@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { ArrowLeftRight, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Search, Server, CircleUser, ShieldCheck, Tags, Tv, Users, X } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Music2, Search, Server, CircleUser, ShieldCheck, Tags, Tv, Users, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { displayName, useAuth } from '../lib/auth';
 import { Logo } from './Logo';
@@ -17,6 +17,8 @@ import { serversPage } from '../lib/vidalune';
 import { useScrollToTopOnNavigate } from '../lib/hooks';
 import { CATALOG_GENRES, type SeerrResult } from './Discover';
 import type { Genre } from '../lib/types';
+import { musicApi } from '../lib/music';
+import { MusicBar } from './music/MusicBar';
 
 const NAV: Array<{ to: string; label: MessageKey; icon: typeof House; end?: boolean }> = [
   { to: '/', label: 'nav.home', icon: House, end: true },
@@ -28,7 +30,8 @@ const NAV: Array<{ to: string; label: MessageKey; icon: typeof House; end?: bool
   { to: '/favorites', label: 'nav.favorites', icon: Heart },
   { to: '/account', label: 'nav.account', icon: CircleUser },
 ];
-const TOP_NAV_PATHS = new Set(['/', '/movies', '/shows', '/genres', '/collections']);
+const MUSIC_NAV: (typeof NAV)[number] = { to: '/music', label: 'nav.music', icon: Music2 };
+const TOP_NAV_PATHS = new Set(['/', '/movies', '/shows', '/genres', '/collections', '/music']);
 type GenreKind = 'movies' | 'shows';
 type GenreChoice = { key: string; name: string; localId?: number; seerrId?: number };
 const genreKey = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase();
@@ -145,7 +148,10 @@ function NavItems({ onNavigate, horizontal = false }: { onNavigate?: () => void;
   const { t } = useT();
   // Requests only when Seerr is set up on this server.
   const seerr = useQuery({ queryKey: ['seerr', 'status'], queryFn: () => api.get<{ enabled: boolean }>('/api/seerr'), staleTime: 5 * 60_000, enabled: !!user });
-  const primary = horizontal ? NAV.filter(({ to }) => TOP_NAV_PATHS.has(to)) : NAV;
+  // Music only when there is music this viewer may hear.
+  const music = useQuery({ queryKey: ['music', 'overview'], queryFn: musicApi.overview, staleTime: 5 * 60_000, enabled: !!user });
+  const all = music.data?.enabled ? NAV.flatMap((item) => (item.to === '/collections' ? [item, MUSIC_NAV] : [item])) : NAV;
+  const primary = horizontal ? all.filter(({ to }) => TOP_NAV_PATHS.has(to)) : all;
   const base = seerr.data?.enabled ? [...primary, { to: '/requests', label: 'nav.requests' as const, icon: Inbox }, ...(horizontal ? [] : [NAV[NAV.length - 1]!])] : primary;
   const items = !horizontal && user?.role === 'admin' ? [...base, { to: '/admin', label: 'nav.admin' as const, icon: ShieldCheck }] : base;
   return (
@@ -360,6 +366,7 @@ export function Layout() {
           <Outlet />
         </Suspense>
       </main>
+      <MusicBar />
     </div>
   );
 }

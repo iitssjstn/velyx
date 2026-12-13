@@ -131,7 +131,7 @@ export async function createUser(app: FastifyInstance, adminCookie: string, user
   return { id: res.json().id as number, cookie: cookieFrom(login) };
 }
 
-export async function addLibrary(env: TestEnv, cookie: string, type: 'movies' | 'shows', sub: string) {
+export async function addLibrary(env: TestEnv, cookie: string, type: 'movies' | 'shows' | 'music', sub: string) {
   const p = path.join(env.mediaDir, sub);
   fs.mkdirSync(p, { recursive: true });
   const res = await env.app.inject({ method: 'POST', url: '/api/libraries', headers: { cookie }, payload: { name: sub, type, path: p } });

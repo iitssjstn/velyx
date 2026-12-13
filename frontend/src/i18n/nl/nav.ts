@@ -3,6 +3,7 @@ export const nav: Messages['nav'] = {
   main: 'Hoofdmenu',
   home: 'Start',
   movies: 'Films',
+  music: 'Muziek',
   tvShows: 'Series',
   genres: 'Categorieën',
   collections: 'Collecties',
