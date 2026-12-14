@@ -1,0 +1,113 @@
+name: Release
+
+# After the Docker image of a new version is pushed (that workflow also tags v<version>), this builds
+# everything else of the release at the same time: the Debian packages, the Android app and the
+# Windows installer. They do not need each other, only the release, which is created first. Then it
+# checks that the release is complete and builds vidalune.com (the account service image), so it
+# hands out all of them.
+on:
+  workflow_run:
+    workflows: ['Docker image']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write # create the release and attach the files
+  actions: write # start the account service image afterwards
+
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
+jobs:
+  # The release itself, before the three builds, so they never race each other creating it. A push to
+  # main that is not a new version (the tag points elsewhere) builds none of them, to save minutes.
+  prepare:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.release.outputs.release }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Create the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then git fetch --tags --quiet; fi
+          if [ "$(git rev-list -n 1 "$tag" 2>/dev/null)" != "$SHA" ]; then
+            echo "$tag does not point at this commit: not a new release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sed "s/<version>/$version/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "Vidalune $version" --notes-file "$RUNNER_TEMP/notes.md" || gh release view "$tag" > /dev/null
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+  deb:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    uses: ./.github/workflows/deb.yml
+    secrets: inherit
+
+  android:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    uses: ./.github/workflows/windows.yml
+    secrets: inherit
+
+  # Is everything there? Fails (a red check) when a file is missing, so an incomplete release shows
+  # without opening it; vidalune.com is still built below with what there is.
+  check:
+    needs: [prepare, deb, android, windows]
+    if: always() && needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release complete?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          files=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          missing=""
+          for pattern in 'vidalune-*.apk' 'vidalune-*.aab' "vidalune_${VERSION}_amd64.deb" "vidalune_${VERSION}_arm64.deb" "vidalune-${VERSION}-setup.exe"; do
+            found=$(printf '%s\n' "$files" | while read -r name; do case "$name" in $pattern) echo "$name";; esac; done | head -n 1)
+            if [ -n "$found" ]; then
+              echo "- $found" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- missing: $pattern" >> "$GITHUB_STEP_SUMMARY"
+              missing="$missing $pattern"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Release v$VERSION is not complete, missing:$missing"
+            exit 1
+          fi
+          echo "Release v$VERSION is complete." >> "$GITHUB_STEP_SUMMARY"
+
+  # Then vidalune.com (the account service image), so it hands out the APK, the packages and the
+  # installer of the same release; also when one of them failed, so the others still go out.
+  site:
+    needs: [prepare, deb, android, windows]
+    if: always() && needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the account service image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run cloud-image.yml --repo "$GITHUB_REPOSITORY" --ref main

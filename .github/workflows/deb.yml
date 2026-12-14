@@ -2,13 +2,11 @@ name: Debian package
 
 # Builds the Vidalune .deb (amd64 and arm64) and tests installing, running, upgrading and removing
 # it on Debian and Ubuntu after every release build on main, where the packages are attached to the
-# GitHub release of that version (or by hand: Actions -> Run workflow). Not on pull requests, to save
-# build minutes: CI tests the server there.
+# GitHub release of that version (or by hand: Actions -> Run workflow). Started by release.yml, at the
+# same time as the Android app and the Windows installer. Not on pull requests, to save build
+# minutes: CI tests the server there.
 on:
-  workflow_run:
-    workflows: ['Docker image']
-    types: [completed]
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -116,8 +114,8 @@ jobs:
           name: deb
           path: out
 
-      # Attach the packages to the release of this exact commit (created here if the app build has
-      # not created it yet).
+      # Attach the packages to the release of this exact commit (release.yml creates it first; created
+      # here too if it is missing).
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,5 +128,5 @@ jobs:
             echo "$tag does not point at this commit; nothing to attach."
             exit 0
           fi
-          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "Vidalune $version" --notes "Vidalune $version. The Android app is attached as an .apk (install it on an Android phone or tablet; see the README)." || gh release view "$tag" > /dev/null
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "Vidalune $version" --notes "Vidalune $version. See the README for installing and updating." || gh release view "$tag" > /dev/null
           gh release upload "$tag" out/*.deb --clobber
