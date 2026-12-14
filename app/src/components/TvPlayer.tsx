@@ -32,6 +32,8 @@ export interface TvPlayerProps {
   /** The lines of each tab and which one is chosen now. */
   lines: Record<TvTab, string[]>;
   selected: Partial<Record<TvTab, number>>;
+  /** Other lines that get a check too (the Voices mode that is on, next to the chosen audio track). */
+  checked?: Partial<Record<TvTab, number[]>>;
   marks: number[];
   seekStep: number;
   /** "Skip intro" (or recap, credits) when offered. */
@@ -195,7 +197,7 @@ export function TvPlayer(p: TvPlayerProps) {
             {menuLines[0]?.more.above ? <Feather name="chevron-up" size={18} color={colors.muted} style={{ alignSelf: 'center', marginTop: -10, marginBottom: -8 }} /> : null}
             {menuLines.map(({ text, index }) => {
               const focused = index === state.item;
-              const chosen = index === p.selected[state.tab];
+              const chosen = index === p.selected[state.tab] || (p.checked?.[state.tab]?.includes(index) ?? false);
               return (
                 <View key={index} accessibilityRole="radio" accessibilityState={{ selected: chosen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: focused ? '#fff' : 'transparent' }}>
                   {chosen ? <Feather name="check" size={20} color={focused ? colors.bg : colors.accent} /> : <View style={{ width: 20 }} />}

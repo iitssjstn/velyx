@@ -76,6 +76,8 @@ body.bar-on #subload { bottom: 330px; }
 #items small { display: block; font-size: 18px; font-weight: 400; color: #9a93ad; }
 #items .focus small { color: #4b4366; }
 #items b { color: #b69cff; font-size: 28px; }
+#items b svg { width: 26px; height: 26px; display: block; }
+#keys b svg { width: 18px; height: 18px; fill: currentColor; vertical-align: -3px; }
 #items .focus b { color: #6b4fd8; }
 
 /* Before the film plays: Vidalune's own screen with the logo (and the title being started). */

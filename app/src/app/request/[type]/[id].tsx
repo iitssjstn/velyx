@@ -10,9 +10,8 @@ import { TrailerButton } from '../../../components/TrailerButton';
 import { DetailSkeleton } from '../../../components/Skeleton';
 import { TV } from '../../../components/screen';
 import { TvAbout, TvDetail } from '../../../components/TvDetail';
-import { factLine } from '../../../lib/tvDetail';
 import { SIDE } from '../../../components/TvHome';
-import { Button, ErrorState, styles } from '../../../components/ui';
+import { Button, ErrorState, FactParts, styles, type FactPart } from '../../../components/ui';
 import { errorMessage } from '../../../lib/connection';
 import { DOWNLOAD_POLL_MS } from '../../../lib/download';
 import { canRequestTitle, openSeasons, requestHint, type RequestStatus, type SeerrDetails, type SeerrResult } from '../../../lib/discover';
@@ -51,7 +50,7 @@ export default function RequestScreen() {
   const d = q.data;
   // Only seasons never asked for (or turned down) can be ticked.
   const all = openSeasons(d);
-  const facts = [d.mediaType === 'movie' ? t('request.movie') : t('request.show'), d.year, d.runtime ? t('request.minutes', { n: d.runtime }) : null, d.rating ? `★ ${d.rating.toFixed(1)}` : null, d.genres.join(', ') || null].filter(Boolean).join(' · ');
+  const facts: FactPart[] = [d.mediaType === 'movie' ? t('request.movie') : t('request.show'), d.year, d.runtime ? t('request.minutes', { n: d.runtime }) : null, d.rating ? { rating: d.rating } : null, d.genres.join(', ') || null];
   const requestable = canRequestTitle(d);
   const isShow = d.mediaType === 'tv' && d.seasons.length > 0;
   // First a question (saying where the request goes); only "Request" there sends it. A show's seasons are chosen in it.
@@ -85,7 +84,7 @@ export default function RequestScreen() {
           backdrop={d.backdropPath ?? d.posterPath}
           title={d.title}
           year={d.year}
-          facts={factLine([d.mediaType === 'movie' ? t('request.movie') : t('request.show'), d.runtime ? t('request.minutes', { n: d.runtime }) : null, d.rating ? `★ ${d.rating.toFixed(1)}` : null, d.genres.join(', ')])}
+          facts={[d.mediaType === 'movie' ? t('request.movie') : t('request.show'), d.runtime ? t('request.minutes', { n: d.runtime }) : null, d.rating ? { rating: d.rating } : null, d.genres.join(', ')]}
           overview={d.overview}
           above={
             <View style={{ gap: 8 }}>
@@ -126,7 +125,7 @@ export default function RequestScreen() {
         <View style={{ flex: 1, gap: 8 }}>
           <Text style={styles.title}>{d.title}</Text>
           {d.tagline ? <Text style={[styles.muted, { fontStyle: 'italic' }]}>{d.tagline}</Text> : null}
-          <Text style={styles.muted}>{facts}</Text>
+          <Text style={styles.muted}><FactParts parts={facts} /></Text>
           {d.inLibrary ? (
             <Text style={{ color: colors.ok, fontSize: 14 }}>{t('discover.inLibrary')}</Text>
           ) : d.state ? (

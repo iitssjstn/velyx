@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, LayoutAnimation, Platform, ScrollView, Text, View } from 'react-native';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
@@ -131,7 +132,7 @@ export function GenreBrowser() {
       {selectedGenre !== null && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <FocusPressable accessibilityRole="button" onPress={() => setSelectedGenre(null)} onFocus={() => fold('filters')} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.sm }}>
-            <Text style={{ color: colors.accent, fontWeight: '600' }}>‹ {t('genres.all')}</Text>
+            <Text style={{ color: colors.accent, fontWeight: '600' }}><Feather name="chevron-left" size={14} color={colors.accent} /> {t('genres.all')}</Text>
           </FocusPressable>
           {folded && (
             <Text numberOfLines={1} style={{ color: colors.ink, fontWeight: '700', fontSize: 18, flexShrink: 1 }}>

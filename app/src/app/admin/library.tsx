@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -174,7 +175,7 @@ function FolderPicker({ start, onChoose }: { start: string | null; onChoose: (pa
             onPress={() => setAt(f.path)}
             style={({ pressed }) => [{ paddingVertical: 10, paddingHorizontal: 8, borderRadius: 8, flexDirection: 'row', gap: 8 }, pressed && { backgroundColor: colors.surface }]}
           >
-            <Text style={{ color: f.readable ? colors.accent : '#f0b860' }}>{f.readable ? '▸' : '–'}</Text>
+            {f.readable ? <Feather name="chevron-right" size={16} color={colors.accent} /> : <Text style={{ color: '#f0b860' }}>–</Text>}
             <Text style={[styles.body, { flex: 1 }, !f.readable && { color: colors.muted }]} numberOfLines={1}>
               {f.name}
               {f.readable ? '' : ` (${t('libraries.noAccess')})`}
