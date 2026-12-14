@@ -1,0 +1,292 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { addLibrary, createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
+import { musicAlbums, musicRequests } from '../src/db/schema.js';
+import { mbidOf, tagsOf } from '../src/services/music-tags.js';
+import { phrase, topGenre } from '../src/services/musicbrainz.js';
+import { coverAllowed } from '../src/routes/music-connections.js';
+
+const NEON = '11111111-1111-4111-8111-111111111111';
+const LUNAR = '22222222-2222-4222-8222-222222222222';
+const GLASS = '33333333-3333-4333-8333-333333333333';
+const MIRA = '44444444-4444-4444-8444-444444444444';
+const WANTED = '55555555-5555-4555-8555-555555555555';
+const WANTED_ARTIST = '66666666-6666-4666-8666-666666666666';
+const KEY = 'lidarr-api-key-1234567890';
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]);
+
+const COVER = `/api/music/requests/cover?url=${encodeURIComponent('https://coverartarchive.org/release/x/front.jpg')}`;
+
+describe('MusicBrainz helpers (pure)', () => {
+  it('reads MusicBrainz ids from tags however the format writes them', () => {
+    const file = '/music/A/B/01 - C.flac';
+    const vorbis = tagsOf({ format: { tags: { MUSICBRAINZ_RELEASEGROUPID: NEON.toUpperCase(), MUSICBRAINZ_ALBUMARTISTID: `${LUNAR}; ${MIRA}` } } }, file, '/music');
+    expect(vorbis).toMatchObject({ releaseGroupId: NEON, albumArtistMbid: LUNAR });
+    const id3 = tagsOf({ format: { tags: { 'MusicBrainz Release Group Id': NEON } } }, file, '/music');
+    expect(id3.releaseGroupId).toBe(NEON);
+    expect(tagsOf({ format: {} }, file, '/music')).toMatchObject({ releaseGroupId: null, albumArtistMbid: null });
+    expect(mbidOf('not an id')).toBeNull();
+  });
+
+  it('fetches covers only from the known picture hosts over https', () => {
+    expect(coverAllowed('https://coverartarchive.org/release/x/front.jpg')).toBe(true);
+    expect(coverAllowed('https://ia800.us.archive.org/1/x.jpg')).toBe(true);
+    expect(coverAllowed('https://imagecache.lidarr.audio/v1/x.jpg')).toBe(true);
+    expect(coverAllowed('http://coverartarchive.org/x.jpg')).toBe(false);
+    expect(coverAllowed('https://coverartarchive.org:8443/x.jpg')).toBe(false);
+    expect(coverAllowed('https://user:pw@coverartarchive.org/x.jpg')).toBe(false);
+    expect(coverAllowed('https://evilarchive.org/x.jpg')).toBe(false);
+    expect(coverAllowed('https://192.168.1.2/x.jpg')).toBe(false);
+    expect(coverAllowed(null)).toBe(false);
+  });
+
+  it('quotes search words and picks the genre most people gave', () => {
+    expect(phrase('Say "Hi" \\o/')).toBe('"Say \\"Hi\\" \\\\o/"');
+    expect(topGenre([{ name: 'pop', count: 1 }, { name: 'synthwave', count: 4 }])).toBe('Synthwave');
+    expect(topGenre([])).toBeNull();
+  });
+});
+
+let env: TestEnv;
+let admin: string;
+let calls: Array<{ method: string; url: string; body?: unknown; agent?: string | null }> = [];
+let lidarrAlbums: Array<Record<string, unknown>> = [];
+let queue: Array<Record<string, unknown>> = [];
+
+const lookup = {
+  foreignAlbumId: WANTED,
+  title: 'Midnight Static',
+  releaseDate: '2021-06-01T00:00:00Z',
+  albumType: 'Album',
+  images: [{ coverType: 'cover', remoteUrl: 'https://coverartarchive.org/release/x/front.jpg' }],
+  artist: { foreignArtistId: WANTED_ARTIST, artistName: 'Static Bloom' },
+};
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+const fakeFetch = async (input: string, init?: RequestInit) => {
+  const url = new URL(input);
+  const method = init?.method ?? 'GET';
+  const headers = new Headers(init?.headers);
+  calls.push({ method, url: input, body: init?.body ? JSON.parse(String(init.body)) : undefined, agent: headers.get('user-agent') });
+  if (url.host === 'lidarr.local:8686') {
+    if (headers.get('x-api-key') !== KEY) return new Response(null, { status: 401 });
+    const p = url.pathname.replace('/api/v1/', '');
+    if (p === 'system/status') return json({ version: '2.9.6' });
+    if (p === 'qualityprofile') return json([{ id: 1, name: 'Lossless' }]);
+    if (p === 'metadataprofile') return json([{ id: 2, name: 'Standard' }]);
+    if (p === 'rootfolder') return json([{ path: '/music', freeSpace: 1e12 }]);
+    if (p === 'album/lookup') {
+      const term = url.searchParams.get('term') ?? '';
+      if (term === `lidarr:${WANTED}` || /static/i.test(term)) return json([lookup, { ...lookup, foreignAlbumId: 'bad' }]);
+      if (term === `lidarr:${NEON}` || /neon/i.test(term)) return json([{ ...lookup, foreignAlbumId: NEON, title: 'Neon Tides', artist: { foreignArtistId: LUNAR, artistName: 'Lunar Avenue' } }]);
+      return json([]);
+    }
+    if (p === 'album' && method === 'GET') return json(lidarrAlbums);
+    if (p === 'album' && method === 'POST') {
+      lidarrAlbums.push({ id: 77, foreignAlbumId: WANTED, monitored: true, statistics: { trackFileCount: 0, trackCount: 10 } });
+      return json({ id: 77 }, 201);
+    }
+    if (p === 'artist') return json([]);
+    if (p === 'queue') return json({ records: queue });
+    if (p === 'album/monitor' || p === 'command') return json({}, 202);
+    return new Response(null, { status: 404 });
+  }
+  if (url.host === 'mb.local') {
+    if (url.pathname === `/ws/2/release-group/${NEON}`) return json({ id: NEON, title: 'Neon Tides', 'first-release-date': '2024-02-02', genres: [{ name: 'synthwave', count: 3 }], 'artist-credit': [{ artist: { id: LUNAR, name: 'Lunar Avenue' } }] });
+    if (url.pathname === `/ws/2/release-group/${GLASS}`) return json({ id: GLASS, title: 'Glass', 'first-release-date': '2019', genres: [{ name: 'art pop', count: 2 }], 'artist-credit': [{ artist: { id: MIRA, name: 'Mira K' } }] });
+    if (url.pathname === '/ws/2/release-group') {
+      const q = url.searchParams.get('query') ?? '';
+      if (q.includes('"Glass"')) return json({ 'release-groups': [{ id: GLASS, title: 'Glass', score: 100 }] });
+      return json({ 'release-groups': [{ id: '99999999-9999-4999-8999-999999999999', title: 'Something else', score: 60 }] });
+    }
+    return new Response(null, { status: 404 });
+  }
+  if (url.host === 'coverartarchive.org') {
+    if (url.pathname === '/release/x/front.jpg') return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (url.pathname === `/release-group/${GLASS}/front-500`) return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    return new Response(null, { status: 404 });
+  }
+  return new Response(null, { status: 404 });
+};
+
+function tone(file: string, tags: Record<string, string>) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const meta = Object.entries(tags).flatMap(([k, v]) => ['-metadata', `${k}=${v}`]);
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', ...meta, file]);
+}
+
+const call = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, payload?: object, cookie = admin) => env.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
+const album = (title: string) => env.ctx.db.select().from(musicAlbums).where(eq(musicAlbums.title, title)).get()!;
+
+beforeAll(async () => {
+  env = await createTestEnv({ fetchImpl: fakeFetch });
+  admin = await setupAdmin(env.app);
+  const root = path.join(env.mediaDir, 'music');
+  // Tagged by Lidarr/Picard (with its MusicBrainz id), without a year or genre.
+  tone(path.join(root, 'Lunar Avenue', 'Neon Tides', '01 - Afterglow.flac'), { artist: 'Lunar Avenue', album: 'Neon Tides', title: 'Afterglow', MUSICBRAINZ_RELEASEGROUPID: NEON });
+  // No id, no cover: found by a search, cover from the Cover Art Archive.
+  tone(path.join(root, 'Mira K', 'Glass', '01 - Glass.flac'), { artist: 'Mira K', album: 'Glass', title: 'Glass' });
+  // MusicBrainz does not know it.
+  tone(path.join(root, 'Nobody', 'Basement Tapes', '01 - Hum.flac'), { artist: 'Nobody', album: 'Basement Tapes', title: 'Hum', date: '2001' });
+  await addLibrary(env, admin, 'music', 'music');
+}, 60_000);
+afterAll(async () => {
+  await env.cleanup();
+});
+
+describe('MusicBrainz', () => {
+  it('keeps the MusicBrainz id from the tags when scanning', () => {
+    expect(album('Neon Tides').mbid).toBe(NEON);
+    expect(album('Glass').mbid).toBeNull();
+  });
+
+  it('is off until an administrator sets it up, with a contact address', async () => {
+    expect((await call('GET', '/api/admin/musicbrainz')).json()).toMatchObject({ enabled: false, url: 'https://musicbrainz.org', status: { albums: 3, matched: 1 } });
+    const { cookie } = await createUser(env.app, admin, 'viewer');
+    expect((await call('GET', '/api/admin/musicbrainz', undefined, cookie)).statusCode).toBe(403);
+    expect((await call('PUT', '/api/admin/musicbrainz', { enabled: true, contact: '' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/admin/musicbrainz', { enabled: true, contact: 'not an address' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/admin/musicbrainz', { enabled: true, contact: 'me@example.com', extra: 1 })).statusCode).toBe(400);
+    expect((await call('POST', '/api/admin/musicbrainz/run')).statusCode).toBe(409);
+  });
+
+  it('fills in years, genres, ids and a missing cover, asking with the contact address', async () => {
+    calls = [];
+    const res = await call('PUT', '/api/admin/musicbrainz', { enabled: true, contact: 'me@example.com', url: 'https://mb.local' });
+    expect(res.statusCode).toBe(200);
+    await env.ctx.musicbrainz.run();
+    const neon = album('Neon Tides');
+    expect(neon).toMatchObject({ year: 2024, genre: 'Synthwave', mbid: NEON });
+    expect(neon.fetchedCover).toBeNull(); // no cover found there
+    const glass = album('Glass');
+    expect(glass).toMatchObject({ year: 2019, genre: 'Art pop', mbid: GLASS });
+    expect(glass.fetchedCover).toBeTruthy();
+    const basement = album('Basement Tapes');
+    expect(basement).toMatchObject({ mbid: null, year: 2001 });
+    expect(basement.metadataCheckedAt).toBeTruthy();
+    // The cover is served like any other, and listed.
+    const listed = (await call('GET', '/api/music/albums')).json().items.find((a: { title: string }) => a.title === 'Glass');
+    expect(listed.cover).toBe(`/api/music/albums/${glass.id}/cover`);
+    const cover = await call('GET', `/api/music/albums/${glass.id}/cover`);
+    expect(cover.statusCode).toBe(200);
+    expect(cover.rawPayload).toEqual(JPEG);
+    // Only MusicBrainz and the Cover Art Archive were asked, with Vidalune's name and the contact.
+    const hosts = new Set(calls.map((c) => new URL(c.url).host));
+    expect([...hosts].sort()).toEqual(['coverartarchive.org', 'mb.local']);
+    expect(calls.every((c) => c.agent?.startsWith('Vidalune/') && c.agent.includes('me@example.com'))).toBe(true);
+    // A second round asks nothing again.
+    calls = [];
+    await env.ctx.musicbrainz.run();
+    expect(calls).toEqual([]);
+    expect((await call('GET', '/api/admin/musicbrainz')).json().status).toMatchObject({ albums: 3, matched: 2, waiting: 0, covers: 1 });
+  });
+});
+
+describe('Lidarr and music requests', () => {
+  it('has no requests until Lidarr is connected with a profile and folder', async () => {
+    expect((await call('GET', '/api/music/requests/status')).json()).toEqual({ enabled: false, instant: true });
+    expect((await call('GET', '/api/music/requests/search?q=static')).statusCode).toBe(409);
+    expect((await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686', apiKey: 'wrong-key-123456' })).statusCode).toBe(502);
+    const saved = await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686/', apiKey: KEY });
+    expect(saved.json()).toMatchObject({ url: 'http://lidarr.local:8686', hasKey: true, ready: false, version: '2.9.6' });
+    expect(JSON.stringify(saved.json())).not.toContain(KEY);
+    expect((await call('GET', '/api/admin/lidarr/options')).json()).toEqual({
+      qualityProfiles: [{ id: 1, name: 'Lossless' }],
+      metadataProfiles: [{ id: 2, name: 'Standard' }],
+      rootFolders: [{ path: '/music', freeSpace: 1e12 }],
+    });
+    expect((await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686', qualityProfileId: 9, metadataProfileId: 2, rootFolder: '/music' })).statusCode).toBe(400);
+    const ready = await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686', qualityProfileId: 1, metadataProfileId: 2, rootFolder: '/music' });
+    expect(ready.json()).toMatchObject({ ready: true, qualityProfileId: 1, metadataProfileId: 2, rootFolder: '/music' });
+    expect((await call('GET', '/api/music/requests/status')).json()).toEqual({ enabled: true, instant: true });
+  });
+
+  it('searches albums through Lidarr, saying what is here already', async () => {
+    const res = (await call('GET', '/api/music/requests/search?q=static')).json();
+    expect(res.results).toEqual([{ mbid: WANTED, artistMbid: WANTED_ARTIST, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null }]);
+    // The cover comes through this server, and only from a picture host.
+    const cover = await call('GET', COVER);
+    expect(cover.statusCode).toBe(200);
+    expect(cover.headers['content-type']).toBe('image/jpeg');
+    expect(cover.rawPayload).toEqual(JPEG);
+    expect((await call('GET', `/api/music/requests/cover?url=${encodeURIComponent('http://lidarr.local:8686/api/v1/system/status')}`)).statusCode).toBe(400);
+    expect((await call('GET', `/api/music/requests/cover?url=${encodeURIComponent('https://coverartarchive.org.evil.test/x.jpg')}`)).statusCode).toBe(400);
+    expect((await call('GET', '/api/music/requests/search?q=neon')).json().results[0]).toMatchObject({ mbid: NEON, here: true });
+    expect((await call('GET', '/api/music/requests/search?q=a')).statusCode).toBe(400);
+    expect((await call('POST', '/api/music/requests', { mbid: NEON })).statusCode).toBe(409);
+    expect((await call('POST', '/api/music/requests', { mbid: 'nope' })).statusCode).toBe(400);
+  });
+
+  it("waits for an administrator for a viewer's request, then sends it to Lidarr and shows how far it is", async () => {
+    const viewer = await createUser(env.app, admin, 'listener');
+    calls = [];
+    const made = await call('POST', '/api/music/requests', { mbid: WANTED }, viewer.cookie);
+    expect(made.statusCode).toBe(201);
+    expect(made.json()).toMatchObject({ title: 'Midnight Static', artist: 'Static Bloom', state: 'pending' });
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    expect((await call('POST', '/api/music/requests', { mbid: WANTED }, viewer.cookie)).statusCode).toBe(409);
+    // A viewer cannot approve, and sees only their own.
+    const id = made.json().id;
+    expect((await call('POST', `/api/admin/music/requests/${id}/approve`, undefined, viewer.cookie)).statusCode).toBe(403);
+    const other = await createUser(env.app, admin, 'other');
+    expect((await call('GET', '/api/music/requests', undefined, other.cookie)).json().items).toEqual([]);
+    expect((await call('DELETE', `/api/music/requests/${id}`, undefined, other.cookie)).statusCode).toBe(404);
+
+    const approved = await call('POST', `/api/admin/music/requests/${id}/approve`);
+    expect(approved.json()).toMatchObject({ state: 'approved', user: 'listener', error: null });
+    const added = calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/v1/album'))!;
+    expect(added.body).toMatchObject({
+      foreignAlbumId: WANTED,
+      monitored: true,
+      addOptions: { searchForNewAlbum: true },
+      artist: { foreignArtistId: WANTED_ARTIST, qualityProfileId: 1, metadataProfileId: 2, rootFolderPath: '/music', addOptions: { monitor: 'none' } },
+    });
+    // Approved: a viewer cannot cancel it any more.
+    expect((await call('DELETE', `/api/music/requests/${id}`, undefined, viewer.cookie)).statusCode).toBe(409);
+
+    env.ctx.lidarr.forget();
+    queue = [{ albumId: 77, size: 1000, sizeleft: 250, status: 'downloading' }];
+    const mine = (await call('GET', '/api/music/requests', undefined, viewer.cookie)).json().items;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ state: 'approved', download: { fraction: 0.75, status: 'downloading' } });
+    expect(mine[0].user).toBeUndefined();
+
+    // Lidarr has all the tracks: available.
+    env.ctx.lidarr.forget();
+    queue = [];
+    lidarrAlbums[0] = { ...lidarrAlbums[0], statistics: { trackFileCount: 10, trackCount: 10, percentOfTracks: 100 } };
+    await env.ctx.musicRequests.sweep();
+    expect((await call('GET', '/api/music/requests', undefined, viewer.cookie)).json().items[0]).toMatchObject({ state: 'available', download: null });
+  });
+
+  it('lets an administrator decline with a reason, and a viewer cancel a waiting one', async () => {
+    const viewer = await createUser(env.app, admin, 'asker');
+    lidarrAlbums = [];
+    env.ctx.db.delete(musicRequests).run();
+    const a = (await call('POST', '/api/music/requests', { mbid: WANTED }, viewer.cookie)).json();
+    const declined = await call('POST', `/api/admin/music/requests/${a.id}/decline`, { reason: 'Not on this server' });
+    expect(declined.json()).toMatchObject({ state: 'declined', declineReason: 'Not on this server' });
+    expect((await call('POST', `/api/admin/music/requests/${a.id}/approve`)).statusCode).toBe(409);
+    // Declined: it can be asked for again, and the new one cancelled while it waits.
+    const b = (await call('POST', '/api/music/requests', { mbid: WANTED }, viewer.cookie)).json();
+    expect(b.state).toBe('pending');
+    expect((await call('DELETE', `/api/music/requests/${b.id}`, undefined, viewer.cookie)).statusCode).toBe(200);
+  });
+
+  it('turns requests off for a kids profile and an account without requests', async () => {
+    const viewer = await createUser(env.app, admin, 'noaccess');
+    await env.app.inject({ method: 'PUT', url: `/api/users/${viewer.id}`, headers: { cookie: admin }, payload: { seerrAccess: false } });
+    expect((await call('GET', '/api/music/requests/status', undefined, viewer.cookie)).json().enabled).toBe(false);
+    expect((await call('GET', '/api/music/requests/search?q=static', undefined, viewer.cookie)).statusCode).toBe(403);
+    expect((await call('POST', '/api/music/requests', { mbid: WANTED }, viewer.cookie)).statusCode).toBe(403);
+  });
+
+  it('forgets profiles and folder when another Lidarr is set, and turns off', async () => {
+    const off = await call('PUT', '/api/admin/lidarr', { url: '' });
+    expect(off.json()).toMatchObject({ url: '', hasKey: false, ready: false });
+    expect((await call('GET', '/api/music/requests/status')).json().enabled).toBe(false);
+  });
+});

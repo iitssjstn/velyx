@@ -89,8 +89,8 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     );
   }
 
-  const coverUrl = (album: { id: number; coverFile: string | null; coverTrackId: number | null }) =>
-    album.coverFile || album.coverTrackId ? `/api/music/albums/${album.id}/cover` : null;
+  const coverUrl = (album: { id: number; coverFile: string | null; coverTrackId: number | null; fetchedCover?: string | null }) =>
+    album.coverFile || album.coverTrackId || album.fetchedCover ? `/api/music/albums/${album.id}/cover` : null;
 
   function albumCards(request: FastifyRequest, where: SQL | undefined, order: SQL[], limit: number, offset: number) {
     const favs = favoriteIds(request, 'album');
@@ -102,6 +102,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
         compilation: musicAlbums.compilation,
         coverFile: musicAlbums.coverFile,
         coverTrackId: musicAlbums.coverTrackId,
+        fetchedCover: musicAlbums.fetchedCover,
         artistId: musicArtists.id,
         artist: musicArtists.name,
         addedAt: musicAlbums.addedAt,
@@ -114,7 +115,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .limit(limit)
       .offset(offset)
       .all();
-    return rows.map(({ coverFile, coverTrackId, ...r }) => ({ ...r, tracks: Number(r.tracks), cover: coverUrl({ id: r.id, coverFile, coverTrackId }), favorite: favs.has(r.id) }));
+    return rows.map(({ coverFile, coverTrackId, fetchedCover, ...r }) => ({ ...r, tracks: Number(r.tracks), cover: coverUrl({ id: r.id, coverFile, coverTrackId, fetchedCover }), favorite: favs.has(r.id) }));
   }
 
   const trackSelect = {
@@ -126,6 +127,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     album: musicAlbums.title,
     albumCoverFile: musicAlbums.coverFile,
     albumCoverTrackId: musicAlbums.coverTrackId,
+    albumFetchedCover: musicAlbums.fetchedCover,
     disc: musicTracks.disc,
     number: musicTracks.number,
     durationSec: musicTracks.durationSec,
@@ -136,11 +138,11 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
   };
   type TrackRow = { [K in keyof typeof trackSelect]: (typeof trackSelect)[K]['_']['data'] | null };
   function trackView(row: TrackRow, favs: Set<number>) {
-    const { albumCoverFile, albumCoverTrackId, probeError, ...rest } = row;
+    const { albumCoverFile, albumCoverTrackId, albumFetchedCover, probeError, ...rest } = row;
     return {
       ...rest,
       lossless: lossless(row.codec),
-      cover: coverUrl({ id: row.albumId!, coverFile: albumCoverFile, coverTrackId: albumCoverTrackId }),
+      cover: coverUrl({ id: row.albumId!, coverFile: albumCoverFile, coverTrackId: albumCoverTrackId, fetchedCover: albumFetchedCover }),
       playable: !probeError,
       favorite: favs.has(row.id!),
     };
@@ -223,7 +225,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     return { ...album, genre: extra?.genre ?? null, durationSec, discs, tracks };
   });
 
-  /** The album's picture: the one next to its tracks, else the one inside a track (made once, kept in the cache). */
+  /** The album's picture: the one next to its tracks, else the one inside a track (made once, kept in the cache), else a fetched one. */
   app.get<{ Params: { id: string } }>('/api/music/albums/:id/cover', { preHandler: requireUser }, async (request, reply) => {
     const id = parseId(request.params.id);
     const row = db
@@ -238,7 +240,11 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       const file = resolveMediaPath(row.root, row.album.coverFile);
       if (file) return serveBytes(request, reply, file);
     }
-    if (!row.album.coverTrackId) throw notFound('Cover');
+    if (!row.album.coverTrackId) {
+      // One fetched from the Cover Art Archive (MusicBrainz, when the administrator set it up).
+      if (row.album.fetchedCover && fs.existsSync(row.album.fetchedCover)) return serveBytes(request, reply, row.album.fetchedCover);
+      throw notFound('Cover');
+    }
     const track = db.select({ path: musicTracks.path, mtimeMs: musicTracks.mtimeMs }).from(musicTracks).where(eq(musicTracks.id, row.album.coverTrackId)).get();
     const source = track ? resolveMediaPath(row.root, track.path) : null;
     if (!track || !source) throw notFound('Cover');
@@ -298,7 +304,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
         id: musicArtists.id,
         name: musicArtists.name,
         albums: sql<number>`(select count(*) from music_albums a where a.artist_id = ${musicArtists.id})`,
-        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null) order by a.year desc limit 1)`,
+        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
       })
       .from(musicArtists)
       .where(where)

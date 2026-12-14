@@ -5,13 +5,14 @@ import { Feather } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Chips } from '../../components/Admin';
 import { AlbumTile, Cover, MusicMiniBar, TrackRow } from '../../components/Music';
-import { ErrorState, Loading, styles } from '../../components/ui';
+import { Button, ErrorState, Loading, styles } from '../../components/ui';
 import { useDebounced } from '../../components/useDebounced';
 import { albumGrid, musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
 import { useSession } from '../../lib/session';
+import { musicRequestsApi } from '../../lib/musicRequests';
 import { colors, radius } from '../../lib/theme';
 
-type Tab = 'overview' | 'albums' | 'artists' | 'tracks' | 'favorites';
+type Tab = 'overview' | 'albums' | 'artists' | 'tracks' | 'favorites' | 'requests';
 type Sort = 'added' | 'title' | 'artist' | 'year';
 const PAGE = 60;
 
@@ -24,6 +25,10 @@ export default function Music() {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 300);
   const overview = useQuery({ queryKey: [serverUrl, 'music'], queryFn: () => music.overview() });
+  // Asking for albums: only with Lidarr set up, and for people who may ask for things.
+  const requestStatus = useQuery({ queryKey: [serverUrl, 'music', 'requests', 'status'], queryFn: () => musicRequestsApi(api).status() });
+  const canRequest = requestStatus.data?.enabled ?? false;
+  const openRequests = () => router.push('/music/requests' as Href);
   const { width } = useWindowDimensions();
   const grid = albumGrid(width);
 
@@ -53,13 +58,14 @@ export default function Music() {
         {!q ? (
           <Chips
             value={tab}
-            onChange={setTab}
+            onChange={(next) => (next === 'requests' ? openRequests() : setTab(next))}
             choices={[
               { value: 'overview', label: t('music.overview') },
               { value: 'albums', label: t('music.albums') },
               { value: 'artists', label: t('music.artists') },
               { value: 'tracks', label: t('music.tracks') },
               { value: 'favorites', label: t('music.favorites') },
+              ...(canRequest ? [{ value: 'requests' as const, label: t('musicRequests.title') }] : []),
             ]}
           />
         ) : null}
@@ -85,6 +91,7 @@ export default function Music() {
           <View style={{ padding: 24, gap: 6 }}>
             <Text style={{ color: colors.ink, fontSize: 17, fontWeight: '700' }}>{t('music.empty')}</Text>
             <Text style={styles.muted}>{t('music.emptyHint')}</Text>
+            {canRequest ? <View style={{ marginTop: 10, alignSelf: 'flex-start' }}><Button label={t('musicRequests.open')} onPress={openRequests} /></View> : null}
           </View>
         ) : q ? (
           <SearchResults q={q} grid={grid} />

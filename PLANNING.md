@@ -2163,6 +2163,25 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   afspeeldienst zonder microfoonrecht. Op de telefoon te bekijken: achtergrond, vergrendelscherm, wisselen naar een film.
 - Versie 0.20.40 in alle `package.json`'s, `app/app.json` (versionCode 20040) en beide lockfiles. App en server
   veranderen, dus de release bouwt de APK en het `.aab`. README bijgewerkt.
+- **Koppelingen voor muziek** (eigenaar 14 dec: "Voeg ook maar toe voor de connectie zodat mensen er direct profijt van
+  hebben"; meegenomen in 0.20.40, PR #229 nog open). Besluiten eigenaar: MusicBrainz stelt de beheerder zelf in (niets
+  via vidalune.com), Lidarr is een eigen keuze van de beheerder; muziek aanvragen kan alleen met Lidarr, luisteren zonder.
+  - **MusicBrainz** (`services/musicbrainz.ts`, Beheer > Koppelingen, website en app): aan/uit, contact (e-mail of
+    webadres, verplicht in de User-Agent), adres (standaard musicbrainz.org, eigen spiegel mag), hoezen ophalen.
+    Hooguit één vraag per seconde, op de achtergrond na elke scan; vult genres, jaar en MBID's aan (MBID uit de tags
+    gaat voor), en optioneel een hoes uit de Cover Art Archive (`music_albums.fetched_cover`) als er geen is.
+  - **Lidarr** (`services/lidarr.ts`): adres, sleutel, testen, ontkoppelen, kwaliteitsprofiel, metadataprofiel en map.
+    **Aanvragen** (`services/music-requests.ts`, tabel `music_requests`, migratie `0043_music_connections`): zoeken via
+    Lidarr, aanvragen (zelfde recht als films/series, geen kinderprofiel), beheerder keurt goed of wijst af met reden
+    (beheerder en "meteen goedkeuren" gaan direct), daarna album en artiest in Lidarr met zoeken, voortgang uit de
+    wachtrij, beschikbaar zodra het album hier gescand is (via MBID). Hoezen van zoekresultaten via de server
+    (`/api/music/requests/cover`, alleen coverartarchive.org/archive.org/imagecache.lidarr.audio, alleen https, plaatje
+    tot 3 MB), want de CSP staat geen vreemde plaatjes toe. Website: tab Aanvragen onder Muziek; app: knop Aanvragen
+    op het muziekscherm (`music/requests.tsx`). Tv niet (geen Beheer, muziek op de tv is stap 4).
+  - Tests: backend `music-connections.test.ts`, website `MusicRequests.test.tsx`, `MusicConnections.test.tsx`,
+    `lib/musicRequests.test.ts`, app `lib/musicRequests.test.ts`. Backend 858, frontend 545, app 555 tests; typechecks
+    en lint (0 fouten, 4 bekende waarschuwingen) slagen. **Niet tegen een echte Lidarr of MusicBrainz getest**
+    (nagebootst); op de eigen server te bevestigen.
 
 ## Versie 0.19.11
 

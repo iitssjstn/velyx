@@ -150,11 +150,14 @@ export class MusicScanner {
     this.tidy(lib.id, found.covers);
   }
 
-  private artist(libraryId: number, name: string): number {
+  private artist(libraryId: number, name: string, mbid: string | null = null): number {
     const key = musicKey(name);
-    const row = this.db.select({ id: musicArtists.id }).from(musicArtists).where(and(eq(musicArtists.libraryId, libraryId), eq(musicArtists.key, key))).get();
-    if (row) return row.id;
-    return this.db.insert(musicArtists).values({ libraryId, key, name, sortName: musicSortName(name) }).returning({ id: musicArtists.id }).get().id;
+    const row = this.db.select({ id: musicArtists.id, mbid: musicArtists.mbid }).from(musicArtists).where(and(eq(musicArtists.libraryId, libraryId), eq(musicArtists.key, key))).get();
+    if (row) {
+      if (mbid && !row.mbid) this.db.update(musicArtists).set({ mbid }).where(eq(musicArtists.id, row.id)).run();
+      return row.id;
+    }
+    return this.db.insert(musicArtists).values({ libraryId, key, name, sortName: musicSortName(name), mbid }).returning({ id: musicArtists.id }).get().id;
   }
 
   private store(lib: { id: number; path: string }, file: string, st: fs.Stats, info: AudioInfo, prevId: number | null) {
@@ -162,7 +165,7 @@ export class MusicScanner {
     // A compilation (by its tag, or "Various Artists") is one album, whoever plays on each track.
     const various = tags.compilation || ['various artists', 'various', 'va', 'diverse artiesten'].includes(musicKey(tags.albumArtist));
     const albumArtistName = various ? 'Various Artists' : tags.albumArtist;
-    const albumArtistId = this.artist(lib.id, albumArtistName);
+    const albumArtistId = this.artist(lib.id, albumArtistName, various ? null : tags.albumArtistMbid);
     const trackArtistId = musicKey(tags.artist) === musicKey(albumArtistName) ? albumArtistId : this.artist(lib.id, tags.artist);
     const albumKey = musicKey(tags.album);
     let album = this.db
@@ -173,11 +176,15 @@ export class MusicScanner {
     if (!album) {
       album = this.db
         .insert(musicAlbums)
-        .values({ libraryId: lib.id, artistId: albumArtistId, key: albumKey, title: tags.album, sortTitle: musicSortName(tags.album), year: tags.year, genre: tags.genre, compilation: various })
+        .values({ libraryId: lib.id, artistId: albumArtistId, key: albumKey, title: tags.album, sortTitle: musicSortName(tags.album), year: tags.year, genre: tags.genre, compilation: various, mbid: tags.releaseGroupId })
         .returning()
         .get();
-    } else if ((!album.year && tags.year) || (!album.genre && tags.genre)) {
-      this.db.update(musicAlbums).set({ year: album.year ?? tags.year, genre: album.genre ?? tags.genre }).where(eq(musicAlbums.id, album.id)).run();
+    } else if ((!album.year && tags.year) || (!album.genre && tags.genre) || (!album.mbid && tags.releaseGroupId)) {
+      this.db
+        .update(musicAlbums)
+        .set({ year: album.year ?? tags.year, genre: album.genre ?? tags.genre, mbid: album.mbid ?? tags.releaseGroupId })
+        .where(eq(musicAlbums.id, album.id))
+        .run();
     }
     const values = {
       libraryId: lib.id,

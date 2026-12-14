@@ -1015,6 +1015,8 @@ export const musicArtists = sqliteTable(
     key: text('key').notNull(),
     name: text('name').notNull(),
     sortName: text('sort_name').notNull(),
+    /** MusicBrainz artist id (from the tags, or found by MusicBrainz when it is set up). */
+    mbid: text('mbid'),
     createdAt: integer('created_at').notNull().default(now),
   },
   (t) => [uniqueIndex('music_artists_key_idx').on(t.libraryId, t.key), index('music_artists_sort_idx').on(t.libraryId, t.sortName)],
@@ -1042,6 +1044,12 @@ export const musicAlbums = sqliteTable(
     coverTrackId: integer('cover_track_id'),
     /** True when the album holds tracks by several artists (shown as such). */
     compilation: integer('compilation', { mode: 'boolean' }).notNull().default(false),
+    /** MusicBrainz release group id (from the tags, or found by MusicBrainz when it is set up). */
+    mbid: text('mbid'),
+    /** A cover fetched from the Cover Art Archive (a file in the data folder), used when there is none of its own. */
+    fetchedCover: text('fetched_cover'),
+    /** When MusicBrainz was last asked about this album (null: not yet). */
+    metadataCheckedAt: integer('metadata_checked_at'),
     addedAt: integer('added_at').notNull().default(now),
   },
   (t) => [
@@ -1123,4 +1131,33 @@ export const musicPlays = sqliteTable(
     playedAt: integer('played_at').notNull().default(now),
   },
   (t) => [primaryKey({ columns: [t.userId, t.trackId] }), index('music_plays_recent_idx').on(t.userId, t.playedAt)],
+);
+
+/**
+ * Music asked for by a viewer: an album (a MusicBrainz release group), sent to Lidarr once an
+ * administrator approved it (an administrator's own, and everyone's with "approve straight away", go at once).
+ */
+export const musicRequests = sqliteTable(
+  'music_requests',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** MusicBrainz release group id: what Lidarr calls the album's foreign id. */
+    mbid: text('mbid').notNull(),
+    artistMbid: text('artist_mbid').notNull(),
+    title: text('title').notNull(),
+    artist: text('artist').notNull(),
+    year: integer('year'),
+    /** The cover Lidarr gave (an https address of the Cover Art Archive or Lidarr's metadata), or null. */
+    cover: text('cover'),
+    state: text('state', { enum: ['pending', 'approved', 'available', 'declined', 'failed'] }).notNull(),
+    /** Why sending it to Lidarr failed (shown to administrators). */
+    error: text('error'),
+    declineReason: text('decline_reason'),
+    createdAt: integer('created_at').notNull().default(now),
+    updatedAt: integer('updated_at').notNull().default(now),
+  },
+  (t) => [index('music_requests_user_idx').on(t.userId, t.createdAt), index('music_requests_mbid_idx').on(t.mbid)],
 );

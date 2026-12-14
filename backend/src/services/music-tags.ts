@@ -33,6 +33,17 @@ export interface MusicTags {
   year: number | null;
   genre: string | null;
   compilation: boolean;
+  /** MusicBrainz release group id of the album, when the file is tagged with one (Lidarr and Picard do that). */
+  releaseGroupId: string | null;
+  /** MusicBrainz id of the album artist, when tagged. */
+  albumArtistMbid: string | null;
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+/** The first MusicBrainz id in a tag ("id1; id2" for several artists), lower case; null: none. */
+export function mbidOf(value: string | undefined): string | null {
+  const m = UUID.exec(value ?? '');
+  return m ? m[0].toLowerCase() : null;
 }
 
 export interface AudioInfo {
@@ -114,6 +125,13 @@ export function tagsOf(out: FfAudioOutput, file: string, libraryRoot: string): M
   };
   add(out.format?.tags);
   for (const s of out.streams ?? []) if (s.codec_type === 'audio') add(s.tags);
+  // MusicBrainz tags are written differently per format ("MusicBrainz Release Group Id",
+  // MUSICBRAINZ_RELEASEGROUPID, "----:com.apple.iTunes:MusicBrainz Release Group Id").
+  const mb: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = k.replace(/^.*:/, '').replace(/[^a-z]/g, '');
+    if (key.startsWith('musicbrainz') && mb[key] === undefined) mb[key] = v;
+  }
 
   const rel = path.relative(libraryRoot, file).split(path.sep);
   const albumFolder = rel.length >= 2 ? rel[rel.length - 2]! : '';
@@ -132,6 +150,8 @@ export function tagsOf(out: FfAudioOutput, file: string, libraryRoot: string): M
     year: yearOf(raw.date ?? raw.year ?? raw.originaldate ?? raw.tdrc) ?? yearOf(albumFolder),
     genre: clean(raw.genre).split(/\s*[;/]\s*/)[0] || null,
     compilation: ['1', 'true', 'yes'].includes(clean(raw.compilation ?? raw.tcmp).toLowerCase()),
+    releaseGroupId: mbidOf(mb.musicbrainzreleasegroupid),
+    albumArtistMbid: mbidOf(mb.musicbrainzalbumartistid ?? mb.musicbrainzartistid),
   };
 }
 

@@ -23,6 +23,9 @@ import { MetadataService } from './services/metadata.js';
 import { FreshMetadata } from './services/fresh-metadata.js';
 import { TrailerLookup } from './services/trailers.js';
 import { LibraryScanner } from './services/scanner.js';
+import { LidarrService } from './services/lidarr.js';
+import { MusicBrainzService } from './services/musicbrainz.js';
+import { MusicRequestDesk } from './services/music-requests.js';
 import { BazarrService, forgetSubtitleDelay, improvedSubtitle, subtitleIds } from './services/bazarr.js';
 import { ScanManager } from './services/scan-manager.js';
 import { LibraryWatcher } from './services/watcher.js';
@@ -138,6 +141,13 @@ export interface AppContext {
   /** Optional Sonarr and Radarr connections (admin actions only). */
   arr: ArrService;
   bazarr: BazarrService;
+  /** Lidarr (optional): albums viewers ask for. */
+  lidarr: LidarrService;
+  musicRequests: MusicRequestDesk;
+  /** MusicBrainz (optional, set up by the administrator): years, genres and covers of albums. */
+  musicbrainz: MusicBrainzService;
+  /** The fetch the server uses for outside services (tests replace it). */
+  fetchImpl?: FetchLike;
   /** Watch history from Plex or Jellyfin (Admin → Integrations). */
   historyImport: HistoryImport;
   requests: RequestDesk;
@@ -181,6 +191,8 @@ export interface BuildOptions {
   segmentRetryMs?: number;
   /** How often to ask Bazarr whether its queued job is done (default 3 s; tests: shorter). */
   bazarrPollMs?: number;
+  /** Waits between two MusicBrainz requests (tests make it instant). */
+  musicbrainzSleep?: (ms: number) => Promise<void>;
   /** The clock of the account service link (tests move it on). */
   cloudNow?: () => number;
   /** This machine's network cards and whether it runs in a Docker bridge network (tests set them). */
@@ -328,11 +340,19 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
       return improvedSubtitle(db, fileId, job, before);
     },
   });
+  const lidarr = new LidarrService({ settings, fetchImpl: opts.fetchImpl });
+  const musicRequests = new MusicRequestDesk({ db, lidarr });
+  const musicbrainz = new MusicBrainzService({ db, settings, coverDir: path.join(config.dataDir, 'music-covers'), fetchImpl: opts.fetchImpl, sleep: opts.musicbrainzSleep });
   const notices = new UserNotices(db);
   const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices);
-  sweepRequests = () => void requests.sweep();
+  sweepRequests = () => {
+    void requests.sweep();
+    // Music just scanned: requested albums may be here now, and new albums get their MusicBrainz details.
+    void musicRequests.sweep().catch(() => {});
+    void musicbrainz.run();
+  };
   discover.states = requests;
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, lidarr, musicRequests, musicbrainz, fetchImpl: opts.fetchImpl, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

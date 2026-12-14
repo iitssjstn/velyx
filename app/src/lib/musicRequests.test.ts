@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Api } from './api';
+import { MESSAGES } from './i18n';
+import { albumLine, canAsk, contactOk, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
+
+const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
+
+describe('music requests', () => {
+  it('asks the server at the same addresses as the website', async () => {
+    const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), del: vi.fn(async () => ({})) } as unknown as Api;
+    const r = musicRequestsApi(api);
+    await r.status();
+    await r.search('a b&c');
+    await r.list();
+    await r.ask('mbid-1');
+    await r.cancel(3);
+    await r.approve(4);
+    await r.decline(5, '  too big ');
+    await r.decline(6, '   ');
+    expect((api.get as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(['/api/music/requests/status', '/api/music/requests/search?q=a%20b%26c', '/api/music/requests']);
+    expect((api.post as ReturnType<typeof vi.fn>).mock.calls).toEqual([
+      ['/api/music/requests', { mbid: 'mbid-1' }],
+      ['/api/admin/music/requests/4/approve'],
+      ['/api/admin/music/requests/5/decline', { reason: 'too big' }],
+      ['/api/admin/music/requests/6/decline', {}],
+    ]);
+    expect((api.del as ReturnType<typeof vi.fn>).mock.calls).toEqual([['/api/music/requests/3']]);
+  });
+
+  it('offers to ask only for what is not here or asked for (a failed one may be asked again)', () => {
+    expect(canAsk(result({}))).toBe(true);
+    expect(canAsk(result({ here: true }))).toBe(false);
+    expect(canAsk(result({ requested: 'pending' }))).toBe(false);
+    expect(canAsk(result({ requested: 'failed' }))).toBe(true);
+  });
+
+  it('asks the list again only while a request is going somewhere', () => {
+    const r = (state: MusicRequestState) => ({ state }) as MusicRequest;
+    expect(stillOpen([r('available'), r('declined')])).toBe(false);
+    expect(stillOpen([r('approved')])).toBe(true);
+  });
+
+  it('has a text and a colour for every state', () => {
+    for (const state of ['pending', 'approved', 'available', 'declined', 'failed'] as const) {
+      expect(MESSAGES.en[stateKey(state)]).toBeTruthy();
+      expect(MESSAGES.nl[stateKey(state)]).toBeTruthy();
+    }
+    expect(requestTone('available')).toBe('ok');
+    expect(requestTone('pending')).toBe('muted');
+    expect(requestTone('failed')).toBe('warn');
+  });
+
+  it('builds the lines and bodies of the screens', () => {
+    expect(albumLine(['Static Bloom', 2021, null, '', 'Album'])).toBe('Static Bloom · 2021 · Album');
+    expect(lidarrChoices('http://nas:8686', 1, null, '/music')).toEqual({ url: 'http://nas:8686', qualityProfileId: 1, metadataProfileId: null, rootFolder: '/music' });
+  });
+
+  it('accepts the contacts MusicBrainz takes, as the server does', () => {
+    expect(contactOk('me@example.org')).toBe(true);
+    expect(contactOk('https://example.org')).toBe(true);
+    expect(contactOk('me')).toBe(false);
+    expect(contactOk('me@example')).toBe(false);
+    expect(contactOk('')).toBe(false);
+  });
+});

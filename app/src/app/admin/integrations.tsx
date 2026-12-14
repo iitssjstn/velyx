@@ -7,6 +7,7 @@ import { Button, ErrorState, Field, Loading, styles } from '../../components/ui'
 import { canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
+import { LidarrPanel, MusicBrainzPanel } from '../../components/MusicConnections';
 import { canAsk, chosenPairs, guessTarget, SOURCE_NAMES, type HistoryResult, type HistorySource, type HistoryTarget, type HistoryUser } from '../../lib/historyImport';
 
 type ArrService = 'sonarr' | 'radarr';
@@ -15,7 +16,7 @@ interface ArrSettings {
   radarr: ServiceConfig;
 }
 
-/** Admin → Integrations: Seerr for requests, Sonarr and Radarr, Bazarr for better subtitles, and watch history from Plex or Jellyfin. Keys are write-only, as on the website. */
+/** Admin → Integrations: Seerr for requests, Sonarr and Radarr, Bazarr for better subtitles, Lidarr and MusicBrainz for music, and watch history from Plex or Jellyfin. Keys are write-only, as on the website. */
 export default function Integrations() {
   const { api, t, serverUrl } = useSession();
   const seerr = useQuery({ queryKey: [serverUrl, 'admin', 'seerr'], queryFn: () => api.get<ServiceConfig>('/api/admin/seerr') });
@@ -40,6 +41,8 @@ export default function Integrations() {
       <ArrPanel service="sonarr" config={arr.data.sonarr} />
       <ArrPanel service="radarr" config={arr.data.radarr} />
       <BazarrPanel config={bazarr.data} />
+      <LidarrPanel />
+      <MusicBrainzPanel />
       <HistoryPanel />
     </AdminScreen>
   );

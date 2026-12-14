@@ -178,6 +178,10 @@ export interface ServerSettings {
   radarr: { url: string; apiKey: string };
   /** Bazarr (optional): viewers can ask it for a better subtitle; its key never leaves the server. */
   bazarr: { url: string; apiKey: string };
+  /** Lidarr (optional): viewers can ask for albums; its key never leaves the server. */
+  lidarr: LidarrSettings;
+  /** MusicBrainz (optional, set up by the administrator): years, genres and covers of albums, asked by this server itself. */
+  musicbrainz: MusicBrainzSettings;
   /** Who handles requests: Seerr (as before) or Vidalune itself, straight to Sonarr/Radarr. */
   requests: RequestSettings;
   /** Converting video the device cannot play (opt-in). */
@@ -193,6 +197,27 @@ export interface ArrTarget {
   qualityProfileId: number | null;
   rootFolder: string;
 }
+
+export interface LidarrSettings {
+  url: string;
+  apiKey: string;
+  /** Where Lidarr puts what is asked for: a quality profile, a metadata profile and a root folder of its own. */
+  qualityProfileId: number | null;
+  metadataProfileId: number | null;
+  rootFolder: string;
+}
+
+export interface MusicBrainzSettings {
+  enabled: boolean;
+  /** An e-mail address or web address MusicBrainz can reach the administrator at (their rules ask for one). */
+  contact: string;
+  /** https://musicbrainz.org, or the administrator's own copy of it. */
+  url: string;
+  /** Fetch a cover from the Cover Art Archive for albums without a picture of their own. */
+  covers: boolean;
+}
+
+export const MUSICBRAINZ_URL = 'https://musicbrainz.org';
 
 export interface RequestSettings {
   /** 'seerr': requests go to Seerr. 'vidalune': Vidalune keeps them and sends approved ones to Sonarr/Radarr. */
@@ -255,6 +280,8 @@ const DEFAULTS: ServerSettings = {
   sonarr: { url: '', apiKey: '' },
   radarr: { url: '', apiKey: '' },
   bazarr: { url: '', apiKey: '' },
+  lidarr: { url: '', apiKey: '', qualityProfileId: null, metadataProfileId: null, rootFolder: '' },
+  musicbrainz: { enabled: false, contact: '', url: MUSICBRAINZ_URL, covers: true },
   requests: DEFAULT_REQUESTS,
   transcoding: DEFAULT_TRANSCODING,
   aheadSeconds: 120,
