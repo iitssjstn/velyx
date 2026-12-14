@@ -13,6 +13,7 @@ import { openDatabase, type DB } from '../src/db/client.js';
 import { accountSessions, accounts, relayNodes, relaySamples, servers } from '../src/db/schema.js';
 import { grantStatus, relayStatus, SAMPLE_MS, uptime } from '../src/ceo.js';
 import { deviceLabel, viewerAddress } from '../src/relay.js';
+import { payingOn } from './paying.js';
 
 const DAY = 86_400_000;
 let dir: string;
@@ -26,6 +27,7 @@ beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidalune-cloud-'));
   const config = loadConfig({ DATA_DIR: dir, PUBLIC_URL: 'https://vidalune.example', CEO_EMAILS: 'ceo@example.com', RELAY_MAX_MBPS: '900' }, { webDir: null, frontendDir: null });
   db = openDatabase(config.dbPath);
+  payingOn(db);
   clock = Date.parse('2026-09-30T12:00:00Z');
   relayUp = true;
   const fetchImpl = (async (url: string) => {

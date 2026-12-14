@@ -12,6 +12,7 @@ import { loadConfig } from '../src/config.js';
 import { openDatabase, type DB } from '../src/db/client.js';
 import { accountSessions, accounts, ceoEvents, linkCodes, servers } from '../src/db/schema.js';
 import { newLinkCode, normalizeLinkCode } from '../src/crypto.js';
+import { payingOn } from './paying.js';
 const APP_RELEASE = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 let dir: string;
@@ -23,6 +24,7 @@ beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vidalune-cloud-'));
   const config = loadConfig({ DATA_DIR: dir, PUBLIC_URL: 'https://vidalune.example', ADMIN_EMAILS: 'Boss@Example.com, other@example.com' }, { webDir: null, frontendDir: null });
   db = openDatabase(config.dbPath);
+  payingOn(db);
   clock = Date.now();
   app = await buildCloudApp(config, db, { now: () => clock });
 });
