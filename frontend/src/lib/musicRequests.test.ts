@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAsk, requestTone, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
+import { canAsk, markAsked, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
@@ -10,6 +10,17 @@ describe('music requests', () => {
     expect(canAsk(result({ requested: 'pending' }))).toBe(false);
     expect(canAsk(result({ requested: 'approved' }))).toBe(false);
     expect(canAsk(result({ requested: 'failed' }))).toBe(true);
+  });
+
+  it('puts what Lidarr has or what was asked for in place of the button, and marks a result as asked at once', () => {
+    expect(resultMark(result({}))).toBeNull();
+    expect(resultMark(result({ here: true, requested: 'pending' }))).toEqual({ kind: 'here' });
+    expect(resultMark(result({ requested: 'approved', lidarr: 'fetching' }))).toEqual({ kind: 'request', state: 'approved' });
+    expect(resultMark(result({ lidarr: 'wanted' }))).toEqual({ kind: 'lidarr', has: 'wanted' });
+    expect(resultMark(result({ requested: 'failed', lidarr: 'available' }))).toEqual({ kind: 'lidarr', has: 'available' });
+    expect(canAsk(result({ lidarr: 'fetching' }))).toBe(false);
+    const marked = markAsked([result({ mbid: 'a' }), result({ mbid: 'b' })], 'b', 'pending');
+    expect(marked.map((r) => r.requested)).toEqual([null, 'pending']);
   });
 
   it('asks the list again only while a request is going somewhere', () => {

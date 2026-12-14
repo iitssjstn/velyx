@@ -67,6 +67,11 @@ export const musicConnections = {
     declined: 'Declined',
     failed: 'Failed',
   },
+  lidarr: {
+    available: 'In Lidarr',
+    fetching: 'Lidarr is fetching it',
+    wanted: 'Lidarr looks for it',
+  },
   instantHint: 'Lidarr fetches what you ask for at once.',
   approvalHint: 'An administrator approves requests; then Lidarr fetches them.',
 };

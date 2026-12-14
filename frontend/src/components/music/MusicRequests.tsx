@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Disc3, Plus, Search, X } from 'lucide-react';
+import { Check, Clock, Disc3, Download, Plus, Search, X } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
-import { canAsk, musicRequestsApi, requestTone, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from '../../lib/musicRequests';
+import { markAsked, musicRequestsApi, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState, type ResultMark } from '../../lib/musicRequests';
 import { Button } from '../Button';
 import { DownloadBar } from '../Discover';
 import { ConfirmModal } from '../Modal';
@@ -25,6 +25,21 @@ function Sleeve({ cover, title }: { cover: string | null; title: string }) {
 function StateLine({ state }: { state: MusicRequestState }) {
   const { t } = useT();
   return <span className={`text-xs ${TONE[requestTone(state)]}`}>{t(`musicConnections.states.${state}`)}</span>;
+}
+
+/** Where a search result stands, in the place of the request button. */
+function ResultBadge({ mark }: { mark: NonNullable<ResultMark> }) {
+  const { t } = useT();
+  const done = mark.kind === 'here' || (mark.kind === 'request' && mark.state === 'available') || (mark.kind === 'lidarr' && mark.has === 'available');
+  const fetching = (mark.kind === 'request' && mark.state === 'approved') || (mark.kind === 'lidarr' && mark.has === 'fetching');
+  const Icon = done ? Check : fetching ? Download : Clock;
+  const label = mark.kind === 'here' ? t('musicConnections.here') : mark.kind === 'request' ? t(`musicConnections.states.${mark.state}`) : t(`musicConnections.lidarr.${mark.has}`);
+  return (
+    <span className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs ${done ? 'border-ok/40 text-ok' : 'border-line text-muted'}`}>
+      <Icon className="size-4" aria-hidden="true" />
+      {label}
+    </span>
+  );
 }
 
 /** Music → Requests: find an album through Lidarr and ask for it; the requests made, with how far Lidarr is. */
@@ -50,8 +65,15 @@ export function MusicRequests({ instant }: { instant: boolean }) {
 
   const ask = useMutation({
     mutationFn: (r: MusicRequestResult) => musicRequestsApi.ask(r.mbid),
-    onSuccess: (r) => { toast.success(r.state === 'approved' ? t('musicConnections.sentInstant') : t('musicConnections.sent')); refresh(); },
+    onSuccess: (made, r) => {
+      // The button turns into the request's state at once, before the search comes back.
+      qc.setQueryData<{ results: MusicRequestResult[] }>(['music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
+      if (made.state === 'failed') toast.error(made.error ?? t('musicConnections.states.failed'));
+      else toast.success(made.state === 'approved' ? t('musicConnections.sentInstant') : t('musicConnections.sent'));
+    },
     onError: (e) => toast.error(e),
+    // Also after an error: a request that went through slowly, or one made elsewhere, shows its state.
+    onSettled: refresh,
   });
   const cancel = useMutation({
     mutationFn: (r: MusicRequest) => musicRequestsApi.cancel(r.id),
@@ -92,15 +114,16 @@ export function MusicRequests({ instant }: { instant: boolean }) {
                     <p className="truncate font-medium">{r.title}</p>
                     <p className="truncate text-xs text-muted">{[r.artist, r.year, r.type].filter(Boolean).join(' · ')}</p>
                   </div>
-                  {r.here ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-ok"><Check className="size-4" aria-hidden="true" />{t('musicConnections.here')}</span>
-                  ) : canAsk(r) ? (
-                    <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} loading={ask.isPending && ask.variables?.mbid === r.mbid} onClick={() => ask.mutate(r)} aria-label={`${t('musicConnections.ask')}: ${r.title}`}>
-                      {t('musicConnections.ask')}
-                    </Button>
-                  ) : (
-                    <StateLine state={r.requested!} />
-                  )}
+                  {(() => {
+                    const mark = resultMark(r);
+                    return mark ? (
+                      <ResultBadge mark={mark} />
+                    ) : (
+                      <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} loading={ask.isPending && ask.variables?.mbid === r.mbid} onClick={() => ask.mutate(r)} aria-label={`${t('musicConnections.ask')}: ${r.title}`}>
+                        {t('musicConnections.ask')}
+                      </Button>
+                    );
+                  })()}
                 </li>
               ))}
             </ul>

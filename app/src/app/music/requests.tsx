@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Modal, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, SmallButton, useAdminAction } from '../../components/Admin';
 import { DownloadBar } from '../../components/DownloadBar';
 import { Cover, MusicMiniBar } from '../../components/Music';
@@ -10,7 +10,7 @@ import { Button, ErrorState, Field, Loading, styles } from '../../components/ui'
 import { useDebounced } from '../../components/useDebounced';
 import { dialog } from '../../lib/dialog';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
-import { albumLine, canAsk, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from '../../lib/musicRequests';
+import { albumLine, markAsked, musicRequestsApi, requestTone, resultMark, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState, type ResultMark } from '../../lib/musicRequests';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
 
@@ -19,6 +19,21 @@ const TONE = { ok: colors.ok, muted: colors.muted, warn: colors.danger } as cons
 function StateText({ state }: { state: MusicRequestState }) {
   const { t } = useSession();
   return <Text style={{ color: TONE[requestTone(state)], fontSize: 13 }}>{t(stateKey(state))}</Text>;
+}
+
+/** Where a search result stands, in the place of the request button. */
+function ResultBadge({ mark }: { mark: NonNullable<ResultMark> }) {
+  const { t } = useSession();
+  const done = mark.kind === 'here' || (mark.kind === 'request' && mark.state === 'available') || (mark.kind === 'lidarr' && mark.has === 'available');
+  const fetching = (mark.kind === 'request' && mark.state === 'approved') || (mark.kind === 'lidarr' && mark.has === 'fetching');
+  const label = mark.kind === 'here' ? t('musicRequests.state.available') : mark.kind === 'request' ? t(stateKey(mark.state)) : t(`musicRequests.lidarr.${mark.has}`);
+  const tint = done ? colors.ok : colors.muted;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: done ? colors.ok : colors.line, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, flexShrink: 0, maxWidth: 160 }}>
+      <Feather name={done ? 'check' : fetching ? 'download' : 'clock'} size={14} color={tint} />
+      <Text style={{ color: tint, fontSize: 12 }} numberOfLines={2}>{label}</Text>
+    </View>
+  );
 }
 
 /** Music → Requests on a phone or tablet: find an album through Lidarr and ask for it, as on the website. */
@@ -37,7 +52,24 @@ export default function MusicRequests() {
     refetchInterval: (query) => (stillOpen(query.state.data?.items ?? []) ? DOWNLOAD_POLL_MS : false),
   });
   const keys = [[serverUrl, 'music', 'requests']];
-  const ask = useAdminAction((r: MusicRequestResult) => requests.ask(r.mbid).then((made) => dialog.alert('Vidalune', t(made.state === 'approved' ? 'musicRequests.sentInstant' : 'musicRequests.sent'))), keys);
+  const qc = useQueryClient();
+  const ask = useAdminAction(
+    (r: MusicRequestResult) =>
+      requests
+        .ask(r.mbid)
+        .then((made) => {
+          // The button turns into the request's state at once, before the search comes back.
+          qc.setQueryData<{ results: MusicRequestResult[] }>([serverUrl, 'music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
+          if (made.state === 'failed') dialog.alert(t('common.error'), made.error ?? t('musicRequests.state.failed'));
+          else dialog.alert('Vidalune', t(made.state === 'approved' ? 'musicRequests.sentInstant' : 'musicRequests.sent'));
+        })
+        // Also after an error: a request that went through slowly, or one made elsewhere, shows its state.
+        .catch((err: unknown) => {
+          void qc.invalidateQueries({ queryKey: [serverUrl, 'music', 'requests'] });
+          throw err;
+        }),
+    keys,
+  );
   const act = useAdminAction(
     ({ r, action, reason }: { r: MusicRequest; action: 'approve' | 'decline' | 'cancel'; reason?: string }) =>
       action === 'cancel' ? requests.cancel(r.id) : action === 'approve' ? requests.approve(r.id).then((sent) => { if (sent.state === 'failed') dialog.alert(t('common.error'), sent.error ?? t('musicRequests.state.failed')); }) : requests.decline(r.id, reason ?? ''),
@@ -85,13 +117,10 @@ export default function MusicRequests() {
                     <Text style={{ color: colors.ink, fontWeight: '600' }} numberOfLines={1}>{r.title}</Text>
                     <Text style={[styles.muted, { fontSize: 13 }]} numberOfLines={1}>{albumLine([r.artist, r.year, r.type])}</Text>
                   </View>
-                  {r.here ? (
-                    <StateText state="available" />
-                  ) : canAsk(r) ? (
-                    <SmallButton label={t('musicRequests.ask')} filled busy={ask.isPending && ask.variables?.mbid === r.mbid} onPress={() => ask.mutate(r)} />
-                  ) : (
-                    <StateText state={r.requested!} />
-                  )}
+                  {(() => {
+                    const mark = resultMark(r);
+                    return mark ? <ResultBadge mark={mark} /> : <SmallButton label={t('musicRequests.ask')} filled busy={ask.isPending && ask.variables?.mbid === r.mbid} onPress={() => ask.mutate(r)} />;
+                  })()}
                 </View>
               ))}
             </View>

@@ -17,6 +17,25 @@ export interface MusicRequestResult {
   cover: string | null;
   here: boolean;
   requested: MusicRequestState | null;
+  /** What Lidarr itself has or looks for already (also without a request here). */
+  lidarr?: LidarrHas | null;
+}
+
+export type LidarrHas = 'available' | 'fetching' | 'wanted';
+
+/** What stands on a search result instead of the request button; null: it can be asked for. */
+export type ResultMark = { kind: 'here' } | { kind: 'request'; state: MusicRequestState } | { kind: 'lidarr'; has: LidarrHas } | null;
+
+export function resultMark(result: MusicRequestResult): ResultMark {
+  if (result.here) return { kind: 'here' };
+  if (result.requested && result.requested !== 'failed') return { kind: 'request', state: result.requested };
+  if (result.lidarr) return { kind: 'lidarr', has: result.lidarr };
+  return null;
+}
+
+/** A search result as it stands right after asking for it (before the list comes back). */
+export function markAsked(results: MusicRequestResult[], mbid: string, state: MusicRequestState): MusicRequestResult[] {
+  return results.map((r) => (r.mbid === mbid ? { ...r, requested: state } : r));
 }
 
 export interface MusicRequest {
@@ -59,7 +78,7 @@ export function musicRequestsApi(api: Api) {
 
 /** What a search result offers: nothing to do when it is here or asked for (a failed request may be asked again). */
 export function canAsk(result: MusicRequestResult): boolean {
-  return !result.here && (result.requested === null || result.requested === 'failed');
+  return resultMark(result) === null;
 }
 
 /** Whether a request is still going somewhere (so its list asks again in a while). */

@@ -15,6 +15,9 @@ const GLASS = '33333333-3333-4333-8333-333333333333';
 const MIRA = '44444444-4444-4444-8444-444444444444';
 const WANTED = '55555555-5555-4555-8555-555555555555';
 const WANTED_ARTIST = '66666666-6666-4666-8666-666666666666';
+const SINGLE_HTTP = '77777777-7777-4777-8777-777777777771';
+const SINGLE_BARE = '77777777-7777-4777-8777-777777777772';
+const IN_LIDARR = '77777777-7777-4777-8777-777777777773';
 const KEY = 'lidarr-api-key-1234567890';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]);
 
@@ -81,6 +84,13 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
     if (p === 'album/lookup') {
       const term = url.searchParams.get('term') ?? '';
       if (term === `lidarr:${WANTED}` || /static/i.test(term)) return json([lookup, { ...lookup, foreignAlbumId: 'bad' }]);
+      if (/singles/i.test(term))
+        return json([
+          // Lidarr gives the archive's cover over plain http, or none at all (often for singles).
+          { ...lookup, foreignAlbumId: SINGLE_HTTP, title: 'Plain Http', albumType: 'Single', images: [{ coverType: 'cover', remoteUrl: 'http://coverartarchive.org/release/y/front.jpg' }] },
+          { ...lookup, foreignAlbumId: SINGLE_BARE, title: 'No Picture', albumType: 'Single', images: [] },
+          { ...lookup, foreignAlbumId: IN_LIDARR, title: 'Already Wanted', albumType: 'Single', images: [] },
+        ]);
       if (term === `lidarr:${NEON}` || /neon/i.test(term)) return json([{ ...lookup, foreignAlbumId: NEON, title: 'Neon Tides', artist: { foreignArtistId: LUNAR, artistName: 'Lunar Avenue' } }]);
       return json([]);
     }
@@ -206,7 +216,7 @@ describe('Lidarr and music requests', () => {
 
   it('searches albums through Lidarr, saying what is here already', async () => {
     const res = (await call('GET', '/api/music/requests/search?q=static')).json();
-    expect(res.results).toEqual([{ mbid: WANTED, artistMbid: WANTED_ARTIST, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null }]);
+    expect(res.results).toEqual([{ mbid: WANTED, artistMbid: WANTED_ARTIST, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null, lidarr: null }]);
     // The cover comes through this server, and only from a picture host.
     const cover = await call('GET', COVER);
     expect(cover.statusCode).toBe(200);
@@ -218,6 +228,20 @@ describe('Lidarr and music requests', () => {
     expect((await call('GET', '/api/music/requests/search?q=a')).statusCode).toBe(400);
     expect((await call('POST', '/api/music/requests', { mbid: NEON })).statusCode).toBe(409);
     expect((await call('POST', '/api/music/requests', { mbid: 'nope' })).statusCode).toBe(400);
+  });
+
+  it('gives every result a cover over https and says what Lidarr has already', async () => {
+    lidarrAlbums.push({ id: 90, foreignAlbumId: IN_LIDARR, monitored: true, statistics: { trackFileCount: 0, trackCount: 1 } });
+    env.ctx.lidarr.forget();
+    const res = (await call('GET', '/api/music/requests/search?q=singles')).json();
+    const cover = (raw: string) => `/api/music/requests/cover?url=${encodeURIComponent(raw)}`;
+    expect(res.results).toMatchObject([
+      { title: 'Plain Http', cover: cover('https://coverartarchive.org/release/y/front.jpg'), lidarr: null },
+      { title: 'No Picture', cover: cover(`https://coverartarchive.org/release-group/${SINGLE_BARE}/front-250`), lidarr: null },
+      { title: 'Already Wanted', lidarr: 'wanted', requested: null },
+    ]);
+    lidarrAlbums.pop();
+    env.ctx.lidarr.forget();
   });
 
   it("waits for an administrator for a viewer's request, then sends it to Lidarr and shows how far it is", async () => {

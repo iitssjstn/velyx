@@ -66,6 +66,11 @@ export const musicConnections: Messages['musicConnections'] = {
     declined: 'Afgewezen',
     failed: 'Mislukt',
   },
+  lidarr: {
+    available: 'Staat in Lidarr',
+    fetching: 'Lidarr haalt het op',
+    wanted: 'Lidarr zoekt ernaar',
+  },
   instantHint: 'Lidarr haalt wat je aanvraagt meteen op.',
   approvalHint: 'Een beheerder keurt aanvragen goed; daarna haalt Lidarr ze op.',
 };
