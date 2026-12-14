@@ -164,7 +164,12 @@ describe('playing music', () => {
     expect((await env.app.inject({ url: `/api/music/tracks/${second.id}/stream?cast=${token}` })).statusCode).toBe(401);
     expect((await env.app.inject({ url: `/api/music/albums?cast=${token}` })).statusCode).toBe(401);
     expect((await env.app.inject({ url: `/api/media/1/stream?cast=${token}` })).statusCode).toBe(401);
-    expect((await env.app.inject({ url: `/api/music/albums/${neon.id}/cover?cast=${token}` })).statusCode).toBe(401);
+    // The lock screen of the phone fetches the cover of the track's own album, and no other.
+    const cover = await env.app.inject({ url: `/api/music/albums/${neon.id}/cover?cast=${token}` });
+    expect(cover.statusCode).toBe(200);
+    expect(cover.headers['content-type']).toBe('image/jpeg');
+    const glass = await albumByTitle('Glass');
+    expect((await env.app.inject({ url: `/api/music/albums/${glass.id}/cover?cast=${token}` })).statusCode).toBe(401);
   });
 });
 

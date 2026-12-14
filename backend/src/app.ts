@@ -62,7 +62,7 @@ import { RequestDesk } from './services/requests.js';
 import { UserNotices } from './services/user-notices.js';
 import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
-import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
+import { libraries, musicTracks, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
 import { castPath, verifyPlaybackJwt } from './services/cast.js';
 import { MusicScanner, type LibraryAudioProber } from './services/music-scanner.js';
 import { createAudioProbe } from './services/music-tags.js';
@@ -464,6 +464,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
         (typeof target === 'string' && target === 'image' && claims.artwork === true) ||
         (typeof target === 'object' && 'fileId' in target && claims.fileId > 0 && target.fileId === claims.fileId) ||
         (typeof target === 'object' && 'trackId' in target && claims.trackId !== undefined && target.trackId === claims.trackId) ||
+        (typeof target === 'object' && 'albumId' in target && claims.trackId !== undefined && ctx.db.select({ album: musicTracks.albumId }).from(musicTracks).where(eq(musicTracks.id, claims.trackId)).get()?.album === target.albumId) ||
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'subtitles' && ctx.db.select({ file: subtitleRows.mediaFileId }).from(subtitleRows).where(eq(subtitleRows.id, target.subtitleId)).get()?.file === claims.fileId) ||
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'online' && ctx.db.select({ file: onlineSubtitleRows.mediaFileId }).from(onlineSubtitleRows).where(eq(onlineSubtitleRows.id, target.subtitleId)).get()?.file === claims.fileId);
       if (!allowed) return;

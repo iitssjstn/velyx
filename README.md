@@ -574,6 +574,8 @@ The **Music** tab (only shown when there is music) has the tracks played last an
 
 The player stays along the bottom of every page while you browse: play/pause, previous/next, the position in the track, shuffle, repeat (all or one track), volume, and the queue (*Play next*, *Add to queue*, jump to or remove a track). Media keys and the controls on a phone's lock screen work through the browser. A film or episode that starts pauses the music.
 
+In the **Android app** on a phone or tablet, *Music* sits next to *Genres* at the top of Home (only when there is music). It has the same overview, albums, artists, tracks, favorites and search; a long press on a track (or its dots) offers *Play next* and *Add to queue*, and an album's menu does the same for the whole album. While music plays a bar sits above the tabs; tapping it opens the full player with the cover, the position in the track, shuffle, repeat, the heart for the track and the queue. Music keeps playing in the background and with the screen locked; the lock screen and the notification have play/pause and seeking (next and previous are in the app). A film or episode that starts pauses the music. Music on the TV app is not there yet.
+
 Music plays as it is when the browser can (FLAC, MP3, AAC, Ogg, Opus, WAV); anything else is converted to AAC on the fly. Like video, music is sent straight from your server and never through vidalune.com. Favorites and what you play are kept per profile. Kids profiles do not see music.
 
 ## Bringing watch history from Plex or Jellyfin

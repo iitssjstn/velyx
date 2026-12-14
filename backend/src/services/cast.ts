@@ -89,7 +89,7 @@ export async function verifyPlaybackJwt(secret: string, token: string | undefine
  * the file id a path belongs to, 'image' for artwork, 'progress' for saving progress, 'tv' and
  * 'tv-session' for the TV's own questions, or null.
  */
-export function castPath(pathname: string): { fileId: number } | { trackId: number } | { subtitleId: number; table: 'subtitles' | 'online' } | 'image' | 'progress' | 'tv' | 'tv-session' | null {
+export function castPath(pathname: string): { fileId: number } | { trackId: number } | { albumId: number } | { subtitleId: number; table: 'subtitles' | 'online' } | 'image' | 'progress' | 'tv' | 'tv-session' | null {
   // Vidalune's own cast player saves where the TV is (a POST, with the cast token).
   if (pathname === '/api/cast/progress') return 'progress';
   // …and asks what it needs to be operated with a remote (GET), or for the next episode or another audio track (POST).
@@ -100,6 +100,9 @@ export function castPath(pathname: string): { fileId: number } | { trackId: numb
   // A music track played from the server's direct address (its stream only).
   m = /^\/api\/music\/tracks\/(\d+)\/stream$/.exec(pathname);
   if (m) return { trackId: Number(m[1]) };
+  // …and the cover of that track's album (the phone's lock screen fetches it without a sign-in).
+  m = /^\/api\/music\/albums\/(\d+)\/cover$/.exec(pathname);
+  if (m) return { albumId: Number(m[1]) };
   // Two tables with their own ids: the one the address names is the one checked.
   m = /^\/api\/(subtitles|online-subtitles)\/(\d+)\.vtt$/.exec(pathname);
   if (m) return { subtitleId: Number(m[2]), table: m[1] === 'subtitles' ? 'subtitles' : 'online' };

@@ -7,7 +7,7 @@ import { Artwork, useWide } from './media';
 import { Shade } from './TvHome';
 import { FocusPressable, Lift, OUTLINE_INK, buttonLook, styles } from './ui';
 import { useServerAction } from './actions';
-import { HOME_CHIPS, genreHref, phoneHero, timeLeft } from '../lib/phoneHome';
+import { genreHref, homeChips, phoneHero, timeLeft } from '../lib/phoneHome';
 import { savedRequest } from '../lib/lists';
 import { continueLine } from '../lib/continue';
 import { resumeHref } from '../lib/resume';
@@ -19,7 +19,9 @@ import { continuePreview, rememberFor } from '../lib/preview';
 
 /** The buttons under the logo: Series, Movies, Genres and Collections (they replaced those tabs on a phone). */
 export function HomeChips() {
-  const { t } = useSession();
+  const { api, t, serverUrl } = useSession();
+  // Music shows once the server has some that this viewer can hear (not for a kids profile).
+  const music = useQuery({ queryKey: [serverUrl, 'music'], queryFn: () => api.get<{ enabled: boolean; albums: number }>('/api/music'), staleTime: 5 * 60_000 });
   const [genresOpen, setGenresOpen] = useState(false);
   const toggleGenres = () => {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
@@ -28,7 +30,7 @@ export function HomeChips() {
   return (
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 14 }}>
-        {HOME_CHIPS.map((c) => {
+        {homeChips(!!music.data?.enabled && music.data.albums > 0).map((c) => {
           const menu = c.key === 'genres';
           return (
             <FocusPressable

@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { router, type Href } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { dialog } from '../lib/dialog';
+import type { MusicAlbumCard, MusicTrack } from '../lib/music';
+import { trackTime } from '../lib/music';
+import { GLOW } from '../lib/palette';
+import { useSession } from '../lib/session';
+import { colors, radius } from '../lib/theme';
+import { useMusic, useMusicControls, useMusicTime } from './MusicPlayer';
+
+/** An album cover from the server (with the sign-in), or an icon when the album has none. */
+export function Cover({ path, size, round }: { path: string | null | undefined; size: number; round?: boolean }) {
+  const { api } = useSession();
+  const r = round ? size / 2 : radius.sm;
+  return (
+    <View style={{ width: size, height: size, borderRadius: r, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+      {path ? (
+        <Image source={{ uri: api.url(path), headers: api.headers() }} style={{ width: size, height: size }} contentFit="cover" transition={150} />
+      ) : (
+        <Feather name={round ? 'user' : 'disc'} size={Math.round(size * 0.36)} color={colors.muted} />
+      )}
+    </View>
+  );
+}
+
+/** An album in a grid or row: cover, title, artist (and year). */
+export function AlbumTile({ album, width }: { album: MusicAlbumCard; width: number }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${album.title}, ${album.artist}`}
+      onPress={() => router.push(`/music/album/${album.id}` as Href)}
+      style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Cover path={album.cover} size={width} />
+      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{album.title}</Text>
+      <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{[album.artist, album.year].filter(Boolean).join(' · ')}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * A track in a list: its number or cover, title and artist, its length; tapping plays the list from
+ * here, the dots offer Play next and Add to queue.
+ */
+export function TrackRow({ track, list, showCover, number }: { track: MusicTrack; list: MusicTrack[]; showCover?: boolean; number?: number | null }) {
+  const { t } = useSession();
+  const { current, playing } = useMusic();
+  const controls = useMusicControls();
+  const active = current?.id === track.id;
+  const options = () =>
+    dialog.alert(track.title, track.artist, [
+      { text: t('music.playNext'), onPress: () => controls.enqueue([track], true) },
+      { text: t('music.addToQueue'), onPress: () => controls.enqueue([track], false) },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={track.playable ? `${track.title}, ${track.artist}` : `${track.title}: ${t('music.unreadable')}`}
+      disabled={!track.playable}
+      onPress={() => controls.playList(list, track.id)}
+      onLongPress={track.playable ? options : undefined}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: pressed ? colors.surface : 'transparent', opacity: track.playable ? 1 : 0.45 })}
+    >
+      {showCover ? (
+        <Cover path={track.cover} size={44} />
+      ) : (
+        <View style={{ width: 28, alignItems: 'center' }}>
+          {active ? <Feather name={playing ? 'volume-2' : 'pause'} size={16} color={colors.accent} /> : <Text style={{ color: colors.muted, fontSize: 13 }}>{number ?? track.number ?? ''}</Text>}
+        </View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: active ? colors.accent : colors.ink, fontSize: 15, fontWeight: active ? '700' : '500' }} numberOfLines={1}>{track.title}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{showCover ? `${track.artist} · ${track.album}` : track.artist}</Text>
+      </View>
+      {track.favorite ? <Feather name="heart" size={13} color={colors.accent} /> : null}
+      <Text style={{ color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] }}>{trackTime(track.durationSec)}</Text>
+      {track.playable ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('music.trackOptions', { title: track.title })} hitSlop={10} onPress={options} style={{ paddingLeft: 4 }}>
+          <Feather name="more-vertical" size={18} color={colors.muted} />
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** A round button with an icon (the player's controls). */
+export function RoundButton({ icon, label, onPress, size = 40, filled, active, disabled }: { icon: React.ComponentProps<typeof Feather>['name']; label: string; onPress: () => void; size?: number; filled?: boolean; active?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, selected: active }}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: disabled ? 0.4 : 1,
+        backgroundColor: filled ? (pressed ? colors.raised : colors.button) : pressed ? colors.surface : 'transparent',
+        ...(filled ? { boxShadow: GLOW.button } : {}),
+      })}
+    >
+      <Feather name={icon} size={Math.round(size * 0.45)} color={filled ? colors.buttonInk : active ? colors.accent : colors.ink} />
+    </Pressable>
+  );
+}
+
+const SLIDE_MS = 340;
+const BAR_SPACE = 72;
+
+/**
+ * While music plays, a bar just above the tabs (and at the foot of the music screens): cover, title
+ * and artist, play/pause and next, a thin line with how far it is. Tapping it opens the full player.
+ */
+export function MusicMiniBar() {
+  const { t } = useSession();
+  const { current, playing, loading, problem } = useMusic();
+  const { position, duration } = useMusicTime();
+  const controls = useMusicControls();
+  const [shown, setShown] = useState<MusicTrack | null>(current);
+  const slide = useRef(new Animated.Value(current ? 1 : 0)).current;
+  useEffect(() => {
+    if (current) setShown(current);
+    Animated.timing(slide, { toValue: current ? 1 : 0, duration: SLIDE_MS, easing: current ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic), useNativeDriver: false }).start(({ finished }) => {
+      if (finished && !current) setShown(null);
+    });
+    // Only when music starts or stops.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!current]);
+  if (!shown) return null;
+  const track = current ?? shown;
+  const share = duration > 0 ? Math.min(1, position / duration) : 0;
+  return (
+    <Animated.View
+      pointerEvents={current ? 'auto' : 'none'}
+      style={{ height: slide.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_SPACE] }), overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.bg, paddingHorizontal: 8, paddingBottom: 8, opacity: slide }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t('music.openPlayer')}: ${track.title}`}
+        onPress={() => router.push('/music/player' as Href)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, height: 64, flexShrink: 0, paddingLeft: 8, paddingRight: 6, borderRadius: radius.md + 2, overflow: 'hidden', backgroundColor: pressed ? colors.raised : colors.surface, borderWidth: 1, borderColor: colors.line, boxShadow: GLOW.button })}
+      >
+        <Cover path={track.cover} size={44} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '700' }} numberOfLines={1}>{track.title}</Text>
+          <Text style={{ color: problem ? colors.danger : colors.muted, fontSize: 12 }} numberOfLines={1}>{problem ? t(problem) : track.artist}</Text>
+        </View>
+        {loading ? <ActivityIndicator color={colors.accent} style={{ width: 40 }} /> : <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? t('music.pause') : t('music.resume')} onPress={controls.toggle} filled />}
+        <RoundButton icon="skip-forward" label={t('music.next')} onPress={controls.next} />
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: 'rgba(255,255,255,0.1)' }}>
+          <View style={{ width: `${share * 100}%`, height: 3, backgroundColor: colors.accent }} />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}

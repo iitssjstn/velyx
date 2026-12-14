@@ -28,6 +28,15 @@ export const HOME_CHIPS = [
   { key: 'collections', label: 'account.collections', href: '/collections' },
 ] as const;
 
+export type HomeChip = { key: string; label: (typeof HOME_CHIPS)[number]['label'] | 'music.title'; href: string };
+
+/** The buttons, with Music after Genres once the server has music this viewer can hear. */
+export function homeChips(music: boolean): HomeChip[] {
+  if (!music) return [...HOME_CHIPS];
+  const at = HOME_CHIPS.findIndex((c) => c.key === 'genres') + 1;
+  return [...HOME_CHIPS.slice(0, at), { key: 'music', label: 'music.title', href: '/music' }, ...HOME_CHIPS.slice(at)];
+}
+
 /** The genre page opened on one genre of the library, from the Genres menu on Home. */
 export function genreHref(kind: 'movies' | 'shows', genre: number): string {
   return `/genres?scope=library&kind=${kind}&genre=${genre}`;

@@ -8,6 +8,7 @@ import { CastStatusBar } from '../components/CastStatus';
 import { ConnectionBanner } from '../components/ConnectionBanner';
 import { DialogHost } from '../components/Dialog';
 import { LaunchSplash } from '../components/LaunchSplash';
+import { MusicPlayerProvider } from '../components/MusicPlayer';
 import { TvIdleReset } from '../components/TvIdleReset';
 import { TV, appOrientation } from '../components/screen';
 import { SessionProvider } from '../lib/session';
@@ -44,6 +45,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>
+        <MusicPlayerProvider>
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
           {TV && <TvIdleReset />}
@@ -74,6 +76,10 @@ export default function RootLayout() {
             <Stack.Screen name="requests" options={{ title: '' }} />
             <Stack.Screen name="notices" options={{ title: '' }} />
             <Stack.Screen name="discover/[row]" options={{ title: '' }} />
+            <Stack.Screen name="music/index" options={{ title: '' }} />
+            <Stack.Screen name="music/album/[id]" options={{ title: '' }} />
+            <Stack.Screen name="music/artist/[id]" options={{ title: '' }} />
+            <Stack.Screen name="music/player" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="admin/requests" options={{ title: '' }} />
             <Stack.Screen name="admin/libraries" options={{ title: '' }} />
             <Stack.Screen name="admin/optimizations" options={{ title: '' }} />
@@ -106,6 +112,7 @@ export default function RootLayout() {
           <LaunchSplash />
           <DialogHost />
         </ThemeProvider>
+        </MusicPlayerProvider>
       </SessionProvider>
     </QueryClientProvider>
   );

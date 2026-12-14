@@ -1,0 +1,302 @@
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Stack, router, type Href } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { Chips } from '../../components/Admin';
+import { AlbumTile, Cover, MusicMiniBar, TrackRow } from '../../components/Music';
+import { ErrorState, Loading, styles } from '../../components/ui';
+import { useDebounced } from '../../components/useDebounced';
+import { albumGrid, musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
+import { useSession } from '../../lib/session';
+import { colors, radius } from '../../lib/theme';
+
+type Tab = 'overview' | 'albums' | 'artists' | 'tracks' | 'favorites';
+type Sort = 'added' | 'title' | 'artist' | 'year';
+const PAGE = 60;
+
+/** Music on a phone or tablet: an overview, albums, artists, tracks and favorites, and one search over them. */
+export default function Music() {
+  const { api, t, serverUrl } = useSession();
+  const music = useMemo(() => musicApi(api), [api]);
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sort, setSort] = useState<Sort>('added');
+  const [text, setText] = useState('');
+  const q = useDebounced(text.trim(), 300);
+  const overview = useQuery({ queryKey: [serverUrl, 'music'], queryFn: () => music.overview() });
+  const { width } = useWindowDimensions();
+  const grid = albumGrid(width);
+
+  return (
+    <View style={styles.screen}>
+      <Stack.Screen options={{ title: t('music.title') }} />
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16 }}>
+          <Feather name="search" size={17} color={colors.muted} />
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={t('music.search')}
+            placeholderTextColor={colors.faint}
+            accessibilityLabel={t('music.search')}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            style={{ flex: 1, color: colors.ink, fontSize: 15 }}
+          />
+          {text ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('search.clear')} hitSlop={10} onPress={() => setText('')}>
+              <Feather name="x" size={17} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+        {!q ? (
+          <Chips
+            value={tab}
+            onChange={setTab}
+            choices={[
+              { value: 'overview', label: t('music.overview') },
+              { value: 'albums', label: t('music.albums') },
+              { value: 'artists', label: t('music.artists') },
+              { value: 'tracks', label: t('music.tracks') },
+              { value: 'favorites', label: t('music.favorites') },
+            ]}
+          />
+        ) : null}
+        {!q && tab === 'albums' ? (
+          <Chips
+            value={sort}
+            onChange={setSort}
+            choices={[
+              { value: 'added', label: t('music.sortAdded') },
+              { value: 'title', label: t('music.sortTitle') },
+              { value: 'artist', label: t('music.sortArtist') },
+              { value: 'year', label: t('music.sortYear') },
+            ]}
+          />
+        ) : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        {overview.isLoading ? (
+          <Loading />
+        ) : !overview.data ? (
+          <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
+        ) : !overview.data.albums && !q ? (
+          <View style={{ padding: 24, gap: 6 }}>
+            <Text style={{ color: colors.ink, fontSize: 17, fontWeight: '700' }}>{t('music.empty')}</Text>
+            <Text style={styles.muted}>{t('music.emptyHint')}</Text>
+          </View>
+        ) : q ? (
+          <SearchResults q={q} grid={grid} />
+        ) : tab === 'overview' ? (
+          <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 20 }}>
+            <Text style={[styles.muted, { paddingHorizontal: 16 }]}>
+              {[t('music.albumCount', { n: overview.data.albums }), t('music.trackCount', { n: overview.data.tracks })].join(' · ')}
+            </Text>
+            <AlbumShelf title={t('music.recentlyPlayed')} albums={overview.data.recentlyPlayed} width={grid.shelfWidth} />
+            <AlbumShelf title={t('music.recentlyAdded')} albums={overview.data.recentlyAdded} width={grid.shelfWidth} />
+          </ScrollView>
+        ) : tab === 'albums' ? (
+          <AlbumList key={sort} grid={grid} queryKey={['albums', sort]} load={(offset) => music.albums({ sort, limit: PAGE, offset })} />
+        ) : tab === 'artists' ? (
+          <ArtistList queryKey={['artists']} load={(offset) => music.artists({ limit: PAGE, offset })} />
+        ) : tab === 'tracks' ? (
+          <TrackList queryKey={['tracks']} load={(offset) => music.tracks({ limit: PAGE, offset })} />
+        ) : (
+          <Favorites grid={grid} />
+        )}
+      </View>
+      <MusicMiniBar />
+    </View>
+  );
+}
+
+type Grid = ReturnType<typeof albumGrid>;
+
+function usePaged<T>(queryKey: unknown[], load: (offset: number) => Promise<Page<T>>) {
+  const { serverUrl } = useSession();
+  const q = useInfiniteQuery({
+    queryKey: [serverUrl, 'music', ...queryKey],
+    queryFn: ({ pageParam }) => load(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+      return loaded < last.total && last.items.length ? loaded : undefined;
+    },
+  });
+  return { q, items: q.data?.pages.flatMap((p) => p.items) ?? [], more: () => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage() };
+}
+
+function Footer({ busy }: { busy: boolean }) {
+  return busy ? <ActivityIndicator color={colors.accent} style={{ margin: 16 }} /> : null;
+}
+
+function AlbumList({ grid, queryKey, load, header }: { grid: Grid; queryKey: unknown[]; load: (offset: number) => Promise<Page<MusicAlbumCard>>; header?: React.ReactElement }) {
+  const { t } = useSession();
+  const { q, items, more } = usePaged(queryKey, load);
+  if (q.isLoading) return <Loading />;
+  if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  return (
+    <FlatList
+      key={grid.columns}
+      data={items}
+      numColumns={grid.columns}
+      keyExtractor={(a) => String(a.id)}
+      renderItem={({ item }) => <AlbumTile album={item} width={grid.itemWidth} />}
+      columnWrapperStyle={{ gap: grid.gap }}
+      contentContainerStyle={{ padding: 16, gap: grid.gap + 4 }}
+      onEndReached={more}
+      onEndReachedThreshold={1.5}
+      ListHeaderComponent={header}
+      ListFooterComponent={<Footer busy={q.isFetchingNextPage} />}
+      ListEmptyComponent={<Text style={styles.muted}>{t('music.noResults')}</Text>}
+    />
+  );
+}
+
+function ArtistRow({ artist }: { artist: MusicArtistCard }) {
+  const { t } = useSession();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={artist.name}
+      onPress={() => router.push(`/music/artist/${artist.id}` as Href)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: pressed ? colors.surface : 'transparent' })}
+    >
+      <Cover path={artist.cover} size={48} round />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: colors.ink, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>{artist.name}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>{t('music.albumCount', { n: artist.albums })}</Text>
+      </View>
+      <Feather name="chevron-right" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function ArtistList({ queryKey, load }: { queryKey: unknown[]; load: (offset: number) => Promise<Page<MusicArtistCard>> }) {
+  const { t } = useSession();
+  const { q, items, more } = usePaged(queryKey, load);
+  if (q.isLoading) return <Loading />;
+  if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(a) => String(a.id)}
+      renderItem={({ item }) => <ArtistRow artist={item} />}
+      contentContainerStyle={{ paddingVertical: 8 }}
+      onEndReached={more}
+      onEndReachedThreshold={1.5}
+      ListFooterComponent={<Footer busy={q.isFetchingNextPage} />}
+      ListEmptyComponent={<Text style={[styles.muted, { padding: 16 }]}>{t('music.noResults')}</Text>}
+    />
+  );
+}
+
+function TrackList({ queryKey, load }: { queryKey: unknown[]; load: (offset: number) => Promise<Page<MusicTrack>> }) {
+  const { t } = useSession();
+  const { q, items, more } = usePaged(queryKey, load);
+  if (q.isLoading) return <Loading />;
+  if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(tr) => String(tr.id)}
+      renderItem={({ item }) => <TrackRow track={item} list={items} showCover />}
+      contentContainerStyle={{ paddingVertical: 8 }}
+      onEndReached={more}
+      onEndReachedThreshold={1.5}
+      ListFooterComponent={<Footer busy={q.isFetchingNextPage} />}
+      ListEmptyComponent={<Text style={[styles.muted, { padding: 16 }]}>{t('music.noResults')}</Text>}
+    />
+  );
+}
+
+function AlbumShelf({ title, albums, width }: { title: string; albums: MusicAlbumCard[]; width: number }) {
+  if (!albums.length) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 }}>{title}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+        {albums.map((a) => (
+          <AlbumTile key={a.id} album={a} width={width} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** One search over albums, artists and tracks. */
+function SearchResults({ q, grid }: { q: string; grid: Grid }) {
+  const { api, t, serverUrl } = useSession();
+  const music = useMemo(() => musicApi(api), [api]);
+  const r = useQuery({
+    queryKey: [serverUrl, 'music', 'search', q],
+    queryFn: async () => {
+      const [albums, artists, tracks] = await Promise.all([music.albums({ q, limit: 20 }), music.artists({ q, limit: 20 }), music.tracks({ q, limit: 50 })]);
+      return { albums: albums.items, artists: artists.items, tracks: tracks.items };
+    },
+  });
+  if (r.isLoading) return <Loading />;
+  if (!r.data) return <ErrorState error={r.error} onRetry={() => void r.refetch()} />;
+  const { albums, artists, tracks } = r.data;
+  if (!albums.length && !artists.length && !tracks.length) return <Text style={[styles.muted, { padding: 16 }]}>{t('music.noResults')}</Text>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={Keyboard.dismiss} contentContainerStyle={{ paddingVertical: 12, gap: 16 }}>
+      <AlbumShelf title={t('music.albums')} albums={albums} width={grid.shelfWidth} />
+      {artists.length ? (
+        <View>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.artists')}</Text>
+          {artists.map((a) => (
+            <ArtistRow key={a.id} artist={a} />
+          ))}
+        </View>
+      ) : null}
+      {tracks.length ? (
+        <View>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.tracks')}</Text>
+          {tracks.map((tr) => (
+            <TrackRow key={tr.id} track={tr} list={tracks} showCover />
+          ))}
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+/** Favorite albums, artists and tracks of this profile. */
+function Favorites({ grid }: { grid: Grid }) {
+  const { api, t, serverUrl } = useSession();
+  const music = useMemo(() => musicApi(api), [api]);
+  const r = useQuery({
+    queryKey: [serverUrl, 'music', 'favorites'],
+    queryFn: async () => {
+      const [albums, artists, tracks] = await Promise.all([music.albums({ favorites: true, limit: 100 }), music.artists({ favorites: true, limit: 100 }), music.tracks({ favorites: true, limit: 200 })]);
+      return { albums: albums.items, artists: artists.items, tracks: tracks.items };
+    },
+  });
+  if (r.isLoading) return <Loading />;
+  if (!r.data) return <ErrorState error={r.error} onRetry={() => void r.refetch()} />;
+  const { albums, artists, tracks } = r.data;
+  if (!albums.length && !artists.length && !tracks.length) return <Text style={[styles.muted, { padding: 16 }]}>{t('music.noFavorites')}</Text>;
+  return (
+    <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 16 }}>
+      <AlbumShelf title={t('music.albums')} albums={albums} width={grid.shelfWidth} />
+      {artists.length ? (
+        <View>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.artists')}</Text>
+          {artists.map((a) => (
+            <ArtistRow key={a.id} artist={a} />
+          ))}
+        </View>
+      ) : null}
+      {tracks.length ? (
+        <View>
+          <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.tracks')}</Text>
+          {tracks.map((tr) => (
+            <TrackRow key={tr.id} track={tr} list={tracks} showCover />
+          ))}
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
