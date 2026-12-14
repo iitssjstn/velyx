@@ -161,6 +161,7 @@ const HOME = {
       ['Viewer', '€ 2.50 a month', ['Watch away from home yourself', 'On every server you use, also when its owner has no subscription', 'app.vidalune.com and the app from anywhere']],
       ['Remote access', '€ 5 a month', ['For the owner of a server:', 'Everyone on your servers watches away from home', 'app.vidalune.com and the app from anywhere', 'Direct HTTPS connection to your server']],
     ],
+    plansFree: 'For now, every new Vidalune account gets Remote access for free, for life. You keep it when paid plans start.',
     plansNote: 'Also for 3 months, half a year, a year or a lifetime. A subscription belongs to your Vidalune account. Your media is never stored by Vidalune.',
     faqTitle: 'Questions',
     faq: [
@@ -201,6 +202,7 @@ const HOME = {
       ['Kijker', '€ 2,50 per maand', ['Zelf buitenshuis kijken', 'Op elke server die je gebruikt, ook als de eigenaar geen abonnement heeft', 'app.vidalune.com en de app, overal']],
       ['Toegang op afstand', '€ 5 per maand', ['Voor de eigenaar van een server:', 'Iedereen op jouw servers kijkt buitenshuis', 'app.vidalune.com en de app, overal', 'Rechtstreekse HTTPS-verbinding met je server']],
     ],
+    plansFree: 'Voorlopig krijgt elk nieuw Vidalune-account Toegang op afstand gratis, voor altijd. Dat houd je ook als de betaalde abonnementen starten.',
     plansNote: 'Ook voor 3 maanden, een half jaar, een jaar of levenslang. Een abonnement hoort bij je Vidalune-account. Vidalune bewaart nooit je media.',
     faqTitle: 'Vragen',
     faq: [
@@ -215,7 +217,7 @@ const HOME = {
 } satisfies Record<Lang, unknown>;
 
 /** The home page of vidalune.com. */
-export function homePage(lang: Lang, signedIn: boolean, discord: boolean, publicUrl: string, version: string): string {
+export function homePage(lang: Lang, signedIn: boolean, discord: boolean, publicUrl: string, version: string, freeNow = false): string {
   const t = HOME[lang];
   const body = `
     <main class="site-main">
@@ -241,6 +243,7 @@ export function homePage(lang: Lang, signedIn: boolean, discord: boolean, public
       </section>
       <section id="plans" class="section">
         <h2>${escape(t.plansTitle)}</h2>
+        ${freeNow ? `<p class="card free-now"><strong>${escape(t.plansFree)}</strong></p>` : ''}
         <div class="grid two">
           ${t.plans
             .map(

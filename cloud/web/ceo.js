@@ -6,7 +6,8 @@
   document.documentElement.lang = nl ? 'nl' : 'en';
   const T = nl
     ? {
-        nav: { general: 'Algemeen', infrastructure: 'Infrastructuur', overview: 'Overzicht', customers: 'Klanten', access: 'Toegang', relays: 'Relays', subtitles: 'Ondertitels', tmdb: 'TMDB', mail: 'Mail', community: 'Community', intros: "Intro's en aftiteling", statistics: 'Statistieken', activity: 'Activiteit', account: 'Account', signOut: 'Uitloggen' },
+        nav: { general: 'Algemeen', infrastructure: 'Infrastructuur', overview: 'Overzicht', customers: 'Klanten', access: 'Toegang', relays: 'Relays', subtitles: 'Ondertitels', tmdb: 'TMDB', mail: 'Mail', community: 'Community', billing: 'Betalen', intros: "Intro's en aftiteling", statistics: 'Statistieken', activity: 'Activiteit', account: 'Account', signOut: 'Uitloggen' },
+        billing: { title: 'Betalen voor toegang op afstand', intro: 'Uit: wie een nieuw account maakt, krijgt meteen Toegang op afstand gratis en voor altijd. Aan: nieuwe accounts moeten betalen. Wie zich aanmeldde terwijl betalen uit stond, houdt zijn gratis abonnement altijd, ook als je betalen aanzet.', toggle: 'Nieuwe accounts moeten betalen', on: 'Nieuwe accounts betalen', off: 'Nieuwe accounts krijgen het voor altijd gratis', founders: 'Voor altijd gratis', foundersSub: 'Accounts die het nooit kwijtraken', save: 'Opslaan', saved: 'Opgeslagen', confirmOn: 'Betalen aanzetten? Vanaf nu krijgen nieuwe accounts geen gratis abonnement meer. Wie het al heeft, houdt het.', noMethod: 'Er is nog geen betaalmethode. Zet dit pas aan als mensen echt kunnen betalen.' },
         community: { intro: 'De Discord-link op vidalune.com: in het menu en onderaan elke pagina, via vidalune.com/discord en discord.vidalune.com. Laat het veld leeg om de links te verbergen.', discord: 'Discord-uitnodiging', placeholder: 'https://discord.gg/…', save: 'Opslaan', saved: 'Discord-link opgeslagen', off: 'Discord-links verborgen', open: 'Openen' },
         mail: { intro: 'De mail van vidalune.com: e-mailadressen bevestigen, wachtwoord vergeten en een gewijzigd adres. Vul hier de SMTP-gegevens in, bijvoorbeeld van Postmark. Ze worden gecontroleerd bij de SMTP-dienst voordat ze worden opgeslagen; het wachtwoord of token wordt daarna nooit meer getoond.', status: 'Status', on: 'Aan: verstuurd als {from} via {host}', onEnv: 'Aan via de omgeving (SMTP_HOST): {from} via {host}. Wat je hier opslaat gaat voor.', off: 'Uit: er wordt geen mail verstuurd. Bevestigen en wachtwoord vergeten werken dan niet.', host: 'SMTP-server', port: 'Poort', secure: 'TLS vanaf het begin (poort 465). Uit: STARTTLS, verplicht vóór het inloggen (poort 587).', user: 'Gebruikersnaam', pass: 'Wachtwoord of token', passKept: 'Laat leeg om het opgeslagen wachtwoord te houden ({hint})', userKept: 'Laat leeg om de opgeslagen gebruikersnaam te houden ({hint})', from: 'Afzender', fromHint: 'Bijvoorbeeld Vidalune <no-reply@vidalune.com>. Het domein moet bij de SMTP-dienst bevestigd zijn.', headers: 'Extra headers (optioneel)', headersHint: 'Naam: waarde, gescheiden door ;. Postmark: X-PM-Message-Stream: outbound', postmark: 'Postmark invullen', postmarkText: 'Vult de server, poort en header voor Postmark in. Gebruikersnaam en wachtwoord zijn bij Postmark allebei je servertoken. Beide worden na opslaan nooit meer getoond.', save: 'Controleren en opslaan', saved: 'Mail opgeslagen', test: 'Testmail sturen', tested: 'Testmail verstuurd naar {to}', turnOff: 'Uitzetten', turnOffText: 'Er wordt dan geen mail meer verstuurd (behalve als SMTP_HOST in de omgeving staat). Bevestigen en wachtwoord vergeten werken dan niet meer.', turnedOff: 'Mail staat uit', rights: 'Met mail aan gelden de rechten van ADMIN_EMAILS en CEO_EMAILS alleen voor een bevestigd e-mailadres. Jouw eigen adres telt als bevestigd zodra je hier opslaat.' },
         tmdb: { intro: 'Gekoppelde Vidalune-servers zonder eigen TMDB-sleutel halen hun metadata (titels, beschrijvingen, posters, cast) via vidalune.com met deze sleutel. Alleen de vragen die Vidalune stelt worden doorgegeven; elk antwoord wordt een dag bewaard en gedeeld door alle servers. Afbeeldingen halen servers zelf bij TMDB. De sleutel wordt gecontroleerd voordat hij wordt opgeslagen en daarna nooit meer getoond.', status: 'Status', on: 'Aan, sleutel {hint}', off: 'Uit: servers zonder eigen sleutel krijgen geen metadata', apiKey: 'TMDB API-sleutel of API Read Access Token', newKey: 'Nieuwe sleutel (leeg laten om de huidige te houden)', save: 'Controleren en opslaan', saved: 'TMDB opgeslagen', turnOff: 'Uitzetten', turnOffText: 'Servers zonder eigen sleutel krijgen dan geen nieuwe metadata meer via vidalune.com. Wat ze al hebben blijft staan.', turnedOff: 'Metadata via vidalune.com staat uit', kept: 'Bewaarde antwoorden', perServer: 'Per server: 6000 vragen per uur (een eerste scan van een grote bibliotheek). Gratis TMDB-sleutel: alleen voor niet-commercieel gebruik.' },
@@ -17,7 +18,7 @@
         payments: 'Betalingen zijn nog niet gekoppeld. Toegang wordt nu met de hand beheerd.',
         customers: 'Klanten', totalCustomers: 'Klanten totaal', activeCustomers: 'Actieve klanten', ofCustomers: '{pct} van de klanten', new7: 'Nieuw (7 dagen)', new30: 'Nieuw (30 dagen)', last7: 'Laatste 7 dagen', last30: 'Laatste 30 dagen', growth: 'Groei', growthSub: '30 dagen t.o.v. de 30 daarvoor', suspendedN: '{n} geblokkeerd',
         access: 'Toegang', withAccess: 'Met toegang', expiringSoon: 'Loopt binnenkort af', within14: 'Binnen 14 dagen', within7: 'Binnen 7 dagen', expired: 'Verlopen',
-        types: { customer: 'Klant', beta: 'Beta', test: 'Test', free: 'Gratis' }, plans: { remote: 'Toegang op afstand', viewer: 'Kijker' }, noAccess: 'Geen toegang',
+        types: { customer: 'Klant', beta: 'Beta', test: 'Test', free: 'Gratis', founder: 'Voor altijd gratis' }, plans: { remote: 'Toegang op afstand', viewer: 'Kijker' }, noAccess: 'Geen toegang',
         status: { active: 'Actief', inactive: 'Niet actief', suspended: 'Geblokkeerd', scheduled: 'Gepland', expiring: 'Loopt af', expired: 'Verlopen', revoked: 'Ingetrokken', online: 'Online', degraded: 'Verminderd', offline: 'Offline', unknown: 'Nog niet gecontroleerd', disabled: 'Uit', unverified: 'Niet bevestigd' },
         invited: 'Wacht op aanmelding',
         infra: 'Relay-infrastructuur', activeRelays: 'Actieve relays', onlineRelays: 'Online relays', ofRelays: 'van {n}', clients: 'Verbonden clients', clientsSub: 'apparaten, laatste 5 min.', connectedServers: 'Verbonden servers', capacity: 'Capaciteit', current: 'Huidige bandbreedte', version: 'Vidalune {v}', load: 'Belasting', available: 'Beschikbaar', peak: 'Piek', uptime: 'Uptime', lastSeen: 'Laatst gezien {when}', lastHeartbeat: 'Laatste controle', neverChecked: 'nog niet gecontroleerd',
@@ -74,7 +75,8 @@
         table: 'Als tabel', day: 'Dag', value: 'Waarde', ago: { now: 'zojuist', m: '{n} min. geleden', h: '{n} uur geleden', d: '{n} dagen geleden' },
       }
     : {
-        nav: { general: 'General', infrastructure: 'Infrastructure', overview: 'Overview', customers: 'Customers', access: 'Access', relays: 'Relays', subtitles: 'Subtitles', tmdb: 'TMDB', mail: 'Mail', community: 'Community', intros: 'Intros & credits', statistics: 'Statistics', activity: 'Activity', account: 'Account', signOut: 'Sign out' },
+        nav: { general: 'General', infrastructure: 'Infrastructure', overview: 'Overview', customers: 'Customers', access: 'Access', relays: 'Relays', subtitles: 'Subtitles', tmdb: 'TMDB', mail: 'Mail', community: 'Community', billing: 'Payments', intros: 'Intros & credits', statistics: 'Statistics', activity: 'Activity', account: 'Account', signOut: 'Sign out' },
+        billing: { title: 'Paying for remote access', intro: 'Off: whoever makes a new account gets Remote access right away, for free and for life. On: new accounts have to pay. Whoever signed up while paying was off keeps the free plan for good, also after you turn paying on.', toggle: 'New accounts have to pay', on: 'New accounts pay', off: 'New accounts get it free for life', founders: 'Free for life', foundersSub: 'Accounts that never lose it', save: 'Save', saved: 'Saved', confirmOn: 'Turn paying on? From now on new accounts get no free plan. Whoever has it keeps it.', noMethod: 'There is no way to pay yet. Only turn this on once people can actually pay.' },
         community: { intro: 'The Discord link on vidalune.com: in the menu and at the bottom of every page, through vidalune.com/discord and discord.vidalune.com. Leave the field empty to hide the links.', discord: 'Discord invite', placeholder: 'https://discord.gg/…', save: 'Save', saved: 'Discord link saved', off: 'Discord links hidden', open: 'Open' },
         mail: { intro: 'The mail of vidalune.com: confirming email addresses, forgot password and a changed address. Enter the SMTP details here, for example from Postmark. They are checked at the SMTP service before they are saved; the password or token is never shown again.', status: 'Status', on: 'On: sent as {from} through {host}', onEnv: 'On through the environment (SMTP_HOST): {from} through {host}. What you save here comes first.', off: 'Off: no mail is sent. Confirming addresses and forgot password do not work.', host: 'SMTP server', port: 'Port', secure: 'TLS from the start (port 465). Off: STARTTLS, required before signing in (port 587).', user: 'Username', pass: 'Password or token', passKept: 'Leave empty to keep the saved password ({hint})', userKept: 'Leave empty to keep the saved username ({hint})', from: 'Sender', fromHint: 'For example Vidalune <no-reply@vidalune.com>. The domain must be confirmed at the SMTP service.', headers: 'Extra headers (optional)', headersHint: 'Name: value, separated by ;. Postmark: X-PM-Message-Stream: outbound', postmark: 'Fill in Postmark', postmarkText: 'Fills in the server, port and header for Postmark. At Postmark the username and password are both your server token.', save: 'Check and save', saved: 'Mail saved', test: 'Send a test email', tested: 'Test email sent to {to}', turnOff: 'Turn off', turnOffText: 'No more mail is sent then (unless SMTP_HOST is in the environment). Confirming addresses and forgot password stop working.', turnedOff: 'Mail is off', rights: 'With mail on, the rights of ADMIN_EMAILS and CEO_EMAILS only count for a confirmed email address. Your own address counts as confirmed once you save here.' },
         tmdb: { intro: 'Linked Vidalune servers without a TMDB key of their own get their metadata (titles, descriptions, posters, cast) through vidalune.com with this key. Only the questions Vidalune asks are passed on; each answer is kept for a day and shared by every server. Servers fetch images from TMDB themselves. The key is checked before it is saved and is never shown again.', status: 'Status', on: 'On, key {hint}', off: 'Off: servers without a key of their own get no metadata', apiKey: 'TMDB API key or API Read Access Token', newKey: 'New key (leave empty to keep the current one)', save: 'Check and save', saved: 'TMDB saved', turnOff: 'Turn off', turnOffText: 'Servers without a key of their own then get no new metadata through vidalune.com. What they have stays.', turnedOff: 'Metadata through vidalune.com is off', kept: 'Kept answers', perServer: 'Per server: 6000 questions an hour (a first scan of a large library). A free TMDB key is for non-commercial use only.' },
@@ -85,7 +87,7 @@
         payments: 'Payments are not connected yet. Customer access is currently managed manually.',
         customers: 'Customers', totalCustomers: 'Total customers', activeCustomers: 'Active customers', ofCustomers: '{pct} of customers', new7: 'New (7 days)', new30: 'New (30 days)', last7: 'Last 7 days', last30: 'Last 30 days', growth: 'Growth', growthSub: '30 days against the 30 before', suspendedN: '{n} suspended',
         access: 'Access', withAccess: 'With access', expiringSoon: 'Expiring soon', within14: 'Within 14 days', within7: 'Within 7 days', expired: 'Expired',
-        types: { customer: 'Customer', beta: 'Beta', test: 'Test', free: 'Free' }, plans: { remote: 'Remote access', viewer: 'Viewer' }, noAccess: 'No access',
+        types: { customer: 'Customer', beta: 'Beta', test: 'Test', free: 'Free', founder: 'Free for life' }, plans: { remote: 'Remote access', viewer: 'Viewer' }, noAccess: 'No access',
         status: { active: 'Active', inactive: 'Inactive', suspended: 'Suspended', scheduled: 'Scheduled', expiring: 'Expiring', expired: 'Expired', revoked: 'Revoked', online: 'Online', degraded: 'Degraded', offline: 'Offline', unknown: 'Not checked yet', disabled: 'Off', unverified: 'Not confirmed' },
         invited: 'Awaiting sign-up',
         infra: 'Relay infrastructure', activeRelays: 'Active relays', onlineRelays: 'Online relays', ofRelays: 'of {n}', clients: 'Connected clients', clientsSub: 'devices, last 5 min', connectedServers: 'Connected servers', capacity: 'Capacity', current: 'Current bandwidth', version: 'Vidalune {v}', load: 'Relay load', available: 'Available', peak: 'Peak', uptime: 'Uptime', lastSeen: 'Last seen {when}', lastHeartbeat: 'Last heartbeat', neverChecked: 'not checked yet',
@@ -168,6 +170,7 @@
   // Icons in one consistent line style (24×24, 2px stroke).
   const ICONS = {
     intros: ['M4 11h16v9H4z', 'M4 11 3 6l16-3 1 5', 'M8 5.4l2.5 4.1', 'M13.5 4.4 16 8.5'],
+    billing: ['M3 6h18v12H3z', 'M3 10h18', 'M7 15h3'],
     community: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', 'M8 10h.01', 'M12 10h.01', 'M16 10h.01'],
     subtitles: ['M3 5h18v14H3z', 'M7 15h4', 'M13 15h4', 'M7 11h10'],
     mail: ['M3 5h18v14H3z', 'M3 7l9 6 9-6'],
@@ -432,13 +435,13 @@
 
   // ---- navigation (the sidebar is the only navigation)
   const NAV = [
-    ['general', [['overview', 'overview'], ['customers', 'customers'], ['access', 'access'], ['intros', 'intros'], ['community', 'community']]],
+    ['general', [['overview', 'overview'], ['customers', 'customers'], ['access', 'access'], ['intros', 'intros'], ['billing', 'billing'], ['community', 'community']]],
     ['infrastructure', [['relays', 'relays'], ['subtitles', 'subtitles'], ['tmdb', 'tmdb'], ['mail', 'mail'], ['statistics', 'statistics']]],
   ];
   const route = () => {
     const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
     const [page, arg] = path.split('/');
-    return { page: ['overview', 'customers', 'access', 'intros', 'community', 'relays', 'subtitles', 'tmdb', 'mail', 'statistics', 'activity'].includes(page) ? page : 'overview', arg: arg ? decodeURIComponent(arg) : null, params: new URLSearchParams(query) };
+    return { page: ['overview', 'customers', 'access', 'intros', 'billing', 'community', 'relays', 'subtitles', 'tmdb', 'mail', 'statistics', 'activity'].includes(page) ? page : 'overview', arg: arg ? decodeURIComponent(arg) : null, params: new URLSearchParams(query) };
   };
   function renderNav() {
     const { page } = route();
@@ -619,7 +622,7 @@
 
   let customerQuery = { q: '', status: 'all', type: 'all', sort: 'created', dir: '', page: 1 };
   const STATUS_FILTERS = ['all', 'active', 'inactive', 'new', 'unverified', 'expiring', 'suspended', 'invited'];
-  const TYPE_FILTERS = ['all', 'none', 'customer', 'beta', 'test', 'free'];
+  const TYPE_FILTERS = ['all', 'none', 'customer', 'beta', 'test', 'free', 'founder'];
   /** How a customer stands, in one label: blocked first, then waiting, then not confirmed, then (in)active. */
   const customerPill = (c) =>
     c.status === 'suspended' ? pill('suspended') : c.invited ? pill('scheduled', t('invited')) : c.verified === false ? pill('unverified') : pill(c.status);
@@ -1313,6 +1316,52 @@
     );
   }
 
+  // ---- billing: whether new accounts pay, or get remote access for life
+  async function billing() {
+    crumbs(t('nav.billing'));
+    show(header(t('nav.billing')), skeleton(1));
+    const d = await api('GET', '/api/ceo/billing');
+    const error = el('p', { class: 'error', role: 'alert' });
+    const submit = el('button', { type: 'submit' }, t('billing.save'));
+    const paying = el('input', { name: 'paying', type: 'checkbox', checked: d.paying });
+    const form = el('form', {
+      class: 'cc-card cc-panel',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (paying.checked && !d.paying) {
+          dialog({ title: t('billing.toggle'), text: t('billing.confirmOn'), confirm: t('billing.save'), danger: true, onConfirm: async () => { await api('PUT', '/api/ceo/billing', { paying: true }); return t('billing.saved'); } });
+          return;
+        }
+        submit.disabled = true;
+        error.textContent = '';
+        try {
+          await api('PUT', '/api/ceo/billing', { paying: paying.checked });
+          toast(t('billing.saved'));
+          await go();
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          submit.disabled = false;
+        }
+      },
+    },
+      el('h2', {}, t('billing.title')),
+      el('p', {}, t('billing.intro')),
+      el('label', { class: 'cc-check' }, paying, el('span', {}, t('billing.toggle'))),
+      el('p', { class: 'small' }, t('billing.noMethod')),
+      error,
+      el('div', { class: 'cc-dialog-actions' }, submit),
+    );
+    show(
+      header(t('nav.billing')),
+      stats(
+        stat({ label: t('serviceStatus'), value: d.paying ? t('billing.on') : t('billing.off'), valueTone: 'ok', tone: d.paying ? 'red' : 'teal', side: iconBox('billing') }),
+        stat({ label: t('billing.founders'), value: num(d.founders), side: iconBox('billing'), sub: t('billing.foundersSub') }),
+      ),
+      form,
+    );
+  }
+
   // ---- community: the Discord link on the website
   async function community() {
     crumbs(t('nav.community'));
@@ -1539,7 +1588,7 @@
         loadedMe = true;
         renderNav();
       }
-      await { overview, customers, access, intros, community, relays, subtitles, tmdb, mail, statistics, activity }[page](arg, params);
+      await { overview, customers, access, intros, billing, community, relays, subtitles, tmdb, mail, statistics, activity }[page](arg, params);
       view.focus({ preventScroll: true });
     } catch (err) {
       if (err.status === 401 || err.status === 403) {

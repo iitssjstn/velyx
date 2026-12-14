@@ -137,7 +137,7 @@ export function uptime(samples: Array<{ at: number; up: boolean }>, from: number
   return Math.round(Math.min(1, up / expected) * 10_000) / 100;
 }
 
-const accessType = z.enum(['customer', 'beta', 'test', 'free']);
+const accessType = z.enum(['customer', 'beta', 'test', 'free', 'founder']);
 const plan = z.enum(['remote', 'viewer']);
 const id = z.coerce.number().int().positive();
 const note = z.string().trim().max(300).nullable().default(null);
@@ -395,7 +395,7 @@ export function ceoRoutes(app: FastifyInstance, deps: CeoDeps): { monitor: () =>
     const t = deps.now();
     const all = db.select({ id: accounts.id }).from(accounts).all();
     const grants = grantsOf(all.map((a) => a.id));
-    const byType: Record<AccessType, number> = { customer: 0, beta: 0, test: 0, free: 0 };
+    const byType: Record<AccessType, number> = { customer: 0, beta: 0, test: 0, free: 0, founder: 0 };
     let withAccess = 0;
     let expired = 0;
     let expiring7 = 0;
@@ -491,7 +491,7 @@ export function ceoRoutes(app: FastifyInstance, deps: CeoDeps): { monitor: () =>
     const q = z
       .object({
         q: z.string().trim().toLowerCase().max(254).default(''),
-        type: z.enum(['all', 'customer', 'beta', 'test', 'free', 'none']).default('all'),
+        type: z.enum(['all', 'customer', 'beta', 'test', 'free', 'founder', 'none']).default('all'),
         status: z.enum(['all', 'active', 'inactive', 'new', 'suspended', 'expiring', 'invited', 'unverified']).default('all'),
         sort: z.enum(['created', 'lastActive', 'expires', 'name']).default('created'),
         dir: z.enum(['asc', 'desc']).optional(),
@@ -679,7 +679,7 @@ export function ceoRoutes(app: FastifyInstance, deps: CeoDeps): { monitor: () =>
   app.get('/api/ceo/access', async (request) => {
     ceo(request);
     const q = z
-      .object({ show: z.enum(['active', 'expiring', 'expired', 'scheduled', 'all']).default('active'), type: z.enum(['all', 'customer', 'beta', 'test', 'free']).default('all') })
+      .object({ show: z.enum(['active', 'expiring', 'expired', 'scheduled', 'all']).default('active'), type: z.enum(['all', 'customer', 'beta', 'test', 'free', 'founder']).default('all') })
       .parse(request.query);
     const t = deps.now();
     const rows = db

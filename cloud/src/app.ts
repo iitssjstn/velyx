@@ -17,6 +17,7 @@ import { dummyVerify, hashPassword, newLinkCode, newToken, normalizeLinkCode, sh
 import { isMediaBytesPath, isRelayedMediaBytes, newSlug, rejectRelayedMedia, Relay, relayMessage, type Rewrite } from './relay.js';
 import { composeFile, installPage, debInstallScript, installScript } from './install.js';
 import { homePage, pickLanguage, privacyPage } from './site.js';
+import { Billing, billingRoutes } from './billing.js';
 import { Community, communityRoutes } from './community.js';
 import { DetectionError, detectionCeoRoutes, detectionRoutes } from './detection.js';
 import { SubtitleError, SubtitleProxy, subtitleRoutes } from './subtitles.js';
@@ -346,6 +347,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   const appOrigin = config.frontendDir ? `${publicUrl.protocol}//${appHost}${publicUrl.port ? `:${publicUrl.port}` : ''}` : null;
   /** discord.<domain>: the Vidalune community (see communityRoutes). */
   const community = new Community({ db, now });
+  /** Whether new accounts pay; while not, they get remote access for life (see Billing). */
+  const billing = new Billing({ db, now });
   const isDiscordHost = (req: http.IncomingMessage) => String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === `discord.${config.relayDomain}`;
   const isAppHost = (req: http.IncomingMessage) => String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '') === appHost;
   /** cast.<domain>: Vidalune's own cast player, the page a Chromecast opens (Google Cast app id 920BF057). */
@@ -429,6 +432,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
       return server;
     },
   });
+  const founded = billing.foundExisting();
+  if (founded) app.log.info(`Billing: ${founded} existing account(s) got remote access for life (founders).`);
   app.decorate('relay', relay);
 
   /** The account signed in with a session token (null: none, or expired). */
@@ -634,6 +639,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     const row = existing
       ? db.update(accounts).set({ passwordHash: await hashPassword(body.password) }).where(eq(accounts.id, existing.id)).returning().get()
       : db.insert(accounts).values({ email: body.email, passwordHash: await hashPassword(body.password), createdAt: now() }).returning().get();
+    // While nobody pays yet, every new account gets remote access for life (an account the CEO gave access keeps it).
+    billing.welcome(row.id);
     if (!existing) sendMail(row.email, mailTemplates.verify(mailLanguage(request), issueLink(row.id, 'verify')));
     const token = startSession(reply, row.id, body.client);
     return { email: row.email, ...(token ? { token } : {}) };
@@ -747,6 +754,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     /** "remote": everyone on this account's servers; "viewer": this account only. */
     kind: hasRemote(a) ? ('remote' as const) : hasPersonal(a) ? ('viewer' as const) : null,
     until: isAdmin(a) ? null : a.planUntil,
+    /** Remote access for free and for life (signed up before paying started). */
+    ...(billing.isFounder(a.id) ? { founder: true } : {}),
   });
 
   app.get('/api/account', async (request) => {
@@ -1063,6 +1072,16 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
       return me;
     },
     limit: (key) => subtitleLimiters.settings.check(key, now()),
+  });
+  billingRoutes(app, {
+    billing,
+    ceo: (request) => {
+      const me = account(request);
+      if (!isCeo(me)) throw new HttpError(403, 'Only for the CEO of Vidalune.');
+      return me;
+    },
+    limit: (key) => subtitleLimiters.settings.check(key, now()),
+    record: (actor, action, detail) => void db.insert(ceoEvents).values({ at: now(), actor, action, target: 'vidalune.com', detail: JSON.stringify(detail) }).run(),
   });
   mailRoutes(app, {
     settings: mailSettings,
@@ -1679,7 +1698,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     app.get('/', async (request, reply) => {
       if (isAppHost(request.raw)) return page(request, reply);
       const lang = pickLanguage(request.query, request.headers['accept-language']);
-      return reply.type('text/html').header('Cache-Control', 'no-cache').send(homePage(lang, !!accountByToken(request.cookies[sessionCookie]), !!community.discord(), config.publicUrl, releaseVersion));
+      return reply.type('text/html').header('Cache-Control', 'no-cache').send(homePage(lang, !!accountByToken(request.cookies[sessionCookie]), !!community.discord(), config.publicUrl, releaseVersion, !billing.paying()));
     });
     app.get('/account', page);
     app.get('/link', page);
