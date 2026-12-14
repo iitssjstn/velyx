@@ -14,7 +14,7 @@
         subs: { intro: 'Gekoppelde Vidalune-servers zoeken en downloaden ondertitels via vidalune.com met deze OpenSubtitles-sleutel, zodat niemand een eigen sleutel nodig heeft. Opgehaalde bestanden worden hier bewaard. De sleutel en het wachtwoord worden gecontroleerd voordat ze worden opgeslagen en worden daarna nooit meer getoond.', status: 'Status', on: 'Aan, sleutel {hint}', onAccount: 'Aan, sleutel {hint}, ingelogd als {name}', off: 'Uit: servers kunnen geen ondertitels zoeken via vidalune.com', apiKey: 'OpenSubtitles API-sleutel', newKey: 'Nieuwe sleutel (laat leeg om de huidige te houden)', username: 'OpenSubtitles-gebruikersnaam', password: 'OpenSubtitles-wachtwoord', passwordKept: 'Laat leeg om het opgeslagen wachtwoord te houden', accountHint: 'Met een (VIP-)account zijn er meer downloads per dag.', save: 'Controleren en opslaan', saved: 'OpenSubtitles opgeslagen', turnOff: 'Uitzetten', turnOffText: 'Servers kunnen dan geen ondertitels meer zoeken via vidalune.com. De bewaarde bestanden blijven staan.', turnedOff: 'Ondertitels via vidalune.com staan uit', files: 'Bewaarde bestanden', served: 'Keer geleverd', perServer: 'Per server: 40 nieuwe bestanden per dag; bewaarde bestanden tellen niet mee.' },
         controlCenter: 'Vidalune Control Center', only: 'Alleen voor de CEO en beheerders van Vidalune.', signIn: 'Log eerst in met je Vidalune-account.', toAccount: 'Naar je account',
         failed: 'Dat lukte niet. Probeer het opnieuw.', loadFailed: 'Kon dit niet laden.', retry: 'Opnieuw proberen', na: 'n.v.t.', none: 'Niets gevonden.', noData: 'Nog geen gegevens.', noHistory: 'Nog geen historische gegevens.',
-        cancel: 'Annuleren', save: 'Opslaan', close: 'Sluiten', back: 'Terug', open: 'Openen', viewAll: 'Alles bekijken', more: 'Meer laden', page: 'Pagina {page} van {pages}',
+        cancel: 'Annuleren', save: 'Opslaan', close: 'Sluiten', back: 'Terug', open: 'Openen', viewAll: 'Alles bekijken', more: 'Meer laden', page: 'Pagina {page} van {pages}', pagePrev: 'Vorige pagina', pageNext: 'Volgende pagina',
         payments: 'Betalingen zijn nog niet gekoppeld. Toegang wordt nu met de hand beheerd.',
         customers: 'Klanten', totalCustomers: 'Klanten totaal', activeCustomers: 'Actieve klanten', ofCustomers: '{pct} van de klanten', new7: 'Nieuw (7 dagen)', new30: 'Nieuw (30 dagen)', last7: 'Laatste 7 dagen', last30: 'Laatste 30 dagen', growth: 'Groei', growthSub: '30 dagen t.o.v. de 30 daarvoor', suspendedN: '{n} geblokkeerd',
         access: 'Toegang', withAccess: 'Met toegang', expiringSoon: 'Loopt binnenkort af', within14: 'Binnen 14 dagen', within7: 'Binnen 7 dagen', expired: 'Verlopen',
@@ -83,7 +83,7 @@
         subs: { intro: 'Linked Vidalune servers search and download subtitles through vidalune.com with this OpenSubtitles key, so nobody needs a key of their own. Fetched files are kept here. The key and password are checked before they are saved and are never shown again.', status: 'Status', on: 'On, key {hint}', onAccount: 'On, key {hint}, signed in as {name}', off: 'Off: servers cannot search subtitles through vidalune.com', apiKey: 'OpenSubtitles API key', newKey: 'New key (leave empty to keep the current one)', username: 'OpenSubtitles username', password: 'OpenSubtitles password', passwordKept: 'Leave empty to keep the saved password', accountHint: 'A (VIP) account allows more downloads per day.', save: 'Check and save', saved: 'OpenSubtitles saved', turnOff: 'Turn off', turnOffText: 'Servers can then no longer search subtitles through vidalune.com. The kept files stay.', turnedOff: 'Subtitles through vidalune.com are off', files: 'Kept files', served: 'Times delivered', perServer: 'Per server: 40 new files a day; kept files do not count.' },
         controlCenter: 'Vidalune Control Center', only: 'Only for the CEO and administrators of Vidalune.', signIn: 'Sign in with your Vidalune account first.', toAccount: 'To your account',
         failed: 'That did not work. Try again.', loadFailed: 'Could not load this.', retry: 'Retry', na: 'N/A', none: 'Nothing found.', noData: 'No data available yet.', noHistory: 'No historical data available.',
-        cancel: 'Cancel', save: 'Save', close: 'Close', back: 'Back', open: 'Open', viewAll: 'View all', more: 'Load more', page: 'Page {page} of {pages}',
+        cancel: 'Cancel', save: 'Save', close: 'Close', back: 'Back', open: 'Open', viewAll: 'View all', more: 'Load more', page: 'Page {page} of {pages}', pagePrev: 'Previous page', pageNext: 'Next page',
         payments: 'Payments are not connected yet. Customer access is currently managed manually.',
         customers: 'Customers', totalCustomers: 'Total customers', activeCustomers: 'Active customers', ofCustomers: '{pct} of customers', new7: 'New (7 days)', new30: 'New (30 days)', last7: 'Last 7 days', last30: 'Last 30 days', growth: 'Growth', growthSub: '30 days against the 30 before', suspendedN: '{n} suspended',
         access: 'Access', withAccess: 'With access', expiringSoon: 'Expiring soon', within14: 'Within 14 days', within7: 'Within 7 days', expired: 'Expired',
@@ -197,6 +197,8 @@
     server: ['M2 2h20v8H2z', 'M2 14h20v8H2z', 'M6 6h.01', 'M6 18h.01'],
     globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M2 12h20', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
     check: ['M20 6 9 17l-5-5'],
+    prev: ['M15 18l-6-6 6-6'],
+    next: ['M9 18l6-6-6-6'],
   };
   const icon = (name) => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, ICONS[name].map((d) => svg('path', { d })));
 
@@ -704,9 +706,9 @@
         : el('div', { class: 'cc-card' }, empty(t('none'))),
       pages > 1
         ? el('div', { class: 'cc-pager' },
-            el('button', { class: 'ghost', disabled: customerQuery.page <= 1, onclick: () => set({ page: customerQuery.page - 1 }) }, '‹'),
+            el('button', { class: 'ghost', 'aria-label': t('pagePrev'), title: t('pagePrev'), disabled: customerQuery.page <= 1, onclick: () => set({ page: customerQuery.page - 1 }) }, icon('prev')),
             el('span', { class: 'small' }, t('page', { page: d.page, pages })),
-            el('button', { class: 'ghost', disabled: customerQuery.page >= pages, onclick: () => set({ page: customerQuery.page + 1 }) }, '›'))
+            el('button', { class: 'ghost', 'aria-label': t('pageNext'), title: t('pageNext'), disabled: customerQuery.page >= pages, onclick: () => set({ page: customerQuery.page + 1 }) }, icon('next')))
         : null,
     );
   }
@@ -1234,9 +1236,9 @@
         : el('div', { class: 'cc-card' }, empty(t('det.none'))),
       pages > 1
         ? el('div', { class: 'cc-pager' },
-            el('button', { class: 'ghost', disabled: detectionQuery.page <= 1, onclick: () => set({ page: detectionQuery.page - 1 }) }, '‹'),
+            el('button', { class: 'ghost', 'aria-label': t('pagePrev'), title: t('pagePrev'), disabled: detectionQuery.page <= 1, onclick: () => set({ page: detectionQuery.page - 1 }) }, icon('prev')),
             el('span', { class: 'small' }, t('page', { page: d.page, pages })),
-            el('button', { class: 'ghost', disabled: detectionQuery.page >= pages, onclick: () => set({ page: detectionQuery.page + 1 }) }, '›'))
+            el('button', { class: 'ghost', 'aria-label': t('pageNext'), title: t('pageNext'), disabled: detectionQuery.page >= pages, onclick: () => set({ page: detectionQuery.page + 1 }) }, icon('next')))
         : null,
     );
   }

@@ -11,8 +11,8 @@ import { DetailSkeleton } from '../../components/Skeleton';
 import { DownloadBar, useTitleDownload } from '../../components/DownloadBar';
 import { TV } from '../../components/screen';
 import { TvAbout, TvDetail } from '../../components/TvDetail';
-import { ageLabel, factLine } from '../../lib/tvDetail';
-import { Button, ErrorState, ProgressLine, styles } from '../../components/ui';
+import { ageLabel } from '../../lib/tvDetail';
+import { Button, ErrorState, FactParts, ProgressLine, styles, type FactPart } from '../../components/ui';
 import { formatClock, formatRuntime, progressFraction } from '../../lib/format';
 import { savedRequest, watchedRequest } from '../../lib/lists';
 import { useSession } from '../../lib/session';
@@ -32,7 +32,7 @@ export default function Movie() {
   if (q.isLoading) return <DetailSkeleton wide={wide} kind="movie" id={id} />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const m = q.data;
-  const facts = [m.year, ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? `★ ${m.rating.toFixed(1)}` : null].filter(Boolean).join(' · ');
+  const facts: FactPart[] = [m.year, ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null];
   const resume = m.progress && !m.progress.completed && m.progress.positionSec > 0 ? m.progress : null;
 
   const play = noReadableFile(m.files) ? (
@@ -64,7 +64,7 @@ export default function Movie() {
   const heading = (
     <View style={{ gap: 4 }}>
       <Text style={styles.title} accessibilityRole="header">{m.title}</Text>
-      {facts ? <Text style={styles.muted}>{facts}</Text> : null}
+      {facts.some(Boolean) ? <Text style={styles.muted}><FactParts parts={facts} /></Text> : null}
       {m.genres.length ? <Text style={styles.muted}>{m.genres.map((g) => g.name).join(', ')}</Text> : null}
     </View>
   );
@@ -101,7 +101,7 @@ export default function Movie() {
           backdrop={m.backdropPath ?? m.posterPath}
           title={m.title}
           year={m.year}
-          facts={factLine([ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? `★ ${m.rating.toFixed(1)}` : null, m.genres.map((g) => g.name).join(', ')])}
+          facts={[ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null, m.genres.map((g) => g.name).join(', ')]}
           overview={m.overview}
           above={progress}
           below={<TvAbout detail={m} overview={m.overview} tagline={m.tagline} cast={m.cast} />}

@@ -369,6 +369,12 @@ document.addEventListener('keydown', (event) => {
 
 /* ---- Drawing. ---- */
 const ICONS = {
+  check: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  left: '<svg viewBox="0 0 24 24"><path d="M16 5v14L5 12z"/></svg>',
+  right: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M5 16h14L12 5z"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-7 11z"/></svg>',
+  return: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16" font-size="6" text-anchor="middle" font-family="sans-serif" font-weight="700">10</text></svg>',
   forward: '<svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16" font-size="6" text-anchor="middle" font-family="sans-serif" font-weight="700">10</text></svg>',
   pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
@@ -412,7 +418,7 @@ const drawMenu = () => {
   setHtml(
     $('items'),
     rows
-      .map((row, i) => `<div class="${i === remote.item ? 'focus' : ''}"><span>${esc(row.label)}</span>${row.value ? `<span>${esc(row.value)}</span>` : row.on ? '<b>✓</b>' : ''}</div>`)
+      .map((row, i) => `<div class="${i === remote.item ? 'focus' : ''}"><span>${esc(row.label)}</span>${row.value ? `<span>${esc(row.value)}</span>` : row.on ? `<b>${ICONS.check}</b>` : ''}</div>`)
       .join(''),
   );
 };
@@ -448,7 +454,7 @@ function render() {
   $('bar').classList.toggle('on', up);
   $('bar').classList.toggle('active', active);
   $('keys').classList.toggle('on', active);
-  setHtml($('keys'), `<span><b>OK</b>${esc(say.keysOk)}</span><span><b>◀ ▶</b>${esc(say.keysSeek)}</span><span><b>▲ ▼</b>${esc(say.keysBar)}</span><span><b>↩</b>${esc(say.keysBack)}</span>`);
+  setHtml($('keys'), `<span><b>OK</b>${esc(say.keysOk)}</span><span><b>${ICONS.left}${ICONS.right}</b>${esc(say.keysSeek)}</span><span><b>${ICONS.up}${ICONS.down}</b>${esc(say.keysBar)}</span><span><b>${ICONS.return}</b>${esc(say.keysBack)}</span>`);
   $('menu').classList.toggle('on', remote.open === 'menu');
   if (remote.open === 'menu') drawMenu();
 

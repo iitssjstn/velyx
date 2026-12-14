@@ -1,4 +1,5 @@
-import { useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useState, type ReactNode, type Ref } from 'react';
+import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type PressableProps, type TextInputProps } from 'react-native';
 import { colors, radius } from '../lib/theme';
 import { GLOW, LIFT } from '../lib/palette';
@@ -99,6 +100,37 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       <Text style={[styles.body, { textAlign: 'center' }]}>{message}</Text>
       {onRetry && <Button label={t('common.retry')} onPress={onRetry} variant="ghost" />}
     </View>
+  );
+}
+
+/** The colour of a rating star, the same as the website (`--color-amber`). */
+export const STAR_COLOR = '#f2c46d';
+
+/** A part of a fact line: text, or a rating that shows as a star icon with the number. */
+export type FactPart = string | number | null | undefined | false | { rating: number };
+
+/**
+ * Facts in one line (inside a `Text`), separated by `sep`. A rating becomes a star icon and the number:
+ * never an emoji or a text symbol for an icon, those look different on every device.
+ */
+export function FactParts({ parts, sep = ' · ', size = 13 }: { parts: FactPart[]; sep?: string; size?: number }) {
+  const shown = parts.filter((p) => p !== null && p !== undefined && p !== false && (typeof p === 'object' || String(p).trim() !== ''));
+  return (
+    <>
+      {shown.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 ? sep : ''}
+          {typeof p === 'object' && p !== null ? (
+            <>
+              <Feather name="star" size={size} color={STAR_COLOR} />
+              {` ${p.rating.toFixed(1)}`}
+            </>
+          ) : (
+            String(p)
+          )}
+        </Fragment>
+      ))}
+    </>
   );
 }
 

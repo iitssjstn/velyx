@@ -1566,9 +1566,10 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                 if (improve.start.isError) return errorMessage(improve.start.error, t);
                 return improve.start.isPending ? `… ${t('bazarr.start')}` : t('bazarr.start');
               }),
-              audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${m === audioMode ? '✓ ' : ''}${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
+              audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
             }}
             selected={tvContext.selected}
+            checked={{ audio: [audioTracks.length + AUDIO_MODES.indexOf(audioMode)] }}
             marks={segmentMarks(item.segments, item.fileId, duration)}
             seekStep={seekStep}
             skipLabel={askSkip && skipOffered(true, endCard) ? skipLabel(askSkip.kind, t) : null /* never under the next-episode card */}

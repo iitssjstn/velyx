@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { ActivityIndicator, FlatList, Platform, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -40,7 +41,7 @@ export function HereMark({ size = 24 }: { size?: number }) {
     <View
       style={{ position: 'absolute', top: 6, right: 6, width: size, height: size, borderRadius: size / 2, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 4px rgba(0, 0, 0, 0.6)' }}
     >
-      <Text style={{ color: colors.bg, fontWeight: '800', fontSize: Math.round(size * 0.58) }}>✓</Text>
+      <Feather name="check" size={Math.round(size * 0.66)} color={colors.bg} />
     </View>
   );
 }

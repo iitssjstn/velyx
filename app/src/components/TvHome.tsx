@@ -10,7 +10,7 @@ import { DISCOVER_ROWS, discoverPath, mergePages, type DiscoverPage, type Discov
 import { cardTile, discoverTile, heroPick, overHero, returnGate, rowScroll, tvPosterWidth, type TvTile } from '../lib/tvHome';
 import { useSession } from '../lib/session';
 import { continueLine } from '../lib/continue';
-import { Lift, OUTLINE_INK, buttonLook } from './ui';
+import { FactParts, Lift, OUTLINE_INK, buttonLook } from './ui';
 import { TV_TOP_BAR } from './TvTopBar';
 import { colors, radius } from '../lib/theme';
 import type { Card, ContinueItem, HomeData } from '../lib/types';
@@ -144,7 +144,7 @@ function Poster({ tile, width, onPress, onFocus }: { tile: TvTile; width: number
                   <Text numberOfLines={2} style={{ color: colors.ink, fontSize: 14, fontWeight: '700' }}>{tile.title}</Text>
                   {tile.facts ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 3 }}>{tile.facts}</Text> : null}
                   {tile.airs ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 2 }}>{tile.airs}</Text> : null}
-                  {tile.rating ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 2 }}>★ {tile.rating.toFixed(1)}</Text> : null}
+                  {tile.rating ? <Text style={{ color: 'rgba(236,232,244,0.8)', fontSize: 12, marginTop: 2 }}><FactParts parts={[{ rating: tile.rating }]} size={12} /></Text> : null}
                   {tile.genres ? <Text numberOfLines={1} style={{ color: 'rgba(236,232,244,0.65)', fontSize: 12, marginTop: 2 }}>{tile.genres}</Text> : null}
                 </View>
               </>

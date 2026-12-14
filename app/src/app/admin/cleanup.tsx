@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -284,7 +285,7 @@ function CandidateRow({ c, selected, onToggle }: { c: CleanupCandidate; selected
     >
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
         <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: selected ? colors.accent : colors.muted, backgroundColor: selected ? colors.accent : 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
-          {selected ? <Text style={{ color: colors.bg, fontWeight: '800', fontSize: 14, lineHeight: 16 }}>✓</Text> : null}
+          {selected ? <Feather name="check" size={15} color={colors.bg} /> : null}
         </View>
         <Text style={[styles.body, { flex: 1, fontWeight: '600' }]}>
           {c.title}

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Artwork } from './media';
 import { Focusable, SIDE, Shade } from './TvHome';
 import { personHref } from '../lib/person';
-import { Lift } from './ui';
+import { FactParts, Lift, type FactPart } from './ui';
 import { aboutFacts, episodeFacts, episodeWatchButton, initials } from '../lib/tvDetail';
 import { airText } from '../lib/airing';
 import type { EpisodeFetch } from '../lib/episodeList';
@@ -30,7 +30,7 @@ const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { wi
  * `children` are the buttons, `below` is what follows (a show's seasons and episodes, then About
  * with the cast at the bottom).
  */
-export function TvDetail({ backdrop, title, year, facts, note, overview, above, children, below }: { backdrop: string | null; title: string; year?: number | null; facts: string; /** A small grey line under the facts (when the next episode airs). */ note?: string | null; overview: string | null; above?: ReactNode; children: ReactNode; below?: ReactNode }) {
+export function TvDetail({ backdrop, title, year, facts, note, overview, above, children, below }: { backdrop: string | null; title: string; year?: number | null; facts: string | FactPart[]; /** A small grey line under the facts (when the next episode airs). */ note?: string | null; overview: string | null; above?: ReactNode; children: ReactNode; below?: ReactNode }) {
   const { height } = useWindowDimensions();
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -47,7 +47,7 @@ export function TvDetail({ backdrop, title, year, facts, note, overview, above, 
             {title}
             {year ? <Text style={{ fontWeight: '300', color: 'rgba(236,232,244,0.6)' }}> ({year})</Text> : null}
           </Text>
-          {facts ? <Text style={{ color: colors.muted, fontSize: 17, maxWidth: '60%', ...TEXT_SHADOW }}>{facts}</Text> : null}
+          {(Array.isArray(facts) ? facts.some(Boolean) : facts) ? <Text style={{ color: colors.muted, fontSize: 17, maxWidth: '60%', ...TEXT_SHADOW }}>{Array.isArray(facts) ? <FactParts parts={facts} sep=" • " size={16} /> : facts}</Text> : null}
           {note ? <Text style={{ color: colors.muted, fontSize: 15, maxWidth: '60%', ...TEXT_SHADOW }}>{note}</Text> : null}
           {above ? <View style={{ maxWidth: '60%' }}>{above}</View> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 4 }}>{children}</View>
@@ -117,7 +117,7 @@ export function TvEpisodeList({ episodes, upcoming, fetch, label }: { episodes: 
                   <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 18, fontWeight: '600' }}>{e.title ?? episodeFacts(e)}</Text>
                   <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 14 }}>
                     {episodeFacts(e)}
-                    {e.progress?.completed ? ' · ✓' : ''}
+                    {e.progress?.completed ? <>{' · '}<Feather name="check" size={14} color={colors.ok} accessibilityLabel={t('actions.watched')} /></> : null}
                     {e.unreadable ? ` · ${t('detail.unreadableShort')}` : ''}
                   </Text>
                   {e.overview ? <Text numberOfLines={2} style={{ color: 'rgba(236,232,244,0.8)', fontSize: 15, lineHeight: 21 }}>{e.overview}</Text> : null}

@@ -87,7 +87,7 @@ function GenresMenu({ onClose }: { onClose: () => void }) {
         </View>
       )}
       <FocusPressable accessibilityRole="link" onPress={() => open('/genres')} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
-        <Text style={{ color: colors.accent, fontWeight: '600' }}>{t('genres.all')} ›</Text>
+        <Text style={{ color: colors.accent, fontWeight: '600' }}>{t('genres.all')} <Feather name="chevron-right" size={14} color={colors.accent} /></Text>
       </FocusPressable>
     </View>
   );

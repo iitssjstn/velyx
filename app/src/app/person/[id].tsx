@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { FlatList, Linking, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -81,7 +82,7 @@ export default function PersonScreen() {
           <View accessibilityLabel={t('person.socials')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
             {socials.map((s) => (
               <FocusPressable key={s.key} accessibilityRole="link" onPress={() => void Linking.openURL(s.url)} style={{ borderWidth: 1, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
-                <Text style={{ color: colors.ink, fontSize: 13 }}>{s.name} ↗</Text>
+                <Text style={{ color: colors.ink, fontSize: 13 }}>{s.name} <Feather name="external-link" size={12} color={colors.muted} /></Text>
               </FocusPressable>
             ))}
           </View>
