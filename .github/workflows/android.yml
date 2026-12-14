@@ -1,17 +1,20 @@
 name: Android app
 
-# Builds the Vidalune app as an installable APK after the Debian packages are built and tested on
-# main, where the APK is attached to the same GitHub release. The APK and an app bundle (.aab) for the
+# Builds the Vidalune app as an installable APK after every release build on main (started by
+# release.yml, at the same time as the Debian packages and the Windows installer), where the APK is
+# attached to the same GitHub release. The APK and an app bundle (.aab) for the
 # Play Store are signed with the upload key from the repository secrets (no key, no app); with a Play
 # service account it sends that bundle to the internal test track when the app changed since the
 # previous release. A release whose app did not change (only its version number) builds nothing: it
 # carries the previous release's APK and bundle over, so the release and the website still have them.
 # Not on pull requests, to save build minutes: CI runs the app's typecheck and tests there.
 on:
-  workflow_run:
-    workflows: ['Debian package']
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      play_store:
+        description: Also send the app bundle to the Play Store's internal test track (by hand only)
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       play_store:
@@ -241,7 +244,7 @@ jobs:
             echo "$tag does not point at this commit; nothing to attach."
             exit 0
           fi
-          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "Vidalune $VERSION" --notes "Vidalune $VERSION. The Android app is attached as an .apk (install it on an Android phone or tablet; see the README)."
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "Vidalune $VERSION" --notes "Vidalune $VERSION. See the README for installing and updating." || gh release view "$tag" > /dev/null
           if [ "$NEEDED" = true ]; then
             gh release upload "$tag" "out/vidalune-$VERSION.apk" --clobber
             if [ -f "out/vidalune-$VERSION.aab" ]; then gh release upload "$tag" "out/vidalune-$VERSION.aab" --clobber; fi
