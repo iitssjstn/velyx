@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MusicPage } from './Music';
+
+let role = 'user';
+vi.mock('../lib/auth', async (original) => ({ ...(await original<typeof import('../lib/auth')>()), useAuth: () => ({ user: { id: 1, role, username: 'anna' } }) }));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  role = 'user';
+});
+
+const MBID = '11111111-1111-4111-8111-111111111111';
+const COVER = `/api/music/requests/cover?url=${encodeURIComponent('https://coverartarchive.org/x.jpg')}`;
+const result = (extra: Record<string, unknown> = {}) => ({ mbid: MBID, artistMbid: '22222222-2222-4222-8222-222222222222', title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null, ...extra });
+const request = (extra: Record<string, unknown> = {}) => ({ id: 7, mbid: MBID, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, cover: COVER, state: 'pending', download: null, declineReason: null, createdAt: 1, ...extra });
+
+function setup({ enabled = true, instant = false, items = [] as unknown[], results = [result()], tracks = 3 } = {}) {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({ url, method, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
+    const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (url === '/api/music') return json({ enabled: true, albums: 1, artists: 1, tracks, recentlyAdded: [], recentlyPlayed: [] });
+    if (url === '/api/music/requests/status') return json({ enabled, instant });
+    if (url.startsWith('/api/music/requests/search')) return json({ results });
+    if (url === '/api/music/requests' && method === 'GET') return json({ items });
+    if (url === '/api/music/requests' && method === 'POST') return json(request({ state: instant ? 'approved' : 'pending' }), 201);
+    if (url.startsWith('/api/admin/music/requests/')) return json(request({ state: url.endsWith('/approve') ? 'approved' : 'declined' }));
+    if (method === 'DELETE') return json({ ok: true });
+    return json({}, 404);
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/music?tab=requests']}>
+        <MusicPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return calls;
+}
+
+describe('Music → Requests', () => {
+  it('finds an album through Lidarr and asks for it', async () => {
+    const calls = setup();
+    expect(await screen.findByRole('tab', { name: 'Requests' })).toBeTruthy();
+    expect(screen.getByText('An administrator approves requests; then Lidarr fetches them.')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Search albums or artists to ask for'), 'static');
+    const row = (await screen.findByText('Midnight Static')).closest('li')!;
+    expect(within(row).getByText('Static Bloom · 2021 · Album')).toBeTruthy();
+    expect(row.querySelector('img')!.getAttribute('src')).toBe(COVER);
+    await userEvent.click(within(row).getByRole('button', { name: 'Request: Midnight Static' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toEqual({ url: '/api/music/requests', method: 'POST', body: { mbid: MBID } }));
+    expect(calls.some((c) => c.url === '/api/music/requests/search?q=static')).toBe(true);
+  });
+
+  it('says what is here or asked for already, and lists own requests with how far Lidarr is', async () => {
+    setup({
+      results: [result({ here: true }), result({ mbid: '33333333-3333-4333-8333-333333333333', title: 'Waiting Room', requested: 'pending' })],
+      items: [request({ state: 'approved', download: { fraction: 0.75, size: 100, sizeLeft: 25, eta: null, status: 'downloading', items: 1 } }), request({ id: 8, title: 'No Thanks', state: 'declined', declineReason: 'Not on this server' })],
+    });
+    expect(await screen.findByText('Your requests')).toBeTruthy();
+    expect(await screen.findByText('Lidarr is fetching it')).toBeTruthy();
+    expect(screen.getByText('Reason: Not on this server')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Search albums or artists to ask for'), 'static');
+    expect(await screen.findByText('In your library')).toBeTruthy();
+    expect(screen.getByText('Waiting for approval')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Request:/ })).toBeNull();
+  });
+
+  it('lets an administrator approve, or decline with a reason', async () => {
+    role = 'admin';
+    const calls = setup({ items: [request({ user: 'bob' })] });
+    expect(await screen.findByText('All requests')).toBeTruthy();
+    expect(await screen.findByText('Static Bloom · 2021 · by bob')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve: Midnight Static' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/admin/music/requests/7/approve')).toBe(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Decline: Midnight Static' }));
+    await userEvent.type(screen.getByLabelText('Reason (optional, the requester sees it)'), 'Too big');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/admin/music/requests/7/decline')?.body).toEqual({ reason: 'Too big' }));
+  });
+
+  it('has no Requests tab without Lidarr, and shows the overview instead', async () => {
+    const calls = setup({ enabled: false });
+    expect(await screen.findByRole('tab', { name: 'Albums' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Requests' })).toBeNull();
+    expect(calls.some((c) => c.url.startsWith('/api/music/requests/search') || c.url === '/api/music/requests')).toBe(false);
+  });
+
+  it('can ask for music while the music library is still empty', async () => {
+    setup({ tracks: 0 });
+    expect(await screen.findByLabelText('Search albums or artists to ask for')).toBeTruthy();
+  });
+});

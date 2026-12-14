@@ -4,8 +4,10 @@ import { ArrSettingsPage } from './ArrSettings';
 import { RequestHandling } from './RequestHandling';
 import { BazarrSettings } from './BazarrSettings';
 import { HistoryImport } from './HistoryImport';
+import { LidarrSettings } from './LidarrSettings';
+import { MusicBrainzSettings } from './MusicBrainzSettings';
 
-/** Admin → Integrations: who takes requests first, then the optional services Vidalune can work with (Seerr, Sonarr, Radarr and Bazarr). */
+/** Admin → Integrations: who takes requests first, then the optional services Vidalune can work with (Seerr, Sonarr, Radarr, Bazarr, and for music Lidarr and MusicBrainz). */
 export function IntegrationsPage() {
   const { t } = useT();
   return (
@@ -15,6 +17,8 @@ export function IntegrationsPage() {
       <SeerrSettings />
       <ArrSettingsPage />
       <BazarrSettings />
+      <LidarrSettings />
+      <MusicBrainzSettings />
       <HistoryImport />
     </div>
   );

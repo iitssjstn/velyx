@@ -4,6 +4,7 @@ import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { CastMiniBar } from '../../components/CastMiniBar';
+import { MusicMiniBar } from '../../components/Music';
 import { TV } from '../../components/screen';
 import { TV_TOP_BAR, TvTopBar } from '../../components/TvTopBar';
 import { tabShown } from '../../lib/phoneHome';
@@ -38,8 +39,8 @@ export default function TabsLayout() {
   if (profileGate.shouldAsk(user?.profile)) return <Redirect href="/profiles" />;
   return (
     <Tabs
-      // On a phone, what plays on the Chromecast sits just above the tabs (CastMiniBar).
-      tabBar={(props) => (TV ? <TvTopBar {...props} /> : <><CastMiniBar /><BottomTabBar {...props} /></>)}
+      // On a phone, the music that plays and what plays on the Chromecast sit just above the tabs.
+      tabBar={(props) => (TV ? <TvTopBar {...props} /> : <><MusicMiniBar /><CastMiniBar /><BottomTabBar {...props} /></>)}
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.ink,

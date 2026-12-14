@@ -1,0 +1,92 @@
+import type { Api } from './api';
+import type { Download } from './download';
+import type { MessageKey } from './i18n';
+
+export type MusicRequestState = 'pending' | 'approved' | 'available' | 'declined' | 'failed';
+
+export interface MusicRequestStatus { enabled: boolean; instant: boolean }
+
+/** An album Lidarr found, with whether it is here or asked for already. */
+export interface MusicRequestResult {
+  mbid: string;
+  artistMbid: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  type: string | null;
+  cover: string | null;
+  here: boolean;
+  requested: MusicRequestState | null;
+}
+
+export interface MusicRequest {
+  id: number;
+  mbid: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  cover: string | null;
+  state: MusicRequestState;
+  download: Download | null;
+  declineReason: string | null;
+  createdAt: number;
+  /** Only in an administrator's list. */
+  user?: string;
+  error?: string | null;
+}
+
+/** Lidarr's settings as the server shows them (the key never comes back). */
+export interface LidarrConfig { url: string; hasKey: boolean; qualityProfileId: number | null; metadataProfileId: number | null; rootFolder: string; ready: boolean; version?: string | null }
+export interface LidarrOptions {
+  qualityProfiles: Array<{ id: number; name: string }>;
+  metadataProfiles: Array<{ id: number; name: string }>;
+  rootFolders: Array<{ path: string; freeSpace: number | null }>;
+}
+export interface MusicBrainzStatus { enabled: boolean; albums: number; matched: number; waiting: number; covers: number; running: boolean; lastError: string | null }
+export interface MusicBrainzConfig { enabled: boolean; contact: string; url: string; covers: boolean; status: MusicBrainzStatus }
+
+export function musicRequestsApi(api: Api) {
+  return {
+    status: () => api.get<MusicRequestStatus>('/api/music/requests/status'),
+    search: (q: string) => api.get<{ results: MusicRequestResult[] }>(`/api/music/requests/search?q=${encodeURIComponent(q)}`),
+    list: () => api.get<{ items: MusicRequest[] }>('/api/music/requests'),
+    ask: (mbid: string) => api.post<MusicRequest>('/api/music/requests', { mbid }),
+    cancel: (id: number) => api.del<{ ok: boolean }>(`/api/music/requests/${id}`),
+    approve: (id: number) => api.post<MusicRequest>(`/api/admin/music/requests/${id}/approve`),
+    decline: (id: number, reason: string) => api.post<MusicRequest>(`/api/admin/music/requests/${id}/decline`, reason.trim() ? { reason: reason.trim() } : {}),
+  };
+}
+
+/** What a search result offers: nothing to do when it is here or asked for (a failed request may be asked again). */
+export function canAsk(result: MusicRequestResult): boolean {
+  return !result.here && (result.requested === null || result.requested === 'failed');
+}
+
+/** Whether a request is still going somewhere (so its list asks again in a while). */
+export function stillOpen(items: MusicRequest[]): boolean {
+  return items.some((r) => r.state === 'pending' || r.state === 'approved');
+}
+
+export function requestTone(state: MusicRequestState): 'ok' | 'muted' | 'warn' {
+  return state === 'available' ? 'ok' : state === 'declined' || state === 'failed' ? 'warn' : 'muted';
+}
+
+export function stateKey(state: MusicRequestState): MessageKey {
+  return `musicRequests.state.${state}` as MessageKey;
+}
+
+/** The line under an album: artist, year, kind (and who asked, in an administrator's list). */
+export function albumLine(parts: Array<string | number | null | undefined>): string {
+  return parts.filter((p) => p !== null && p !== undefined && p !== '').join(' · ');
+}
+
+/** The body that saves Lidarr's profiles and folder (empty = none chosen). */
+export function lidarrChoices(url: string, quality: number | null, metadata: number | null, folder: string) {
+  return { url, qualityProfileId: quality, metadataProfileId: metadata, rootFolder: folder };
+}
+
+/** MusicBrainz asks every app for a way to reach its owner: an e-mail address or a web address. */
+export function contactOk(text: string): boolean {
+  const s = text.trim();
+  return /^[^\s@()]+@[^\s@()]+\.[^\s@()]+$/.test(s) || /^https?:\/\/[^\s()]+$/.test(s);
+}

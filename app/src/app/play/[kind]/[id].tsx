@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEventListener } from 'expo';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import { pauseMusic } from '../../../components/MusicPlayer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
 import { CastContext, MediaPlayerIdleReason, MediaPlayerState, useCastDevice, useMediaStatus, useRemoteMediaClient } from 'react-native-google-cast';
@@ -752,7 +753,12 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     lastTime.current = currentTime;
     setTime(currentTime);
   });
-  useEventListener(player, 'playingChange', ({ isPlaying }) => !castingRef.current && setPlaying(isPlaying));
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (castingRef.current) return;
+    setPlaying(isPlaying);
+    // A film or episode and music never play at once.
+    if (isPlaying) pauseMusic();
+  });
   // On a TV, playing keeps the app from going back to Home after a while (lib/idleReset.ts).
   useEffect(() => {
     if (TV) idle.setPlaying(playing);

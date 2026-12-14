@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_CHIPS, genreHref, genreParam, phoneHero, tabShown, timeLeft } from './phoneHome';
+import { HOME_CHIPS, genreHref, homeChips, genreParam, phoneHero, tabShown, timeLeft } from './phoneHome';
 import { translator } from './i18n';
 import type { ContinueItem, HomeData, MovieCard, ShowCard } from './types';
 
@@ -49,5 +49,12 @@ describe('genres menu', () => {
     expect(genreParam('abc')).toBeNull();
     expect(genreParam('0')).toBeNull();
     expect(genreParam('1.5')).toBeNull();
+  });
+});
+
+describe('music on Home', () => {
+  it('a Music button after Genres only when the server has music for this viewer', () => {
+    expect(homeChips(false).map((c) => c.key)).toEqual(['shows', 'movies', 'genres', 'collections']);
+    expect(homeChips(true).map((c) => c.href)).toEqual(['/shows', '/movies', '/genres', '/music', '/collections']);
   });
 });

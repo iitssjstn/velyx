@@ -8,8 +8,10 @@ import { Shelf } from '../components/Shelf';
 import { EmptyState, ErrorState, ShelfSkeleton, Spinner } from '../components/States';
 import { AlbumCard, ArtistCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
+import { MusicRequests } from '../components/music/MusicRequests';
+import { musicRequestsApi } from '../lib/musicRequests';
 
-const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites'] as const;
+const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
 type Tab = (typeof TABS)[number];
 const SORTS = ['title', 'artist', 'year', 'added'] as const;
 type Sort = (typeof SORTS)[number];
@@ -27,6 +29,11 @@ export function MusicPage() {
   const [typed, setTyped] = useState(params.get('q') ?? '');
   const q = params.get('q') ?? '';
   const overview = useQuery({ queryKey: ['music', 'overview'], queryFn: musicApi.overview });
+  // Asking for albums: only with Lidarr set up, and for people who may ask for things.
+  const requests = useQuery({ queryKey: ['music', 'requests', 'status'], queryFn: musicRequestsApi.status });
+  const canRequest = requests.data?.enabled ?? false;
+  const tabs = TABS.filter((name) => name !== 'requests' || canRequest);
+  const shown: Tab = tab === 'requests' && !canRequest ? 'overview' : tab;
 
   // Searching waits for a pause in typing, and searches albums, artists and tracks at once.
   useEffect(() => {
@@ -49,7 +56,8 @@ export function MusicPage() {
 
   if (overview.isPending) return <div className="pt-8"><ShelfSkeleton /></div>;
   if (overview.isError) return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
-  if (!overview.data.enabled || overview.data.tracks === 0) {
+  // With no music yet, someone who may ask for albums still can.
+  if ((!overview.data.enabled || overview.data.tracks === 0) && !(canRequest && overview.data.enabled)) {
     return <div className="px-4 pt-16 sm:px-8"><EmptyState icon={<Music2 className="size-8" />} title={t('music.empty')}>{t('music.emptyHint')}</EmptyState></div>;
   }
   const data = overview.data;
@@ -70,22 +78,24 @@ export function MusicPage() {
       </div>
 
       <div role="tablist" aria-label={t('music.title')} className="no-scrollbar mt-5 flex gap-1 overflow-x-auto border-b border-line px-4 sm:px-8">
-        {TABS.map((name) => (
-          <button key={name} role="tab" type="button" aria-selected={tab === name} onClick={() => choose('tab', name === 'overview' ? null : name)} className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm transition-colors ${tab === name ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
-            {t(`music.${name}`)}
+        {tabs.map((name) => (
+          <button key={name} role="tab" type="button" aria-selected={shown === name} onClick={() => choose('tab', name === 'overview' ? null : name)} className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm transition-colors ${shown === name ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'}`}>
+            {name === 'requests' ? t('musicConnections.tab') : t(`music.${name}`)}
           </button>
         ))}
       </div>
 
       <div className="pt-6">
-        {q ? (
+        {shown === 'requests' && canRequest ? (
+          <MusicRequests instant={requests.data?.instant ?? false} />
+        ) : q ? (
           <SearchResults q={q} />
-        ) : tab === 'overview' ? (
+        ) : shown === 'overview' ? (
           <>
             {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
             {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
           </>
-        ) : tab === 'albums' ? (
+        ) : shown === 'albums' ? (
           <div className="px-4 sm:px-8">
             <label className="mb-4 flex items-center gap-2 text-sm text-muted">
               {t('music.sortBy')}
@@ -95,11 +105,11 @@ export function MusicPage() {
             </label>
             <Paged queryKey={['music', 'albums', sort]} load={(offset) => musicApi.albums({ sort, limit: PAGE, offset })} render={(items: MusicAlbumCard[]) => <div className={grid}>{items.map((album) => <AlbumCard key={album.id} album={album} wide />)}</div>} />
           </div>
-        ) : tab === 'artists' ? (
+        ) : shown === 'artists' ? (
           <div className="px-4 sm:px-8">
             <Paged queryKey={['music', 'artists']} load={(offset) => musicApi.artists({ limit: PAGE, offset })} render={(items: MusicArtistCard[]) => <div className={grid}>{items.map((artist) => <ArtistCard key={artist.id} artist={artist} wide />)}</div>} />
           </div>
-        ) : tab === 'tracks' ? (
+        ) : shown === 'tracks' ? (
           <div className="px-2 sm:px-6">
             <Paged queryKey={['music', 'tracks']} load={(offset) => musicApi.tracks({ limit: PAGE, offset })} render={(items: MusicTrack[]) => <TrackList tracks={items} showAlbum />} />
           </div>
