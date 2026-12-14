@@ -375,7 +375,7 @@ export const accessGrants = sqliteTable(
     accountId: integer('account_id')
       .notNull()
       .references(() => accounts.id, { onDelete: 'cascade' }),
-    type: text('type', { enum: ['customer', 'beta', 'test', 'free'] }).notNull(),
+    type: text('type', { enum: ['customer', 'beta', 'test', 'free', 'founder'] }).notNull(),
     plan: text('plan', { enum: ['remote', 'viewer'] }).notNull(),
     startsAt: integer('starts_at').notNull(),
     /** Null: no end. */

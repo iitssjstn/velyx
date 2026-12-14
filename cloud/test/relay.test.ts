@@ -20,6 +20,7 @@ import { RelayClient } from '../../backend/src/services/relay-client.js';
 import * as serverProtocol from '../../backend/src/services/tunnel-protocol.js';
 import { auditLog } from '../../backend/src/db/schema.js';
 import type {} from '../../backend/src/app.js';
+import { payingOn } from './paying.js';
 
 let dir: string;
 let db: DB;
@@ -62,6 +63,7 @@ beforeEach(async () => {
   // The account pages (web/) and the web interface: app.relay.test serves both.
   const config = loadConfig({ DATA_DIR: dir, PUBLIC_URL: 'http://relay.test', TRUST_PROXY: '1', ADMIN_EMAILS: 'boss@example.com', FRONTEND_DIR: frontend });
   db = openDatabase(config.dbPath);
+  payingOn(db);
   cloud = await buildCloudApp(config, db);
   await cloud.listen({ port: 0, host: '127.0.0.1' });
   cloudPort = (cloud.server.address() as AddressInfo).port;

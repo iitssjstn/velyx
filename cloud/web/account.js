@@ -18,7 +18,7 @@ import { pageAddresses, waitForRelay } from './open.js';
         member: 'gedeeld met jou', unreachable: '{name} is nu niet bereikbaar. Staat hij aan?', noAddress: 'Deze server heeft nog geen adres: zet op de server de relay aan of stel zijn adres in.',
         join: 'Server toevoegen', joinIntro: 'Gebruik je de server van iemand anders? Ga daar naar Account → Account → Vidalune-account en vul de code in die je daar krijgt.',
         joined: '{name} staat nu in je lijst.', choose: 'Andere server kiezen',
-        remoteOn: 'Toegang op afstand: actief', remoteUntil: 'Toegang op afstand: actief tot {date}', remoteOff: 'Toegang op afstand via Vidalune (relay en app.vidalune.com) is niet actief. Thuis, en op een eigen adres, werken je servers gewoon.',
+        remoteOn: 'Toegang op afstand: actief', remoteFounder: 'Toegang op afstand: actief, gratis en voor altijd', remoteUntil: 'Toegang op afstand: actief tot {date}', remoteOff: 'Toegang op afstand via Vidalune (relay en app.vidalune.com) is niet actief. Thuis, en op een eigen adres, werken je servers gewoon.',
         adminLink: 'Beheer',
         viewerOn: 'Toegang op afstand als kijker: actief', viewerUntil: 'Toegang op afstand als kijker: actief tot {date}',
         invited: 'Je bent uitgenodigd', invitedText: 'Je bent uitgenodigd om te kijken op {server}. Maak een Vidalune-account of log in om de uitnodiging aan te nemen.',
@@ -52,7 +52,7 @@ import { pageAddresses, waitForRelay } from './open.js';
         member: 'shared with you', unreachable: '{name} cannot be reached right now. Is it on?', noAddress: 'This server has no address yet: turn the relay on or set its address on the server.',
         join: 'Add a server', joinIntro: 'Using someone else\'s server? There, go to Account → Account → Vidalune account and enter the code you get.',
         joined: '{name} is in your list now.', choose: 'Choose another server',
-        remoteOn: 'Remote access: active', remoteUntil: 'Remote access: active until {date}', remoteOff: 'Remote access through Vidalune (relay and app.vidalune.com) is not active. At home, and at an address of your own, your servers work as always.',
+        remoteOn: 'Remote access: active', remoteFounder: 'Remote access: active, free and for life', remoteUntil: 'Remote access: active until {date}', remoteOff: 'Remote access through Vidalune (relay and app.vidalune.com) is not active. At home, and at an address of your own, your servers work as always.',
         adminLink: 'Admin',
         viewerOn: 'Remote access as a viewer: active', viewerUntil: 'Remote access as a viewer: active until {date}',
         invited: 'You are invited', invitedText: 'You are invited to watch on {server}. Create a Vidalune account or sign in to accept.',
@@ -104,6 +104,7 @@ import { pageAddresses, waitForRelay } from './open.js';
   /** "Remote access: active until …", "… as a viewer …", or not active. */
   const planText = (remote) => {
     if (!remote || !remote.active) return t('remoteOff');
+    if (remote.founder) return t('remoteFounder');
     const viewer = remote.kind === 'viewer';
     return remote.until ? t(viewer ? 'viewerUntil' : 'remoteUntil', { date: day(remote.until) }) : t(viewer ? 'viewerOn' : 'remoteOn');
   };
