@@ -50,7 +50,7 @@ export interface AdminDashboard {
 export interface AdminLibrary {
   id: number;
   name: string;
-  type: 'movies' | 'shows';
+  type: 'movies' | 'shows' | 'music';
   itemCount: number;
   available: boolean;
   scanning: unknown | null;

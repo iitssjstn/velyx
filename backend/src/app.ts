@@ -64,6 +64,8 @@ import { OptimizationService } from './services/optimization.js';
 import { isLoopback } from './services/relay-client.js';
 import { libraries, onlineSubtitles as onlineSubtitleRows, subtitles as subtitleRows } from './db/schema.js';
 import { castPath, verifyPlaybackJwt } from './services/cast.js';
+import { MusicScanner, type LibraryAudioProber } from './services/music-scanner.js';
+import { createAudioProbe } from './services/music-tags.js';
 
 const log = createLogger('http');
 const SLOW_REQUEST_MS = 2000;
@@ -78,6 +80,8 @@ declare module 'fastify' {
     appDevice: string | null;
     /** A Chromecast fetching with a cast token: the one file it may open. */
     castFile: number | null;
+    /** A browser playing a music track from the direct address with a token: the one track it may open. */
+    castTrack: number | null;
     /** The sign-in and start of the cast a cast token belongs to (renewals from the TV keep both). */
     castChain: { sid: string; root: number } | null;
   }
@@ -158,6 +162,8 @@ export interface BuildOptions {
   /** Pause after each read while someone watches (tests: shorter). */
   segmentPaceMs?: number;
   prober?: Prober;
+  /** Reads the tags of a music file (tests); FFprobe by default. */
+  audioProber?: LibraryAudioProber;
   fetchImpl?: FetchLike;
   tmdbMinIntervalMs?: number;
   /** Quiet period before a folder change triggers a scan (default 30 s). */
@@ -199,7 +205,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const images = new ImageCache(config.imageCacheDir, opts.fetchImpl);
   const metadata = new MetadataService(db, tmdb, images);
   const probe = limitProber(opts.prober ?? createFfprobe(config.ffprobePath), config.scanConcurrency);
-  const scanner = new LibraryScanner(db, probe, metadata, config.scanConcurrency);
+  const scanner = new LibraryScanner(db, probe, metadata, config.scanConcurrency, undefined, new MusicScanner(db, opts.audioProber ?? createAudioProbe(config.ffprobePath)));
   const streams = new StreamTracker(db);
   // Set once the request desk exists (below): after a scan, what was asked for may be here now.
   let sweepRequests = () => {};
@@ -436,6 +442,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   app.decorateRequest('sessionToken', undefined);
   app.decorateRequest('appDevice', null);
   app.decorateRequest('castFile', null);
+  app.decorateRequest('castTrack', null);
   app.decorateRequest('castChain', null);
 
   // Resolve the session for every API request.
@@ -455,7 +462,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
         // Only a cast session's token (not a browser's direct-play one) may do what the cast player does.
         (player && claims.artwork === true) ||
         (typeof target === 'string' && target === 'image' && claims.artwork === true) ||
-        (typeof target === 'object' && 'fileId' in target && target.fileId === claims.fileId) ||
+        (typeof target === 'object' && 'fileId' in target && claims.fileId > 0 && target.fileId === claims.fileId) ||
+        (typeof target === 'object' && 'trackId' in target && claims.trackId !== undefined && target.trackId === claims.trackId) ||
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'subtitles' && ctx.db.select({ file: subtitleRows.mediaFileId }).from(subtitleRows).where(eq(subtitleRows.id, target.subtitleId)).get()?.file === claims.fileId) ||
         (typeof target === 'object' && 'subtitleId' in target && target.table === 'online' && ctx.db.select({ file: onlineSubtitleRows.mediaFileId }).from(onlineSubtitleRows).where(eq(onlineSubtitleRows.id, target.subtitleId)).get()?.file === claims.fileId);
       if (!allowed) return;
@@ -466,7 +474,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       if (!ctx.sessions.alive(accountOf(viewer), claims.sid)) return;
       request.castChain = { sid: claims.sid, root: claims.root };
       request.user = viewer;
-      request.castFile = claims.fileId;
+      if (claims.trackId !== undefined) request.castTrack = claims.trackId;
+      else request.castFile = claims.fileId;
       request.appDevice = claims.artwork === false ? null : 'Chromecast';
       return;
     }
@@ -500,14 +509,14 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   // from someone signed in (not a cast token): any device on the network could otherwise point the home
   // name somewhere else and send home viewers the long way round.
   app.addHook('onRequest', async (request) => {
-    if (!request.user || request.castFile !== null) return;
+    if (!request.user || request.castFile !== null || request.castTrack !== null) return;
     ctx.cloud.noticeHost(request.headers.host, request.ip);
   });
 
   // A Chromecast loads the stream and subtitles from its own page (another origin): allowed for
   // requests opened by a cast token only.
   app.addHook('onSend', async (request, reply) => {
-    if (request.castFile === null) return;
+    if (request.castFile === null && request.castTrack === null) return;
     reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
     reply.header('Access-Control-Allow-Origin', '*');
   });

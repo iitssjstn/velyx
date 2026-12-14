@@ -6,7 +6,7 @@ import { and, count, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
-import { episodes, libraries, mediaFiles, movies, seasons, shows, users } from '../db/schema.js';
+import { episodes, libraries, mediaFiles, movies, musicAlbums, musicTracks, seasons, shows, users } from '../db/schema.js';
 import { hashPassword, validatePassword, validateUsername } from '../auth/password.js';
 import { isFilesystemRoot, listFolders, pathsOverlap, validateLibraryPath } from '../services/paths.js';
 import { ReplacementTracker } from '../services/replacements.js';
@@ -30,7 +30,7 @@ const log = createLogger('admin');
 
 const libraryBody = z.object({
   name: z.string().trim().min(1).max(64),
-  type: z.enum(['movies', 'shows']),
+  type: z.enum(['movies', 'shows', 'music']),
   path: z.string().trim().min(1).max(1024),
 });
 const libraryUpdate = z.object({ name: z.string().trim().min(1).max(64).optional(), path: z.string().trim().min(1).max(1024).optional() });
@@ -260,8 +260,13 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const itemCount =
       l.type === 'movies'
         ? db.select({ n: count() }).from(movies).where(eq(movies.libraryId, l.id)).get()!.n
-        : db.select({ n: count() }).from(shows).where(eq(shows.libraryId, l.id)).get()!.n;
-    const fileCount = db.select({ n: count() }).from(mediaFiles).where(eq(mediaFiles.libraryId, l.id)).get()!.n;
+        : l.type === 'music'
+          ? db.select({ n: count() }).from(musicAlbums).where(eq(musicAlbums.libraryId, l.id)).get()!.n
+          : db.select({ n: count() }).from(shows).where(eq(shows.libraryId, l.id)).get()!.n;
+    const fileCount =
+      l.type === 'music'
+        ? db.select({ n: count() }).from(musicTracks).where(eq(musicTracks.libraryId, l.id)).get()!.n
+        : db.select({ n: count() }).from(mediaFiles).where(eq(mediaFiles.libraryId, l.id)).get()!.n;
     return {
       ...l,
       itemCount,

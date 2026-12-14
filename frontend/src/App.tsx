@@ -16,6 +16,7 @@ import { CollectionPage, CollectionsPage } from './pages/Collections';
 import { PlayerHost, PlayRoute } from './components/PlayerHost';
 import { useT } from './i18n';
 import { PlaybackSessionProvider } from './lib/playback-session';
+import { MusicPlayerProvider } from './lib/music-player';
 import { hideSplash } from './lib/splash';
 import { shouldAskProfile } from './lib/profiles';
 import { ProfilesPage } from './pages/Profiles';
@@ -33,6 +34,9 @@ const pages = {
   genres: () => import('./pages/Genres'),
   discoverRow: () => import('./pages/DiscoverRow'),
   person: () => import('./pages/Person'),
+  music: () => import('./pages/Music'),
+  musicAlbum: () => import('./pages/MusicAlbum'),
+  musicArtist: () => import('./pages/MusicArtist'),
 };
 const SetupPage = lazy(() => pages.setup().then((m) => ({ default: m.SetupPage })));
 const LoginPage = lazy(() => pages.login().then((m) => ({ default: m.LoginPage })));
@@ -43,6 +47,9 @@ const OldSettingsRedirect = lazy(() => pages.settings().then((m) => ({ default: 
 const GenresPage = lazy(() => pages.genres().then((m) => ({ default: m.GenresPage })));
 const DiscoverRowPage = lazy(() => pages.discoverRow().then((m) => ({ default: m.DiscoverRowPage })));
 const PersonPage = lazy(() => pages.person().then((m) => ({ default: m.PersonPage })));
+const MusicPage = lazy(() => pages.music().then((m) => ({ default: m.MusicPage })));
+const MusicAlbumPage = lazy(() => pages.musicAlbum().then((m) => ({ default: m.MusicAlbumPage })));
+const MusicArtistPage = lazy(() => pages.musicArtist().then((m) => ({ default: m.MusicArtistPage })));
 /** What a signed-in user can open from the first screen. */
 const AHEAD = [pages.requests, pages.request, pages.settings, pages.genres, pages.discoverRow];
 
@@ -117,6 +124,7 @@ export function App() {
 
   return (
     <PlaybackSessionProvider>
+    <MusicPlayerProvider>
     <Suspense fallback={<FullscreenLoader />}>
       <Routes>
         <Route path="/play/:kind/:id" element={<PlayRoute />} />
@@ -130,6 +138,9 @@ export function App() {
           <Route path="/movies/:id" element={<MoviePage />} />
           <Route path="/shows/:id" element={<ShowPage />} />
           <Route path="/person/:id" element={<PersonPage />} />
+          <Route path="/music" element={<MusicPage />} />
+          <Route path="/music/albums/:id" element={<MusicAlbumPage />} />
+          <Route path="/music/artists/:id" element={<MusicArtistPage />} />
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/collections/:id" element={<CollectionPage />} />
           <Route path="/watchlist" element={<WatchlistPage />} />
@@ -149,6 +160,7 @@ export function App() {
       </Routes>
       <PlayerHost />
     </Suspense>
+    </MusicPlayerProvider>
     </PlaybackSessionProvider>
   );
 }

@@ -69,7 +69,7 @@ export default function Libraries() {
           <Card key={l.id} title={l.name} right={<SmallButton label={t('libraries.edit')} onPress={() => router.push(`/admin/library?id=${l.id}`)} />}>
             <Text style={styles.muted} numberOfLines={1}>{l.path}</Text>
             <Text style={styles.body}>
-              {t(l.type === 'movies' ? 'admin.items.movies' : 'admin.items.shows', { n: l.itemCount })} · {t('libraries.files', { n: l.fileCount })}
+              {t(l.type === 'movies' ? 'admin.items.movies' : l.type === 'music' ? 'admin.items.music' : 'admin.items.shows', { n: l.itemCount })} · {t('libraries.files', { n: l.fileCount })}
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {!l.available && <Pill text={t('libraries.unavailable')} tone="danger" />}

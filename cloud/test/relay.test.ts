@@ -136,7 +136,7 @@ describe('the relay', () => {
     const chosen = String(opened.headers['set-cookie']).match(new RegExp(`${SERVER_COOKIE}=([^;]+)`))![1];
     const cookies = `${s.cookie}; ${SERVER_COOKIE}=${chosen}`;
     expect((await get(app, '/api/server/info', { cookie: cookies })).status).toBe(200);
-    for (const path of ['/api/media/5/stream', '/api/media/5/%73tream', '/api/media/5/stream/', '/api/online-%73ubtitles/4.vtt']) {
+    for (const path of ['/api/media/5/stream', '/api/media/5/%73tream', '/api/media/5/stream/', '/api/online-%73ubtitles/4.vtt', '/api/music/tracks/7/stream', '/api/music/tracks/7/%73tream']) {
       const media = await get(app, path, { cookie: cookies });
       expect(media.status).toBe(409);
       expect(media.headers['x-vidalune-direct-playback']).toBe('required');

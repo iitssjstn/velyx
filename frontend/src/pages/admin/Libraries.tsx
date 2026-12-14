@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronUp, CircleAlert, FileSearch, Film, Folder, FolderOpen, FolderPlus, Lock, Pencil, RefreshCw, ScanSearch, Trash2, Tv } from 'lucide-react';
+import { ChevronUp, CircleAlert, FileSearch, Film, Folder, FolderOpen, FolderPlus, Lock, Music2, Pencil, RefreshCw, ScanSearch, Trash2, Tv } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatRelative, scheduleLabel } from '../../lib/format';
 import type { Library, ScanState } from '../../lib/types';
@@ -106,7 +106,7 @@ function LibraryForm({ initial, mediaRoots, onDone }: { initial?: Library; media
   const qc = useQueryClient();
   const { t, tRich } = useT();
   const [name, setName] = useState(initial?.name ?? '');
-  const [type, setType] = useState<'movies' | 'shows'>(initial?.type ?? 'movies');
+  const [type, setType] = useState<'movies' | 'shows' | 'music'>(initial?.type ?? 'movies');
   const [path, setPath] = useState(initial?.path ?? (mediaRoots[0] ? `${mediaRoots[0].replace(/\/$/, '')}/` : ''));
   const [error, setError] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
@@ -130,11 +130,12 @@ function LibraryForm({ initial, mediaRoots, onDone }: { initial?: Library; media
   return (
     <form onSubmit={submit} className="space-y-4">
       {!initial && (
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('libraries.type')}>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('libraries.type')}>
           {(
             [
               ['movies', t('nav.movies'), Film],
               ['shows', t('nav.tvShows'), Tv],
+              ['music', t('nav.music'), Music2],
             ] as const
           ).map(([value, label, Icon]) => (
             <button
@@ -144,7 +145,7 @@ function LibraryForm({ initial, mediaRoots, onDone }: { initial?: Library; media
               aria-checked={type === value}
               onClick={() => {
                 setType(value);
-                if (!name || name === t('nav.movies') || name === t('nav.tvShows')) setName(label);
+                if (!name || name === t('nav.movies') || name === t('nav.tvShows') || name === t('nav.music')) setName(label);
               }}
               className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${type === value ? 'border-accent bg-accent/10' : 'border-line hover:border-muted'}`}
             >
@@ -156,7 +157,7 @@ function LibraryForm({ initial, mediaRoots, onDone }: { initial?: Library; media
       )}
       <div>
         <label className="label" htmlFor="lname">{t('common.name')}</label>
-        <input id="lname" className="input" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'movies' ? t('nav.movies') : t('nav.tvShows')} />
+        <input id="lname" className="input" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'movies' ? t('nav.movies') : type === 'music' ? t('nav.music') : t('nav.tvShows')} />
       </div>
       <div>
         <label className="label" htmlFor="lpath">{t('libraries.folder')}</label>
@@ -321,7 +322,7 @@ export function LibrariesPanel() {
       ) : (
         <ul className="space-y-3">
           {libraries.map((l) => {
-            const Icon = l.type === 'movies' ? Film : Tv;
+            const Icon = l.type === 'movies' ? Film : l.type === 'music' ? Music2 : Tv;
             const pct = l.scanning && l.scanning.total > 0 ? Math.round((l.scanning.processed / l.scanning.total) * 100) : null;
             return (
               <li key={l.id} className="panel p-4 sm:p-5">
@@ -333,7 +334,7 @@ export function LibrariesPanel() {
                     <p className="font-medium">{l.name}</p>
                     <p className="truncate font-mono text-xs text-faint">{l.path}</p>
                     <p className="mt-1.5 text-sm text-muted">
-                      {t(l.type === 'movies' ? 'browse.movieCount' : 'browse.showCount', { count: l.itemCount })}, {t('dashboard.fileCount', { count: l.fileCount })}
+                      {t(l.type === 'movies' ? 'browse.movieCount' : l.type === 'music' ? 'music.albumCount' : 'browse.showCount', { count: l.itemCount })}, {t('dashboard.fileCount', { count: l.fileCount })}
                       {!l.available && <span className="ml-2 text-danger">{t('libraries.unavailable')}</span>}
                       {l.available && l.watching && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-ok/10 px-2 py-0.5 text-xs text-ok">{t('libraries.autoUpdating')}</span>}
                       {l.available && l.watchError && <span className="ml-2 text-xs text-amber" title={l.watchError}>{t('libraries.autoUpdateUnavailable', { error: l.watchError })}</span>}

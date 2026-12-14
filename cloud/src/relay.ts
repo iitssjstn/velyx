@@ -314,7 +314,7 @@ class Tunnel {
 /** Why the relay cannot pass a request on. */
 export type RelayProblem = 'offline' | 'off' | 'busy' | 'tooLarge' | 'failed';
 
-const MEDIA_BYTES_PATH = /^\/api\/(?:media\/\d+\/(?:stream|remux|hls\/(?:index\.m3u8|init\.mp4|seg\/\d+\.m4s)|subtitles\/\d+\.vtt)|(?:online-)?subtitles\/\d+\.vtt)$/;
+const MEDIA_BYTES_PATH = /^\/api\/(?:media\/\d+\/(?:stream|remux|hls\/(?:index\.m3u8|init\.mp4|seg\/\d+\.m4s)|subtitles\/\d+\.vtt)|(?:online-)?subtitles\/\d+\.vtt|music\/tracks\/\d+\/stream)$/;
 
 /**
  * The path as the server's router sees it: percent-decoded, repeated and trailing slashes dropped.

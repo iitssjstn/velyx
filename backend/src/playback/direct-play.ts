@@ -18,6 +18,20 @@ const MIME: Record<string, string> = {
   '.mpg': 'video/mpeg',
   '.mpeg': 'video/mpeg',
   '.ogv': 'video/ogg',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.m4b': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.weba': 'audio/webm',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
 };
 
 export function mimeFor(file: string): string {
@@ -121,7 +135,13 @@ export class DirectPlayEngine implements PlaybackEngine {
     };
   }
 
-  async serve(request: FastifyRequest, reply: FastifyReply, file: MediaFileRow, absolutePath: string): Promise<FastifyReply> {
+  async serve(request: FastifyRequest, reply: FastifyReply, _file: MediaFileRow, absolutePath: string): Promise<FastifyReply> {
+    return serveBytes(request, reply, absolutePath);
+  }
+}
+
+/** A file as it is, with byte ranges (seeking) and validators. */
+export async function serveBytes(request: FastifyRequest, reply: FastifyReply, absolutePath: string): Promise<FastifyReply> {
     let stat: fs.Stats;
     try {
       stat = await fs.promises.stat(absolutePath);
@@ -159,5 +179,4 @@ export class DirectPlayEngine implements PlaybackEngine {
     reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
     reply.header('Content-Length', String(range.end - range.start + 1));
     return reply.code(206).send(fs.createReadStream(absolutePath, { start: range.start, end: range.end, highWaterMark: 256 * 1024 }));
-  }
 }

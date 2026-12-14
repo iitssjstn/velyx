@@ -691,7 +691,7 @@ export interface StorageReport {
 export interface Library {
   id: number;
   name: string;
-  type: 'movies' | 'shows';
+  type: 'movies' | 'shows' | 'music';
   path: string;
   createdAt: number;
   lastScanAt: number | null;
