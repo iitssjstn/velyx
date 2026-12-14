@@ -7,6 +7,7 @@ import { Artwork, useWide } from './media';
 import { Shade } from './TvHome';
 import { FocusPressable, Lift, OUTLINE_INK, buttonLook, styles } from './ui';
 import { useServerAction } from './actions';
+import { useMusic } from './MusicPlayer';
 import { genreHref, homeChips, phoneHero, timeLeft } from '../lib/phoneHome';
 import { savedRequest } from '../lib/lists';
 import { continueLine } from '../lib/continue';
@@ -20,6 +21,8 @@ import { continuePreview, rememberFor } from '../lib/preview';
 /** The buttons under the logo: Series, Movies, Genres and Collections (they replaced those tabs on a phone). */
 export function HomeChips() {
   const { api, t, serverUrl } = useSession();
+  // The music player shows on the music screens only; here the Music button says that something plays.
+  const { current: musicTrack, playing: musicPlaying } = useMusic();
   // Music shows once the server has some that this viewer can hear (not for a kids profile).
   const music = useQuery({ queryKey: [serverUrl, 'music'], queryFn: () => api.get<{ enabled: boolean; albums: number }>('/api/music'), staleTime: 5 * 60_000 });
   const [genresOpen, setGenresOpen] = useState(false);
@@ -40,6 +43,7 @@ export function HomeChips() {
               onPress={() => (menu ? toggleGenres() : router.push(c.href as Href))}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: menu && genresOpen ? colors.accent : colors.outline, borderRadius: radius.pill, paddingHorizontal: 15, paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}
             >
+              {c.key === 'music' && musicTrack && musicPlaying && <Feather name="volume-2" size={14} color={colors.accent} accessibilityLabel={t('music.nowPlaying')} />}
               <Text style={{ color: colors.ink, fontSize: 14 }}>{t(c.label)}</Text>
               {menu && <Feather name={genresOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.ink} />}
             </FocusPressable>

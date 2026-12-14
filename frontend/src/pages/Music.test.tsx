@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MusicPlayerProvider } from '../lib/music-player';
 import { MusicBar } from '../components/music/MusicBar';
@@ -74,7 +74,10 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
             <Route path="/music" element={<MusicPage />} />
             <Route path="/music/albums/:id" element={<MusicAlbumPage />} />
             <Route path="/music/artists/:id" element={<MusicArtistPage />} />
+            <Route path="/" element={<p>Home page</p>} />
           </Routes>
+          <Link to="/">Go home</Link>
+          <Link to="/music">Go to music</Link>
           <MusicBar />
         </MusicPlayerProvider>
       </MemoryRouter>
@@ -142,6 +145,26 @@ describe('music', () => {
     await user.click(within(bar).getByRole('button', { name: 'Stop and close' }));
     expect(screen.queryByRole('region', { name: 'Music player' })).toBeNull();
     expect(document.documentElement.classList.contains('has-music-bar')).toBe(false);
+  });
+
+  it('the bar only shows on the music pages, while the music plays on elsewhere', async () => {
+    const user = userEvent.setup();
+    const { audio } = setup('/music/albums/1');
+    await user.click(await screen.findByRole('button', { name: 'Play First Light' }));
+    await waitFor(() => expect(audio.src).toMatch(/\/tracks\/1\/stream$/));
+    expect(await screen.findByRole('region', { name: 'Music player' })).toBeTruthy();
+    const pauses = audio.pause.mock.calls.length;
+
+    await user.click(screen.getByRole('link', { name: 'Go home' }));
+    expect(await screen.findByText('Home page')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Music player' })).toBeNull();
+    expect(document.documentElement.classList.contains('has-music-bar')).toBe(false);
+    expect(audio.pause.mock.calls.length).toBe(pauses);
+    expect(audio.src).toMatch(/\/tracks\/1\/stream$/);
+
+    await user.click(screen.getByRole('link', { name: 'Go to music' }));
+    expect(await screen.findByRole('region', { name: 'Music player' })).toBeTruthy();
+    expect(document.documentElement.classList.contains('has-music-bar')).toBe(true);
   });
 
   it('a heart marks an album as favorite at once', async () => {

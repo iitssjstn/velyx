@@ -2204,6 +2204,15 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   typechecks en lint slagen. Niet tegen een echte Lidarr getest; op de eigen server te bevestigen.
 - Versie 0.20.42 in alle `package.json`'s, `app/app.json` (versionCode 20042) en beide lockfiles. Server, website en app
   veranderen.
+- **Muziekspeler alleen bij Muziek** (eigenaar 14 dec, screenshot van Home met de balk onderaan: "Muziek speler blijft
+  staan als je uit muziek gaat en dat moet niet"; meegenomen in 0.20.42, PR #231 nog open). De balk staat nu alleen op
+  de muziekpagina's (`inMusicSection`); daarbuiten speelt de muziek door en toont de link Muziek in het menu een klein
+  icoon (website). App: de balk staat niet meer boven de tabbladen, alleen op de muziekschermen; de knop Muziek op Home
+  toont het icoon. Test `Music.test.tsx` (balk weg op Home, muziek speelt door, terug bij Muziek).
+- **Volgende versie 0.20.43: muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
+  neemt het toch niet veel in"). Radio uit de eigen bibliotheek (Radio starten, vanzelf doorspelen), vergelijkbare
+  artiesten via ListenBrainz (door de beheerder aan te zetten, rechtstreeks van de server), voorstellen en automatisch
+  naar Lidarr met een ruime limiet per week. In aanbouw.
 
 ## Versie 0.19.11
 

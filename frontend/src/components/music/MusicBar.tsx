@@ -1,17 +1,21 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ListMusic, LoaderCircle, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { useT } from '../../i18n';
 import { trackTime } from '../../lib/music';
-import { useOptionalMusicPlayer, type MusicPlayer } from '../../lib/music-player';
+import { inMusicSection, useOptionalMusicPlayer, type MusicPlayer } from '../../lib/music-player';
 import { Cover } from './Cover';
 
 const round = 'grid place-items-center rounded-full transition-colors disabled:opacity-40';
 
-/** The music player along the bottom of every page while a track is chosen, with the queue above it. */
+/**
+ * The music player along the bottom of the music pages while a track is chosen, with the queue above it.
+ * Outside Music it is not shown (the music plays on; the Music link in the menu says so).
+ */
 export function MusicBar() {
   const player = useOptionalMusicPlayer();
-  return player?.current ? <Bar player={player} /> : null;
+  const { pathname } = useLocation();
+  return player?.current && inMusicSection(pathname) ? <Bar player={player} /> : null;
 }
 
 function Bar({ player }: { player: MusicPlayer }) {
