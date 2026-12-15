@@ -5,13 +5,12 @@ name: Account service image
 on:
   push:
     branches: [main]
-    paths: ['cloud/**', 'frontend/**', 'package-lock.json', '.github/workflows/cloud-image.yml', '.github/workflows/android.yml', '.github/workflows/deb.yml', '.github/workflows/windows.yml']
+    paths: ['cloud/**', 'frontend/**', 'package-lock.json', '.github/workflows/cloud-image.yml', '.github/workflows/android.yml', '.github/workflows/deb.yml', '.github/workflows/windows.yml', '.github/workflows/release.yml']
   pull_request:
     paths: ['cloud/**', 'frontend/**', '.github/workflows/cloud-image.yml']
-  # Once the Windows installer of a release is built (it finishes after the Debian packages and the
-  # Android app), windows.yml starts this again, so vidalune.com hands them all out. Once per
-  # release, not after each of them (saves build minutes). Not through workflow_run: GitHub runs at
-  # most three workflows in a row that way, and this would be the fourth.
+  # Once the Debian packages, the Android app and the Windows installer of a release are built (at the
+  # same time), release.yml starts this again, so vidalune.com hands them all out. Once per release,
+  # not after each of them (saves build minutes).
   workflow_dispatch:
 
 permissions:
@@ -81,7 +80,7 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/vidalune-cloud:latest
             ghcr.io/${{ github.repository_owner }}/vidalune-cloud:${{ steps.version.outputs.version }}
           cache-from: type=gha,scope=cloud
-          # Runs started by another workflow (after the Android app) may read the cache but not write it.
+          # Runs started by another workflow (after the release builds) may read the cache but not write it.
           cache-to: ${{ github.event_name != 'workflow_dispatch' && 'type=gha,mode=max,scope=cloud,ignore-error=true' || '' }}
 
       - name: Smoke test
