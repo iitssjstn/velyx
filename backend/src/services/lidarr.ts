@@ -77,11 +77,32 @@ export type LidarrState = { state: 'available' } | { state: 'fetching'; download
 
 type RawAlbum = z.infer<typeof lookupAlbumSchema>;
 
-/** Only an https picture (Lidarr gives the Cover Art Archive's or its own metadata server's). */
+/** The picture hosts Lidarr's covers come from, which also answer over https. */
+const PICTURE_HOSTS = /^(?:[a-z0-9-]+\.)*(?:coverartarchive\.org|archive\.org|imagecache\.lidarr\.audio)$/i;
+
+/** An https address for a picture: Lidarr often gives the Cover Art Archive's as plain http. */
+function httpsPicture(raw: string | null | undefined): string | null {
+  if (!raw || /[\s"'<>]/.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' && PICTURE_HOSTS.test(url.hostname)) url.protocol = 'https:';
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The album's cover: one Lidarr gives, else the Cover Art Archive's front of the release group (singles
+ * and new releases often come without pictures from Lidarr; the archive has most of them).
+ */
 function coverOf(album: RawAlbum): string | null {
-  const image = (album.images ?? []).find((i) => i.coverType === 'cover') ?? album.images?.[0];
-  const url = image?.remoteUrl ?? image?.url ?? '';
-  return /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null;
+  const images = album.images ?? [];
+  for (const image of [...images.filter((i) => i.coverType === 'cover'), ...images]) {
+    const url = httpsPicture(image.remoteUrl) ?? httpsPicture(image.url);
+    if (url) return url;
+  }
+  return isMbid(album.foreignAlbumId) ? `https://coverartarchive.org/release-group/${album.foreignAlbumId.toLowerCase()}/front-250` : null;
 }
 
 function yearOf(date: string | null | undefined): number | null {

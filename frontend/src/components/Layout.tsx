@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { ArrowLeftRight, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Music2, Search, Server, CircleUser, ShieldCheck, Tags, Tv, Users, X } from 'lucide-react';
+import { ArrowLeftRight, AudioLines, Bookmark, ChevronDown, Film, Heart, Inbox, Layers, House, LogOut, Menu, Music2, Search, Server, CircleUser, ShieldCheck, Tags, Tv, Users, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { displayName, useAuth } from '../lib/auth';
 import { Logo } from './Logo';
@@ -19,6 +19,7 @@ import { CATALOG_GENRES, type SeerrResult } from './Discover';
 import type { Genre } from '../lib/types';
 import { musicApi } from '../lib/music';
 import { MusicBar } from './music/MusicBar';
+import { useOptionalMusicPlayer } from '../lib/music-player';
 
 const NAV: Array<{ to: string; label: MessageKey; icon: typeof House; end?: boolean }> = [
   { to: '/', label: 'nav.home', icon: House, end: true },
@@ -154,6 +155,8 @@ function NavItems({ onNavigate, horizontal = false }: { onNavigate?: () => void;
   const primary = horizontal ? all.filter(({ to }) => TOP_NAV_PATHS.has(to)) : all;
   const base = seerr.data?.enabled ? [...primary, { to: '/requests', label: 'nav.requests' as const, icon: Inbox }, ...(horizontal ? [] : [NAV[NAV.length - 1]!])] : primary;
   const items = !horizontal && user?.role === 'admin' ? [...base, { to: '/admin', label: 'nav.admin' as const, icon: ShieldCheck }] : base;
+  // The player shows only on the music pages; elsewhere the Music link says that something plays.
+  const musicPlaying = Boolean(useOptionalMusicPlayer()?.playing);
   return (
     <nav className={horizontal ? 'flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden' : 'flex flex-col gap-1'} aria-label={t('nav.main')}>
       {items.map(({ to, label, icon: Icon, end }) => horizontal && to === '/genres' ? <GenreDropdown key={to} /> : (
@@ -172,6 +175,7 @@ function NavItems({ onNavigate, horizontal = false }: { onNavigate?: () => void;
             <>
               <Icon className={`${horizontal ? 'size-4' : 'size-[1.15rem]'} ${isActive ? 'text-accent' : ''}`} strokeWidth={isActive ? 2.3 : 1.9} />
               {t(label)}
+              {to === '/music' && musicPlaying && !isActive && <AudioLines className="size-3.5 text-accent" aria-label={t('music.nowPlaying')} />}
             </>
           )}
         </NavLink>

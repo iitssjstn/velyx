@@ -118,7 +118,7 @@ const SLIDE_MS = 340;
 const BAR_SPACE = 72;
 
 /**
- * While music plays, a bar just above the tabs (and at the foot of the music screens): cover, title
+ * While music plays, a bar at the foot of the music screens (not elsewhere in the app): cover, title
  * and artist, play/pause and next, a thin line with how far it is. Tapping it opens the full player.
  */
 export function MusicMiniBar() {

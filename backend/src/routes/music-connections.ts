@@ -199,7 +199,13 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
     const asked = new Map(
       (mbids.length ? db.select().from(musicRequests).where(and(inArray(musicRequests.mbid, mbids), ne(musicRequests.state, 'declined'))).all() : []).map((r) => [r.mbid, r.state]),
     );
-    return { results: results.map((r) => ({ ...r, cover: coverPath(r.cover), here: here.has(r.mbid), requested: asked.get(r.mbid) ?? null })) };
+    // What Lidarr already has or looks for (without a request here): no need to ask for it again.
+    const states: Map<string, LidarrState> = mbids.length ? await ctx.lidarr.states(mbids).catch(() => new Map()) : new Map();
+    const lidarrOf = (mbid: string) => {
+      const s = states.get(mbid)?.state;
+      return s === 'available' || s === 'fetching' || s === 'wanted' ? s : null;
+    };
+    return { results: results.map((r) => ({ ...r, cover: coverPath(r.cover), here: here.has(r.mbid), requested: asked.get(r.mbid) ?? null, lidarr: lidarrOf(r.mbid) })) };
   });
 
   /** A cover of an album that is not here yet, fetched by the server from a known picture host. */

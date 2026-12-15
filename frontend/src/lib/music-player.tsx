@@ -23,6 +23,11 @@ export const PLAYED_AFTER_SEC = 30;
 const RESTART_AFTER_SEC = 3;
 const VOLUME_KEY = 'velyx.music.volume';
 
+/** The music pages, where the player bar is shown. */
+export function inMusicSection(pathname: string): boolean {
+  return pathname === '/music' || pathname.startsWith('/music/');
+}
+
 export interface MusicPlayerState {
   queue: QueueState;
   current: MusicTrack | null;
@@ -322,11 +327,12 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     if (pathname.startsWith('/play/')) audio.pause();
   }, [audio, pathname]);
 
-  // Room for the bar along the bottom.
+  // Room for the bar along the bottom (only on the music pages, where it is shown).
+  const barShown = Boolean(current) && inMusicSection(pathname);
   useEffect(() => {
-    document.documentElement.classList.toggle('has-music-bar', Boolean(current));
+    document.documentElement.classList.toggle('has-music-bar', barShown);
     return () => document.documentElement.classList.remove('has-music-bar');
-  }, [current]);
+  }, [barShown]);
 
   return <Context.Provider value={player}>{children}</Context.Provider>;
 }

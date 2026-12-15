@@ -2209,6 +2209,38 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   release van 0.20.41 te zien. Alleen workflows en versienummers veranderen; de app niet, dus de APK en het `.aab` van
   0.20.40 gaan mee.
 - Versie 0.20.41 in alle `package.json`'s, `app/app.json` (versionCode 20041) en beide lockfiles. README (CI) bijgewerkt.
+- PR #230 gemerged (15 dec).
+
+## Versie 0.20.42 (muziek aanvragen: hoezen en status op de knop)
+
+- 0.20.40: PR #229 gemerged 14 dec op verzoek van de eigenaar ("merge het maar"; alle checks groen, release `v0.20.39`
+  compleet). Release `v0.20.40` compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). 0.20.41 is PR #230 (releasebuilds
+  tegelijk, andere thread); deze versie komt daarna.
+- Eigenaar (14 dec, screenshot van Muziek > Aanvragen met Ella Langley): singles zonder hoes, en bij Aanvragen de melding
+  "This is already requested" terwijl de knop gewoon Aanvragen bleef.
+  - **Hoezen**: Lidarr geeft de hoes van de Cover Art Archive vaak als `http://` (de server nam alleen https) of geeft
+    bij singles helemaal geen plaatje. Nu wordt http van de bekende hosts https, en zonder plaatje de voorkant van de
+    release group (`coverartarchive.org/release-group/<mbid>/front-250`, via de server; geen hoes daar: het lege vlak).
+  - **Status op de knop**: na een fout (bv. een trage Lidarr, waardoor de aanvraag wel binnenkwam maar het antwoord
+    niet) vroeg de pagina de zoekresultaten niet opnieuw op, dus bleef Aanvragen staan en gaf de tweede klik 409. Nu
+    worden de resultaten na elke poging opnieuw opgehaald, en wordt de knop meteen de stand van de aanvraag. Ook wat
+    Lidarr al heeft of zoekt (zonder aanvraag hier) staat op de plek van de knop: "Staat in Lidarr", "Lidarr haalt het
+    op", "Lidarr zoekt ernaar" (`lidarr` in de zoekresultaten, `resultMark`). Een mislukte aanvraag geeft nu een
+    foutmelding in plaats van "verstuurd". Website en app gelijk.
+- Tests: backend (hoes via https en uit de archive, stand in Lidarr), website (knop wordt de stand, opnieuw zoeken na
+  409, "Staat in Lidarr"), app en website `resultMark`/`markAsked`. Backend 859, frontend 548, app 556 tests;
+  typechecks en lint slagen. Niet tegen een echte Lidarr getest; op de eigen server te bevestigen.
+- Versie 0.20.42 in alle `package.json`'s, `app/app.json` (versionCode 20042) en beide lockfiles. Server, website en app
+  veranderen.
+- **Muziekspeler alleen bij Muziek** (eigenaar 14 dec, screenshot van Home met de balk onderaan: "Muziek speler blijft
+  staan als je uit muziek gaat en dat moet niet"; meegenomen in 0.20.42, PR #231 nog open). De balk staat nu alleen op
+  de muziekpagina's (`inMusicSection`); daarbuiten speelt de muziek door en toont de link Muziek in het menu een klein
+  icoon (website). App: de balk staat niet meer boven de tabbladen, alleen op de muziekschermen; de knop Muziek op Home
+  toont het icoon. Test `Music.test.tsx` (balk weg op Home, muziek speelt door, terug bij Muziek).
+- **Volgende versie 0.20.43: muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
+  neemt het toch niet veel in"). Radio uit de eigen bibliotheek (Radio starten, vanzelf doorspelen), vergelijkbare
+  artiesten via ListenBrainz (door de beheerder aan te zetten, rechtstreeks van de server), voorstellen en automatisch
+  naar Lidarr met een ruime limiet per week. In aanbouw.
 
 ## Versie 0.19.11
 

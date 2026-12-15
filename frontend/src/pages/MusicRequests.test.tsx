@@ -19,15 +19,20 @@ const request = (extra: Record<string, unknown> = {}) => ({ id: 7, mbid: MBID, t
 
 function setup({ enabled = true, instant = false, items = [] as unknown[], results = [result()], tracks = 3 } = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  const asked = new Set<string>();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ url, method, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
     const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s });
     if (url === '/api/music') return json({ enabled: true, albums: 1, artists: 1, tracks, recentlyAdded: [], recentlyPlayed: [] });
     if (url === '/api/music/requests/status') return json({ enabled, instant });
-    if (url.startsWith('/api/music/requests/search')) return json({ results });
+    // Like the server: what was asked for comes back marked as asked.
+    if (url.startsWith('/api/music/requests/search')) return json({ results: results.map((r) => (asked.has(r.mbid) ? { ...r, requested: instant ? 'approved' : 'pending' } : r)) });
     if (url === '/api/music/requests' && method === 'GET') return json({ items });
-    if (url === '/api/music/requests' && method === 'POST') return json(request({ state: instant ? 'approved' : 'pending' }), 201);
+    if (url === '/api/music/requests' && method === 'POST') {
+      asked.add((JSON.parse(String(init.body)) as { mbid: string }).mbid);
+      return json(request({ state: instant ? 'approved' : 'pending' }), 201);
+    }
     if (url.startsWith('/api/admin/music/requests/')) return json(request({ state: url.endsWith('/approve') ? 'approved' : 'declined' }));
     if (method === 'DELETE') return json({ ok: true });
     return json({}, 404);
@@ -68,6 +73,32 @@ describe('Music → Requests', () => {
     expect(await screen.findByText('In your library')).toBeTruthy();
     expect(screen.getByText('Waiting for approval')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Request:/ })).toBeNull();
+  });
+
+  it('turns the button into the state right after asking, and shows what Lidarr has already', async () => {
+    setup({ results: [result(), result({ mbid: '44444444-4444-4444-8444-444444444444', title: 'In There', lidarr: 'available' })] });
+    expect(await screen.findByRole('tab', { name: 'Requests' })).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Search albums or artists to ask for'), 'static');
+    const row = (await screen.findByText('Midnight Static')).closest('li')!;
+    expect(within((await screen.findByText('In There')).closest('li')!).getByText('In Lidarr')).toBeTruthy();
+    await userEvent.click(within(row).getByRole('button', { name: 'Request: Midnight Static' }));
+    expect(await within(row).findByText('Waiting for approval')).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: /^Request:/ })).toBeNull();
+  });
+
+  it('asks the search again after a refused request, so an old button does not stay', async () => {
+    const calls = setup();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const plain = fetchMock.getMockImplementation()! as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) =>
+      url === '/api/music/requests' && init.method === 'POST' ? new Response(JSON.stringify({ error: 'This is already requested.' }), { status: 409 }) : plain(url, init),
+    );
+    expect(await screen.findByRole('tab', { name: 'Requests' })).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Search albums or artists to ask for'), 'static');
+    const row = (await screen.findByText('Midnight Static')).closest('li')!;
+    const before = calls.filter((c) => c.url.startsWith('/api/music/requests/search')).length;
+    await userEvent.click(within(row).getByRole('button', { name: 'Request: Midnight Static' }));
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith('/api/music/requests/search')).length).toBeGreaterThan(before));
   });
 
   it('lets an administrator approve, or decline with a reason', async () => {
