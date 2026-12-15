@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Api } from './api';
 import { MESSAGES } from './i18n';
-import { albumLine, canAsk, contactOk, markAsked, resultMark, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
+import { notOnServer, albumLine, canAsk, contactOk, markAsked, resultMark, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
 describe('music requests', () => {
+  it('leaves out what is on the server already, for the search at the top of Music', () => {
+    const list = [result({ mbid: 'a' }), result({ mbid: 'b', here: true }), result({ mbid: 'c', requested: 'pending' })];
+    expect(notOnServer(list).map((r) => r.mbid)).toEqual(['a', 'c']);
+  });
+
   it('asks the server at the same addresses as the website', async () => {
     const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), del: vi.fn(async () => ({})) } as unknown as Api;
     const r = musicRequestsApi(api);

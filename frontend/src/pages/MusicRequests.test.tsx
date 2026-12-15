@@ -17,7 +17,7 @@ const COVER = `/api/music/requests/cover?url=${encodeURIComponent('https://cover
 const result = (extra: Record<string, unknown> = {}) => ({ mbid: MBID, artistMbid: '22222222-2222-4222-8222-222222222222', title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null, ...extra });
 const request = (extra: Record<string, unknown> = {}) => ({ id: 7, mbid: MBID, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, cover: COVER, state: 'pending', download: null, declineReason: null, createdAt: 1, ...extra });
 
-function setup({ enabled = true, instant = false, items = [] as unknown[], results = [result()], tracks = 3 } = {}) {
+function setup({ enabled = true, instant = false, items = [] as unknown[], results = [result()], tracks = 3, path = '/music?tab=requests' } = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   const asked = new Set<string>();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -26,6 +26,8 @@ function setup({ enabled = true, instant = false, items = [] as unknown[], resul
     const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s });
     if (url === '/api/music') return json({ enabled: true, albums: 1, artists: 1, tracks, recentlyAdded: [], recentlyPlayed: [] });
     if (url === '/api/music/requests/status') return json({ enabled, instant });
+    // The library itself has nothing that matches.
+    if (/^\/api\/music\/(albums|artists|tracks)\?/.test(url)) return json({ items: [], total: 0 });
     // Like the server: what was asked for comes back marked as asked.
     if (url.startsWith('/api/music/requests/search')) return json({ results: results.map((r) => (asked.has(r.mbid) ? { ...r, requested: instant ? 'approved' : 'pending' } : r)) });
     if (url === '/api/music/requests' && method === 'GET') return json({ items });
@@ -39,7 +41,7 @@ function setup({ enabled = true, instant = false, items = [] as unknown[], resul
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/music?tab=requests']}>
+      <MemoryRouter initialEntries={[path]}>
         <MusicPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -124,5 +126,25 @@ describe('Music → Requests', () => {
   it('can ask for music while the music library is still empty', async () => {
     setup({ tracks: 0 });
     expect(await screen.findByLabelText('Search albums or artists to ask for')).toBeTruthy();
+  });
+
+  it('the search at the top also finds albums that are not on the server, and asks for them there', async () => {
+    const calls = setup({ path: '/music?q=static', results: [result(), result({ mbid: '33333333-3333-4333-8333-333333333333', title: 'Already Here', here: true })] });
+    expect(await screen.findByText('Nothing in your library')).toBeTruthy();
+    const section = (await screen.findByRole('heading', { name: 'Not on the server yet' })).closest('section') as HTMLElement;
+    const row = (await within(section).findByText('Midnight Static')).closest('li') as HTMLElement;
+    // What is on the server already is left out here (the library results show it).
+    expect(within(section).queryByText('Already Here')).toBeNull();
+    expect(calls.some((c) => c.url === '/api/music/requests/search?q=static')).toBe(true);
+    await userEvent.click(within(row).getByRole('button', { name: 'Request: Midnight Static' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/music/requests' && c.method === 'POST')).toBe(true));
+    expect(await within(row).findByText('Waiting for approval')).toBeTruthy();
+  });
+
+  it('without Lidarr the search stays in the library and asks Lidarr nothing', async () => {
+    const calls = setup({ enabled: false, path: '/music?q=static' });
+    expect(await screen.findByText('Nothing found')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Not on the server yet' })).toBeNull();
+    expect(calls.some((c) => c.url.startsWith('/api/music/requests/search'))).toBe(false);
   });
 });

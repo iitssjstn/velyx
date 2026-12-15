@@ -2237,10 +2237,26 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   de muziekpagina's (`inMusicSection`); daarbuiten speelt de muziek door en toont de link Muziek in het menu een klein
   icoon (website). App: de balk staat niet meer boven de tabbladen, alleen op de muziekschermen; de knop Muziek op Home
   toont het icoon. Test `Music.test.tsx` (balk weg op Home, muziek speelt door, terug bij Muziek).
-- **Volgende versie 0.20.43: muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
+- **Daarna (0.20.44, was 0.20.43): muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
   neemt het toch niet veel in"). Radio uit de eigen bibliotheek (Radio starten, vanzelf doorspelen), vergelijkbare
   artiesten via ListenBrainz (door de beheerder aan te zetten, rechtstreeks van de server), voorstellen en automatisch
-  naar Lidarr met een ruime limiet per week. In aanbouw.
+  naar Lidarr met een ruime limiet per week. In aanbouw (lokaal), gepauzeerd op verzoek van de eigenaar (15 dec).
+
+## Versie 0.20.43 (muziek zoeken ook buiten de server)
+
+- Eigenaar (15 dec): "de search balk moet eigenlijk ook de muziek zoeken die nog niet op je server staat zodat het een
+  geheel iets wordt". De zoekbalk bovenaan Muziek (website en app) zoekt nu ook via Lidarr: eerst wat in de
+  bibliotheek staat (albums, artiesten, nummers, meteen), daaronder "Nog niet op de server" met de albums die Lidarr
+  vindt, elk met de knop Aanvragen of waar het staat (aangevraagd, Lidarr haalt het op). Wat al op de server staat
+  wordt daar weggelaten (`notOnServer`). Alleen met Lidarr gekoppeld en voor wie mag aanvragen; anders zoekt hij alleen
+  in de bibliotheek en vraagt Lidarr niets. De lijst met knop is één onderdeel (`RequestResults`, website
+  `components/music/MusicRequests.tsx`, app `components/RequestResults.tsx`), ook gebruikt door Muziek > Aanvragen.
+  Server ongewijzigd. Tv heeft nog geen muziek.
+- Tests: website `MusicRequests.test.tsx` (zoeken bovenaan vindt en vraagt aan, zonder Lidarr geen vraag aan Lidarr),
+  `musicRequests.test.ts` (website en app). Frontend 552, app 557 tests; typechecks en lint (0 fouten, 4 bekende
+  waarschuwingen) slagen.
+- Versie 0.20.43 in alle `package.json`'s, `app/app.json` (versionCode 20043) en beide lockfiles. Website en app
+  veranderen. Lokaal klaar; pushen en PR pas nadat #231 (0.20.42) gemerged is.
 
 ## Versie 0.19.11
 

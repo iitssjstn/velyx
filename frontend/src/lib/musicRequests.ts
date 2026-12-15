@@ -77,3 +77,8 @@ export function canAsk(result: MusicRequestResult): boolean {
 export function requestTone(state: MusicRequestState): 'ok' | 'wait' | 'bad' {
   return state === 'available' ? 'ok' : state === 'declined' || state === 'failed' ? 'bad' : 'wait';
 }
+
+/** The albums Lidarr found that are not on the server (what the library search above does not show). */
+export function notOnServer(results: MusicRequestResult[]): MusicRequestResult[] {
+  return results.filter((r) => !r.here);
+}

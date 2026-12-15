@@ -40,6 +40,9 @@ export const musicConnections = {
   // Music → Requests
   tab: 'Requests',
   searchPlaceholder: 'Search albums or artists to ask for',
+  resultsLabel: 'Albums to ask for',
+  notHere: 'Not on the server yet',
+  notHereHint: 'Ask for an album and Lidarr fetches it.',
   searchHint: 'Type at least two letters.',
   noResults: 'Lidarr found nothing.',
   ask: 'Request',

@@ -8,7 +8,7 @@ import { Shelf } from '../components/Shelf';
 import { EmptyState, ErrorState, ShelfSkeleton, Spinner } from '../components/States';
 import { AlbumCard, ArtistCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
-import { MusicRequests } from '../components/music/MusicRequests';
+import { MusicRequests, RequestResults } from '../components/music/MusicRequests';
 import { musicRequestsApi } from '../lib/musicRequests';
 
 const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
@@ -73,7 +73,7 @@ export function MusicPage() {
         </div>
         <label className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t('music.searchPlaceholder')} aria-label={t('music.searchPlaceholder')} className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm placeholder:text-faint focus:border-accent focus:outline-none" />
+          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t(canRequest ? 'music.searchPlaceholderAll' : 'music.searchPlaceholder')} aria-label={t(canRequest ? 'music.searchPlaceholderAll' : 'music.searchPlaceholder')} className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm placeholder:text-faint focus:border-accent focus:outline-none" />
         </label>
       </div>
 
@@ -89,7 +89,7 @@ export function MusicPage() {
         {shown === 'requests' && canRequest ? (
           <MusicRequests instant={requests.data?.instant ?? false} />
         ) : q ? (
-          <SearchResults q={q} />
+          <SearchResults q={q} canRequest={canRequest} />
         ) : shown === 'overview' ? (
           <>
             {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
@@ -156,16 +156,28 @@ function Paged<T>({ queryKey, load, render }: { queryKey: unknown[]; load: (offs
   );
 }
 
-function SearchResults({ q }: { q: string }) {
+/**
+ * One search over the library (albums, artists, tracks) and, with Lidarr, over what is not on the
+ * server yet: those albums come below, each with its request button, so finding and asking are one.
+ */
+function SearchResults({ q, canRequest }: { q: string; canRequest: boolean }) {
   const { t } = useT();
   const albums = useQuery({ queryKey: ['music', 'search', 'albums', q], queryFn: () => musicApi.albums({ q, limit: 20 }) });
   const artists = useQuery({ queryKey: ['music', 'search', 'artists', q], queryFn: () => musicApi.artists({ q, limit: 20 }) });
   const tracks = useQuery({ queryKey: ['music', 'search', 'tracks', q], queryFn: () => musicApi.tracks({ q, limit: 50 }) });
-  if (albums.isPending || artists.isPending || tracks.isPending) return <div className="grid place-items-center py-16"><Spinner /></div>;
+  const elsewhere = canRequest && q.length >= 2 ? (
+    <section className="mt-10 px-4 sm:px-8" aria-labelledby="music-not-here">
+      <h2 id="music-not-here" className="font-display text-xl font-semibold tracking-tight sm:text-[1.4rem]">{t('musicConnections.notHere')}</h2>
+      <p className="mt-1 mb-3 text-xs text-faint">{t('musicConnections.notHereHint')}</p>
+      <RequestResults q={q} skipHere />
+    </section>
+  ) : null;
+  // The library answers at once; Lidarr may take a while and shows its own spinner below.
+  if (albums.isPending || artists.isPending || tracks.isPending) return <><div className="grid place-items-center py-16"><Spinner /></div>{elsewhere}</>;
   const error = albums.error ?? artists.error ?? tracks.error;
-  if (error) return <ErrorState error={error} onRetry={() => { void albums.refetch(); void artists.refetch(); void tracks.refetch(); }} />;
+  if (error) return <><ErrorState error={error} onRetry={() => { void albums.refetch(); void artists.refetch(); void tracks.refetch(); }} />{elsewhere}</>;
   const none = !albums.data?.items.length && !artists.data?.items.length && !tracks.data?.items.length;
-  if (none) return <p className="py-12 text-center text-sm text-muted">{t('music.noResults')}</p>;
+  if (none) return <><p className="py-12 text-center text-sm text-muted">{t(elsewhere ? 'music.noLibraryResults' : 'music.noResults')}</p>{elsewhere}</>;
   return (
     <>
       {artists.data?.items.length ? <Shelf title={t('music.artists')}>{artists.data.items.map((artist) => <ArtistCard key={artist.id} artist={artist} />)}</Shelf> : null}
@@ -176,6 +188,7 @@ function SearchResults({ q }: { q: string }) {
           <TrackList tracks={tracks.data.items} showAlbum />
         </section>
       ) : null}
+      {elsewhere}
     </>
   );
 }

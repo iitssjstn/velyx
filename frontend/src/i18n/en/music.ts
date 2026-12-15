@@ -15,6 +15,8 @@ export const music = {
   sortBy: 'Sort by',
   empty: 'No music yet',
   emptyHint: 'An administrator adds a music library under Admin → Libraries.',
+  searchPlaceholderAll: 'Search music, also to ask for',
+  noLibraryResults: 'Nothing in your library',
   noResults: 'Nothing found',
   noFavorites: 'No favorites yet. Use the heart on an album, artist or track.',
   albumCount: { one: '1 album', other: '{count} albums' },

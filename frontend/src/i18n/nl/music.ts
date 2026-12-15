@@ -16,6 +16,8 @@ export const music: Messages['music'] = {
   sortBy: 'Sorteren op',
   empty: 'Nog geen muziek',
   emptyHint: 'Een beheerder voegt een muziekbibliotheek toe onder Beheer → Bibliotheken.',
+  searchPlaceholderAll: 'Muziek zoeken, ook om aan te vragen',
+  noLibraryResults: 'Niets in je bibliotheek',
   noResults: 'Niets gevonden',
   noFavorites: 'Nog geen favorieten. Gebruik het hartje bij een album, artiest of nummer.',
   albumCount: { one: '1 album', other: '{count} albums' },

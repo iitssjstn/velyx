@@ -109,3 +109,8 @@ export function contactOk(text: string): boolean {
   const s = text.trim();
   return /^[^\s@()]+@[^\s@()]+\.[^\s@()]+$/.test(s) || /^https?:\/\/[^\s()]+$/.test(s);
 }
+
+/** The albums Lidarr found that are not on the server (what the library search above does not show). */
+export function notOnServer(results: MusicRequestResult[]): MusicRequestResult[] {
+  return results.filter((r) => !r.here);
+}

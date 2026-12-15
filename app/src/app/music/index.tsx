@@ -8,6 +8,7 @@ import { AlbumTile, Cover, MusicMiniBar, TrackRow } from '../../components/Music
 import { Button, ErrorState, Loading, styles } from '../../components/ui';
 import { useDebounced } from '../../components/useDebounced';
 import { albumGrid, musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
+import { RequestResults } from '../../components/RequestResults';
 import { useSession } from '../../lib/session';
 import { musicRequestsApi } from '../../lib/musicRequests';
 import { colors, radius } from '../../lib/theme';
@@ -41,9 +42,9 @@ export default function Music() {
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder={t('music.search')}
+            placeholder={t(canRequest ? 'music.searchAll' : 'music.search')}
             placeholderTextColor={colors.faint}
-            accessibilityLabel={t('music.search')}
+            accessibilityLabel={t(canRequest ? 'music.searchAll' : 'music.search')}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
@@ -94,7 +95,7 @@ export default function Music() {
             {canRequest ? <View style={{ marginTop: 10, alignSelf: 'flex-start' }}><Button label={t('musicRequests.open')} onPress={openRequests} /></View> : null}
           </View>
         ) : q ? (
-          <SearchResults q={q} grid={grid} />
+          <SearchResults q={q} grid={grid} canRequest={canRequest} />
         ) : tab === 'overview' ? (
           <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 20 }}>
             <Text style={[styles.muted, { paddingHorizontal: 16 }]}>
@@ -232,8 +233,11 @@ function AlbumShelf({ title, albums, width }: { title: string; albums: MusicAlbu
   );
 }
 
-/** One search over albums, artists and tracks. */
-function SearchResults({ q, grid }: { q: string; grid: Grid }) {
+/**
+ * One search over the library (albums, artists, tracks) and, with Lidarr, over what is not on the
+ * server yet: those albums come below with their request button, so finding and asking are one.
+ */
+function SearchResults({ q, grid, canRequest }: { q: string; grid: Grid; canRequest: boolean }) {
   const { api, t, serverUrl } = useSession();
   const music = useMemo(() => musicApi(api), [api]);
   const r = useQuery({
@@ -243,29 +247,45 @@ function SearchResults({ q, grid }: { q: string; grid: Grid }) {
       return { albums: albums.items, artists: artists.items, tracks: tracks.items };
     },
   });
-  if (r.isLoading) return <Loading />;
-  if (!r.data) return <ErrorState error={r.error} onRetry={() => void r.refetch()} />;
-  const { albums, artists, tracks } = r.data;
-  if (!albums.length && !artists.length && !tracks.length) return <Text style={[styles.muted, { padding: 16 }]}>{t('music.noResults')}</Text>;
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={Keyboard.dismiss} contentContainerStyle={{ paddingVertical: 12, gap: 16 }}>
-      <AlbumShelf title={t('music.albums')} albums={albums} width={grid.shelfWidth} />
-      {artists.length ? (
+  const elsewhere = canRequest && q.length >= 2 ? (
+    <View style={{ paddingHorizontal: 16, gap: 8 }}>
+      <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700' }} accessibilityRole="header">{t('musicRequests.notHere')}</Text>
+      <Text style={[styles.muted, { fontSize: 13 }]}>{t('musicRequests.notHereHint')}</Text>
+      <RequestResults q={q} skipHere />
+    </View>
+  ) : null;
+  // The library answers at once; Lidarr may take a while and shows its own spinner below.
+  const library = r.isLoading ? (
+    <Loading />
+  ) : !r.data ? (
+    <ErrorState error={r.error} onRetry={() => void r.refetch()} />
+  ) : !r.data.albums.length && !r.data.artists.length && !r.data.tracks.length ? (
+    <Text style={[styles.muted, { paddingHorizontal: 16 }]}>{t(elsewhere ? 'music.noLibraryResults' : 'music.noResults')}</Text>
+  ) : (
+    <>
+      <AlbumShelf title={t('music.albums')} albums={r.data.albums} width={grid.shelfWidth} />
+      {r.data.artists.length ? (
         <View>
           <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.artists')}</Text>
-          {artists.map((a) => (
+          {r.data.artists.map((a) => (
             <ArtistRow key={a.id} artist={a} />
           ))}
         </View>
       ) : null}
-      {tracks.length ? (
+      {r.data.tracks.length ? (
         <View>
           <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16, marginBottom: 4 }}>{t('music.tracks')}</Text>
-          {tracks.map((tr) => (
-            <TrackRow key={tr.id} track={tr} list={tracks} showCover />
+          {r.data.tracks.map((tr, _i, list) => (
+            <TrackRow key={tr.id} track={tr} list={list} showCover />
           ))}
         </View>
       ) : null}
+    </>
+  );
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={Keyboard.dismiss} contentContainerStyle={{ paddingVertical: 12, gap: 16 }}>
+      {library}
+      {elsewhere}
     </ScrollView>
   );
 }
