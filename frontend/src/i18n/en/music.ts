@@ -60,4 +60,10 @@ export const music = {
   seek: 'Position in the track',
   cannotPlay: 'This track could not be played.',
   directRequired: 'Music plays straight from the server; it cannot be reached right now.',
+  startRadio: 'Start radio',
+  radio: 'Radio',
+  radioFrom: 'Radio: {name}',
+  radioEmpty: 'There is no other music in the library to play yet.',
+  autoplayOn: 'Keep playing similar music: on',
+  autoplayOff: 'Keep playing similar music: off',
 };

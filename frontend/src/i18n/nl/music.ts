@@ -61,4 +61,10 @@ export const music: Messages['music'] = {
   seek: 'Plek in het nummer',
   cannotPlay: 'Dit nummer kon niet afgespeeld worden.',
   directRequired: 'Muziek speelt rechtstreeks vanaf de server; die is nu niet bereikbaar.',
+  startRadio: 'Radio starten',
+  radio: 'Radio',
+  radioFrom: 'Radio: {name}',
+  radioEmpty: 'Er staat nog geen andere muziek in de bibliotheek om te spelen.',
+  autoplayOn: 'Vergelijkbare muziek blijven spelen: aan',
+  autoplayOff: 'Vergelijkbare muziek blijven spelen: uit',
 };

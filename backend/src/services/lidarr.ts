@@ -246,6 +246,13 @@ export class LidarrService {
     this.forget();
   }
 
+  /** MusicBrainz ids of every artist Lidarr already has (lowercase). */
+  async artistMbids(): Promise<Set<string>> {
+    const parsed = artistsSchema.safeParse(await this.saved('artist'));
+    if (!parsed.success) throw new HttpError(502, 'Lidarr returned an unexpected artist response.');
+    return new Set(parsed.data.map((a) => a.foreignArtistId.toLowerCase()));
+  }
+
   /** Where these albums stand in Lidarr (by MusicBrainz release group id). */
   async states(mbids: string[]): Promise<Map<string, LidarrState>> {
     const out = new Map<string, LidarrState>();

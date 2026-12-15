@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ListPlus, Play, Shuffle } from 'lucide-react';
+import { ListPlus, Play, Radio, Shuffle } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useT } from '../i18n';
 import { musicApi, trackTime } from '../lib/music';
@@ -46,6 +46,7 @@ export function MusicAlbumPage() {
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <Button icon={<Play className="size-4" fill="currentColor" />} disabled={!playable.length} onClick={() => player.play(playable)}>{t('music.play')}</Button>
               <Button variant="secondary" icon={<Shuffle className="size-4" />} disabled={!playable.length} onClick={() => { if (!player.queue.shuffle) player.toggleShuffle(); player.play(playable); }}>{t('music.shuffle')}</Button>
+              <Button variant="secondary" icon={<Radio className="size-4" />} disabled={!playable.length} onClick={() => void player.startRadio({ kind: 'album', id: data.id }).catch((err) => toast.error(err))}>{t('music.startRadio')}</Button>
               <Button variant="ghost" icon={<ListPlus className="size-4" />} disabled={!playable.length} onClick={() => { player.addToQueue(playable); toast.success(t('music.addedToQueue')); }}>{t('music.addToQueue')}</Button>
               <FavoriteToggle kind="album" id={data.id} favorite={data.favorite} />
             </div>

@@ -1,4 +1,4 @@
-import { ListPlus, ListStart, Play } from 'lucide-react';
+import { ListPlus, ListStart, Play, Radio } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useT } from '../../i18n';
 import { qualityLabel, trackTime, type MusicTrack } from '../../lib/music';
@@ -52,6 +52,9 @@ export function TrackList({ tracks, numbered = false, showAlbum = false }: { tra
             {quality && <span className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 text-[0.65rem] text-faint md:inline">{quality}</span>}
             <button type="button" disabled={!track.playable} onClick={() => { player.playNext([track]); toast.success(t('music.addedToQueue')); }} aria-label={t('music.playNext')} title={t('music.playNext')} className="hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink group-hover:grid group-focus-within:grid">
               <ListStart className="size-4" />
+            </button>
+            <button type="button" disabled={!track.playable} onClick={() => void player.startRadio({ kind: 'track', id: track.id }).catch(() => undefined)} aria-label={t('music.startRadio')} title={t('music.startRadio')} className="hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink group-hover:grid group-focus-within:grid">
+              <Radio className="size-4" />
             </button>
             <button type="button" disabled={!track.playable} onClick={() => { player.addToQueue([track]); toast.success(t('music.addedToQueue')); }} aria-label={t('music.addToQueue')} title={t('music.addToQueue')} className="hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink group-hover:grid group-focus-within:grid">
               <ListPlus className="size-4" />

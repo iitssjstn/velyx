@@ -10,6 +10,8 @@ import { AlbumCard, ArtistCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
 import { MusicRequests, RequestResults } from '../components/music/MusicRequests';
 import { musicRequestsApi } from '../lib/musicRequests';
+import { MusicDiscoveries } from '../components/music/MusicDiscoveries';
+import { useAuth } from '../lib/auth';
 
 const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
 type Tab = (typeof TABS)[number];
@@ -23,6 +25,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-
 /** Music: an overview with what was played and added last, and every album, artist and track. */
 export function MusicPage() {
   const { t } = useT();
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview';
   const sort: Sort = (SORTS as readonly string[]).includes(params.get('sort') ?? '') ? (params.get('sort') as Sort) : 'title';
@@ -87,7 +90,10 @@ export function MusicPage() {
 
       <div className="pt-6">
         {shown === 'requests' && canRequest ? (
-          <MusicRequests instant={requests.data?.instant ?? false} />
+          <div className="space-y-10">
+            <MusicRequests instant={requests.data?.instant ?? false} />
+            {user?.role === 'admin' && <MusicDiscoveries />}
+          </div>
         ) : q ? (
           <SearchResults q={q} canRequest={canRequest} />
         ) : shown === 'overview' ? (

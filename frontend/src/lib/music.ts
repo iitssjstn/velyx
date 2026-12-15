@@ -95,6 +95,8 @@ export const musicApi = {
     api.get<Page<MusicTrack>>(`/api/music/tracks${qs({ ...params, favorites: params.favorites ? 1 : undefined })}`),
   playback: (id: number) => api.get<MusicPlayback>(`/api/music/tracks/${id}/playback`),
   played: (trackId: number) => api.post<{ ok: true }>('/api/music/plays', { trackId }),
+  radio: (seed: RadioSeed, exclude: number[] = [], count = 20) =>
+    api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { kind: seed.kind, id: seed.id, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
   favorite: (kind: 'track' | 'album' | 'artist', id: number, on: boolean) =>
     on ? api.put<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`) : api.del<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`),
 };
@@ -143,6 +145,33 @@ export async function musicSource(info: MusicPlayback, pageOrigin: string, fetch
 }
 
 export type Repeat = 'off' | 'all' | 'one';
+
+/** What a radio starts from: a track, an album or an artist. */
+export interface RadioSeed {
+  kind: 'track' | 'album' | 'artist';
+  id: number;
+}
+/** Tracks the radio is told it played already (the most recent ones). */
+export const RADIO_EXCLUDE = 500;
+/** More tracks are fetched when fewer than this many are left after the one playing. */
+export const RADIO_AHEAD = 2;
+
+/** Whether the player should fetch more (radio, or "keep playing" at the end of a list): not when repeating. */
+export function wantsMore(state: QueueState, keepPlaying: boolean): boolean {
+  return keepPlaying && state.index >= 0 && state.repeat === 'off' && state.tracks.length - state.index - 1 < RADIO_AHEAD;
+}
+
+/** The ids already in the queue (the radio leaves them out). */
+export function queuedIds(state: QueueState): number[] {
+  return [...new Set(state.tracks.map((t) => t.id))];
+}
+
+/** Adds radio tracks at the end, leaving out what is in the queue already. */
+export function appendRadio(state: QueueState, tracks: MusicTrack[]): QueueState {
+  const have = new Set(state.tracks.map((t) => t.id));
+  const fresh = tracks.filter((t) => t.playable && !have.has(t.id));
+  return fresh.length ? enqueue(state, fresh, false) : state;
+}
 
 export interface QueueState {
   /** The tracks in the order they play (shuffled when shuffle is on). */

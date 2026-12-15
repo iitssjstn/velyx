@@ -1161,3 +1161,52 @@ export const musicRequests = sqliteTable(
   },
   (t) => [index('music_requests_user_idx').on(t.userId, t.createdAt), index('music_requests_mbid_idx').on(t.mbid)],
 );
+
+/**
+ * Artists ListenBrainz says are like an artist (both by MusicBrainz id), kept so the radio and the
+ * discovery of new music ask ListenBrainz about an artist at most once a month.
+ */
+export const musicSimilarArtists = sqliteTable(
+  'music_similar_artists',
+  {
+    artistMbid: text('artist_mbid').notNull(),
+    similarMbid: text('similar_mbid').notNull(),
+    name: text('name').notNull(),
+    /** ListenBrainz's own score: higher is more alike. */
+    score: integer('score').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.artistMbid, t.similarMbid] })],
+);
+
+/** When ListenBrainz was last asked about an artist (also when it knew no similar artists). */
+export const musicSimilarChecked = sqliteTable('music_similar_checked', {
+  artistMbid: text('artist_mbid').primaryKey(),
+  checkedAt: integer('checked_at').notNull(),
+});
+
+/**
+ * Artists like the ones listened to here that are not on the server yet, with one album of theirs:
+ * suggested to administrators, or sent to Lidarr straight away (with a limit per week).
+ */
+export const musicDiscoveries = sqliteTable(
+  'music_discoveries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    artistMbid: text('artist_mbid').notNull().unique(),
+    artist: text('artist').notNull(),
+    /** The artists here it is like ("Nina Low, Lunar Avenue"). */
+    because: text('because').notNull(),
+    score: real('score').notNull(),
+    /** The album Lidarr would fetch (a MusicBrainz release group id); null when Lidarr knew none. */
+    albumMbid: text('album_mbid'),
+    title: text('title'),
+    year: integer('year'),
+    cover: text('cover'),
+    state: text('state', { enum: ['suggested', 'sent', 'dismissed', 'failed', 'none'] }).notNull(),
+    error: text('error'),
+    sentAt: integer('sent_at'),
+    createdAt: integer('created_at').notNull().default(now),
+    updatedAt: integer('updated_at').notNull().default(now),
+  },
+  (t) => [index('music_discoveries_state_idx').on(t.state, t.score)],
+);

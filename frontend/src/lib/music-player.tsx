@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { errorMessage } from './api';
 import { t } from '../i18n';
 import {
+  appendRadio,
   cycleRepeat,
   emptyQueue,
   enqueue,
@@ -11,10 +12,13 @@ import {
   nextIndex,
   playList,
   previousIndex,
+  queuedIds,
   removeAt,
   toggleShuffle,
+  wantsMore,
   type MusicTrack,
   type QueueState,
+  type RadioSeed,
 } from './music';
 
 /** A track counts as played after this long, or after half of it when it is shorter. */
@@ -22,6 +26,15 @@ export const PLAYED_AFTER_SEC = 30;
 /** "Previous" within the first seconds goes to the track before; later it starts this one again. */
 const RESTART_AFTER_SEC = 3;
 const VOLUME_KEY = 'velyx.music.volume';
+const AUTOPLAY_KEY = 'velyx.music.autoplay';
+
+function storedAutoplay(): boolean {
+  try {
+    return typeof localStorage === 'undefined' || localStorage.getItem(AUTOPLAY_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 /** The music pages, where the player bar is shown. */
 export function inMusicSection(pathname: string): boolean {
@@ -39,6 +52,10 @@ export interface MusicPlayerState {
   duration: number;
   volume: number;
   muted: boolean;
+  /** What the radio plays from, while a radio plays. */
+  radio: RadioSeed | null;
+  /** At the end of a list, similar music plays on (remembered per browser). */
+  autoplay: boolean;
 }
 
 export interface MusicPlayer extends MusicPlayerState {
@@ -57,6 +74,9 @@ export interface MusicPlayer extends MusicPlayerState {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   stop: () => void;
+  /** Plays a radio from a track, album or artist: tracks from the library that fit, endlessly. */
+  startRadio: (seed: RadioSeed) => Promise<void>;
+  toggleAutoplay: () => void;
 }
 
 const Context = createContext<MusicPlayer | null>(null);
@@ -86,6 +106,13 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 1;
   });
   const [muted, setMuted] = useState(false);
+  const [radio, setRadio] = useState<RadioSeed | null>(null);
+  const [autoplay, setAutoplay] = useState(storedAutoplay);
+  // Asking the radio for more (one question at a time), and whether the list ended while it was asked.
+  const fetching = useRef(false);
+  const endedWaiting = useRef(false);
+  const radioRef = useRef(radio);
+  radioRef.current = radio;
   // Goes up each time a track is started on purpose, so the same track can start again, and
   // shuffling or taking a track out of the queue (both move the place) does not restart it.
   const [starts, setStarts] = useState(0);
@@ -178,7 +205,11 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     const onMeta = () => {
       if (!converted.current && Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
     };
-    const onEnded = () => goTo(nextIndex(queueRef.current, true));
+    const onEnded = () => {
+      const next = nextIndex(queueRef.current, true);
+      if (next === null && fetching.current) endedWaiting.current = true;
+      goTo(next);
+    };
     const onError = () => {
       if (!audio.getAttribute('src')) return;
       setLoading(false);
@@ -218,6 +249,35 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     void musicApi.played(current.id).catch(() => undefined);
   }, [current, position, playing]);
 
+  // Radio, or "keep playing" at the end of a list: more tracks that fit come in before the list runs out.
+  const more = useCallback(async () => {
+    const q = queueRef.current;
+    const track = q.tracks[q.index];
+    if (!track || fetching.current) return;
+    fetching.current = true;
+    try {
+      const seed = radioRef.current ?? { kind: 'track' as const, id: track.id };
+      const { tracks } = await musicApi.radio(seed, queuedIds(queueRef.current));
+      // The radio has nothing left: no more questions until something else plays.
+      if (!tracks.length) return;
+      setQueue((current) => appendRadio(current, tracks));
+      if (endedWaiting.current) {
+        endedWaiting.current = false;
+        setQueue((current) => ({ ...current, index: Math.min(current.index + 1, current.tracks.length - 1) }));
+        setStarts((n) => n + 1);
+      }
+    } catch {
+      // Not now (offline, server busy): tried again at the next track.
+    } finally {
+      fetching.current = false;
+    }
+  }, []);
+  const keepPlaying = autoplay || radio !== null;
+  useEffect(() => {
+    if (wantsMore(queue, keepPlaying)) void more();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when another track plays or the queue changes
+  }, [queue.index, queue.tracks.length, queue.repeat, keepPlaying]);
+
   const seek = useCallback(
     (seconds: number) => {
       const track = queueRef.current.tracks[queueRef.current.index];
@@ -242,7 +302,11 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     duration,
     volume,
     muted,
+    radio,
+    autoplay,
     play: (tracks, startId = null) => {
+      setRadio(null);
+      endedWaiting.current = false;
       setQueue((q) => playList(q, tracks, startId));
       setStarts((n) => n + 1);
     },
@@ -276,9 +340,41 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     cycleRepeat: () => setQueue((q) => ({ ...q, repeat: cycleRepeat(q.repeat) })),
     stop: () => {
       audio.pause();
+      setRadio(null);
+      endedWaiting.current = false;
       setQueue(emptyQueue);
       setPlaying(false);
       setError(null);
+    },
+    startRadio: async (seed) => {
+      setError(null);
+      setLoading(true);
+      try {
+        const { tracks } = await musicApi.radio(seed);
+        if (!tracks.length) {
+          setLoading(false);
+          setError(t('music.radioEmpty'));
+          return;
+        }
+        endedWaiting.current = false;
+        setRadio(seed);
+        setQueue((q) => playList({ ...q, shuffle: false, repeat: 'off' }, tracks, tracks[0]!.id));
+        setStarts((n) => n + 1);
+      } catch (err) {
+        setLoading(false);
+        setError(errorMessage(err));
+        throw err;
+      }
+    },
+    toggleAutoplay: () => {
+      setAutoplay((on) => {
+        try {
+          localStorage.setItem(AUTOPLAY_KEY, on ? '0' : '1');
+        } catch {
+          // Private browsing: not remembered.
+        }
+        return !on;
+      });
     },
   };
   const ref = useRef(player);

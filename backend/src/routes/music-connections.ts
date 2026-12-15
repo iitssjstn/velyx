@@ -35,6 +35,13 @@ const musicbrainzBody = z
     covers: z.boolean().optional(),
   })
   .strict();
+const listenbrainzBody = z
+  .object({
+    enabled: z.boolean(),
+    discover: z.enum(['off', 'suggest', 'auto']),
+    perWeek: z.number().int().min(1).max(50),
+  })
+  .strict();
 const mbid = z.string().trim().refine(isMbid, 'Not a MusicBrainz id.');
 const searchQuery = z.object({ q: z.string().trim().min(2).max(200) }).strict();
 const requestBody = z.object({ mbid }).strict();
@@ -145,6 +152,69 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
     if (!ctx.musicbrainz.enabled()) throw new HttpError(409, 'Turn MusicBrainz on first.');
     void ctx.musicbrainz.run();
     return { status: { ...ctx.musicbrainz.status(), running: true } };
+  });
+
+  // ------------------------------------------------------------------ ListenBrainz and library growth (administrators)
+  const listenbrainzView = () => ({
+    ...ctx.settings.get().listenbrainz,
+    status: { ...ctx.listenbrainz.status(), error: ctx.listenbrainz.error(), sentThisWeek: ctx.musicDiscovery.sentThisWeek(), lidarr: ctx.lidarr.ready() },
+  });
+
+  app.get('/api/admin/listenbrainz', { preHandler: requireAdmin }, async () => listenbrainzView());
+
+  app.put('/api/admin/listenbrainz', { preHandler: requireAdmin }, async (request) => {
+    const body = listenbrainzBody.parse(request.body);
+    const previous = ctx.settings.get().listenbrainz;
+    if (body.enabled && !previous.enabled) await ctx.listenbrainz.test();
+    ctx.settings.update({ listenbrainz: body });
+    if (body.enabled && body.discover !== 'off') void ctx.musicDiscovery.run().catch(() => undefined);
+    ctx.audit.record('settings.updated', {
+      actor: request.user,
+      ip: request.ip,
+      detail: body.enabled ? `listenbrainz on (${body.discover}, ${body.perWeek} per week)` : 'listenbrainz off',
+    });
+    return listenbrainzView();
+  });
+
+  const discoveryView = (r: Awaited<ReturnType<typeof ctx.musicDiscovery.list>>[number]) => ({
+    id: r.id,
+    artist: r.artist,
+    because: r.because,
+    albumMbid: r.albumMbid,
+    title: r.title,
+    year: r.year,
+    cover: coverPath(r.cover),
+    state: r.state === 'sent' && (r.lidarr?.state === 'available' || (r.albumMbid && ctx.musicRequests.here([r.albumMbid]).size)) ? 'available' : r.state,
+    download: r.state === 'sent' && r.lidarr?.state === 'fetching' ? r.lidarr.download : null,
+    error: r.error,
+    sentAt: r.sentAt,
+    createdAt: r.createdAt,
+  });
+
+  app.get('/api/admin/music/discoveries', { preHandler: requireAdmin }, async () => ({
+    active: ctx.musicDiscovery.active(),
+    discover: ctx.settings.get().listenbrainz.discover,
+    perWeek: ctx.settings.get().listenbrainz.perWeek,
+    sentThisWeek: ctx.musicDiscovery.sentThisWeek(),
+    items: (await ctx.musicDiscovery.list()).map(discoveryView),
+  }));
+
+  app.post('/api/admin/music/discoveries/run', { preHandler: requireAdmin }, async () => {
+    if (!ctx.musicDiscovery.active()) throw new HttpError(409, 'Turn ListenBrainz and new music on, and set up Lidarr first.');
+    const found = await ctx.musicDiscovery.run();
+    return { found };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/music/discoveries/:id/send', { preHandler: requireAdmin }, async (request) => {
+    const row = await ctx.musicDiscovery.send(parseId(request.params.id));
+    ctx.audit.record('seerr.approved', { actor: request.user, ip: request.ip, detail: `${row.artist} - ${row.title ?? ''}` });
+    const view = (await ctx.musicDiscovery.list()).find((r) => r.id === row.id) ?? { ...row, lidarr: null };
+    return discoveryView(view);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/music/discoveries/:id/dismiss', { preHandler: requireAdmin }, async (request) => {
+    const row = ctx.musicDiscovery.dismiss(parseId(request.params.id));
+    return discoveryView({ ...row, lidarr: null });
   });
 
   // ------------------------------------------------------------------ music requests (everyone signed in)

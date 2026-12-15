@@ -182,6 +182,8 @@ export interface ServerSettings {
   lidarr: LidarrSettings;
   /** MusicBrainz (optional, set up by the administrator): years, genres and covers of albums, asked by this server itself. */
   musicbrainz: MusicBrainzSettings;
+  /** ListenBrainz: similar artists for the music radio and for discovering new music (optional). */
+  listenbrainz: ListenBrainzSettings;
   /** Who handles requests: Seerr (as before) or Vidalune itself, straight to Sonarr/Radarr. */
   requests: RequestSettings;
   /** Converting video the device cannot play (opt-in). */
@@ -218,6 +220,17 @@ export interface MusicBrainzSettings {
 }
 
 export const MUSICBRAINZ_URL = 'https://musicbrainz.org';
+
+export interface ListenBrainzSettings {
+  /** Ask ListenBrainz (from this server) which artists are like the ones here. */
+  enabled: boolean;
+  /**
+   * New music by similar artists: 'off', 'suggest' (administrators choose what goes to Lidarr) or
+   * 'auto' (sent to Lidarr straight away, at most `perWeek` albums a week).
+   */
+  discover: 'off' | 'suggest' | 'auto';
+  perWeek: number;
+}
 
 export interface RequestSettings {
   /** 'seerr': requests go to Seerr. 'vidalune': Vidalune keeps them and sends approved ones to Sonarr/Radarr. */
@@ -282,6 +295,7 @@ const DEFAULTS: ServerSettings = {
   bazarr: { url: '', apiKey: '' },
   lidarr: { url: '', apiKey: '', qualityProfileId: null, metadataProfileId: null, rootFolder: '' },
   musicbrainz: { enabled: false, contact: '', url: MUSICBRAINZ_URL, covers: true },
+  listenbrainz: { enabled: false, discover: 'auto', perWeek: 10 },
   requests: DEFAULT_REQUESTS,
   transcoding: DEFAULT_TRANSCODING,
   aheadSeconds: 120,
