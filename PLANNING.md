@@ -2256,7 +2256,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `musicRequests.test.ts` (website en app). Frontend 552, app 557 tests; typechecks en lint (0 fouten, 4 bekende
   waarschuwingen) slagen.
 - Versie 0.20.43 in alle `package.json`'s, `app/app.json` (versionCode 20043) en beide lockfiles. Website en app
-  veranderen. Lokaal klaar; pushen en PR pas nadat #231 (0.20.42) gemerged is.
+  veranderen. 0.20.42 (PR #231) gemerged door de eigenaar (15 dec); release `v0.20.42` compleet (APK, `.aab`, beide
+  `.deb`'s, `setup.exe`). Daarna gepusht als PR voor 0.20.43.
 
 ## Versie 0.19.11
 
