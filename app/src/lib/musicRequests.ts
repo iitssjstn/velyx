@@ -2,7 +2,8 @@ import type { Api } from './api';
 import type { Download } from './download';
 import type { MessageKey } from './i18n';
 
-export type MusicRequestState = 'pending' | 'approved' | 'available' | 'declined' | 'failed';
+/** waiting: Lidarr did not know the album yet; Vidalune sends it again by itself. */
+export type MusicRequestState = 'pending' | 'approved' | 'waiting' | 'available' | 'declined' | 'failed';
 
 export interface MusicRequestStatus { enabled: boolean; instant: boolean }
 
@@ -83,7 +84,7 @@ export function canAsk(result: MusicRequestResult): boolean {
 
 /** Whether a request is still going somewhere (so its list asks again in a while). */
 export function stillOpen(items: MusicRequest[]): boolean {
-  return items.some((r) => r.state === 'pending' || r.state === 'approved');
+  return items.some((r) => r.state === 'pending' || r.state === 'approved' || r.state === 'waiting');
 }
 
 export function requestTone(state: MusicRequestState): 'ok' | 'muted' | 'warn' {

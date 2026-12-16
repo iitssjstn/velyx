@@ -497,7 +497,7 @@ export const nl: Record<string, string> = {
   'Enter an e-mail address or a web address MusicBrainz can reach you at.': 'Vul een e-mailadres of webadres in waarop MusicBrainz je kan bereiken.',
   'Enter the API key from Lidarr (Settings → General → Security).': 'Vul de API-sleutel van Lidarr in (Settings → General → Security).',
   'Lidarr did not answer in time. Try again later.': 'Lidarr antwoordde niet op tijd. Probeer het later opnieuw.',
-  'Lidarr does not know this album.': 'Lidarr kent dit album niet.',
+  'Lidarr does not know this album yet. Its metadata server can lag behind MusicBrainz; Vidalune tries again by itself.': 'Lidarr kent dit album nog niet. Zijn metadataserver loopt soms achter op MusicBrainz; Vidalune probeert het vanzelf opnieuw.',
   'Lidarr is not configured.': 'Lidarr is niet ingesteld.',
   'Lidarr refused the API key. Check the key in its settings.': 'Lidarr weigerde de API-sleutel. Controleer de sleutel in de instellingen van Lidarr.',
   'Lidarr returned an invalid response.': 'Lidarr gaf een ongeldig antwoord.',

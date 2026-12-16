@@ -43,7 +43,7 @@ export function RequestResults({ q, skipHere = false }: { q: string; skipHere?: 
           // The button turns into the request's state at once, before the search comes back.
           qc.setQueryData<{ results: MusicRequestResult[] }>([serverUrl, 'music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
           if (made.state === 'failed') dialog.alert(t('common.error'), made.error ?? t('musicRequests.state.failed'));
-          else dialog.alert('Vidalune', t(made.state === 'approved' ? 'musicRequests.sentInstant' : 'musicRequests.sent'));
+          else dialog.alert('Vidalune', t(made.state === 'waiting' ? 'musicRequests.waitingHint' : made.state === 'approved' ? 'musicRequests.sentInstant' : 'musicRequests.sent'));
         })
         // Also after an error: a request that went through slowly, or one made elsewhere, shows its state.
         .catch((err: unknown) => {

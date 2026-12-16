@@ -1,7 +1,8 @@
 import { api, qs } from './api';
 import type { Download } from './download';
 
-export type MusicRequestState = 'pending' | 'approved' | 'available' | 'declined' | 'failed';
+/** waiting: Lidarr did not know the album yet; Vidalune sends it again by itself. */
+export type MusicRequestState = 'pending' | 'approved' | 'waiting' | 'available' | 'declined' | 'failed';
 
 export interface MusicRequestStatus { enabled: boolean; instant: boolean }
 
@@ -65,7 +66,7 @@ export const musicRequestsApi = {
 
 /** Whether a request is still going somewhere (so its list asks again in a while). */
 export function stillOpen(items: MusicRequest[]): boolean {
-  return items.some((r) => r.state === 'pending' || r.state === 'approved');
+  return items.some((r) => r.state === 'pending' || r.state === 'approved' || r.state === 'waiting');
 }
 
 /** What a search result offers: nothing to do when it is here or asked for (a failed request may be asked again). */

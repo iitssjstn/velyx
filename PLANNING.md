@@ -2310,6 +2310,31 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. Samengevoegd in PR #232 met 0.20.43 en 0.20.44 (één release).
 - Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
+## Versie 0.20.46 (muziek zoeken ook via MusicBrainz)
+
+- 0.20.45: PR #232 (0.20.43, 0.20.44 en 0.20.45 samen) gemerged 16 dec door de eigenaar. Release `v0.20.45` niet
+  gevolgd.
+- Eigenaar (16 dec): "we moeten een andere metadata source hebben voor muziek want Lidarr heeft niet alles"; keuze
+  "MusicBrainz rechtstreeks" (beheerder stelt het zelf in, niets via vidalune.com). Lidarr zoekt via zijn eigen
+  metadataserver, die achterloopt op MusicBrainz en releases zonder status "Official" overslaat.
+- Server: zoeken naar muziek om aan te vragen (`/api/music/requests/search`, ook de zoekbalk van Muziek) vraagt Lidarr
+  en MusicBrainz tegelijk (`MusicBrainzService.search`: release groups op titel of artiest, Lucene-tekens letterlijk
+  (`literal`), 10 minuten bewaard zodat typen niet tegen de grens van één vraag per seconde loopt). Lidarr eerst, dan
+  wat alleen MusicBrainz heeft (singles, EP's, nieuwe releases), elk album één keer. Lidarr plat: alleen MusicBrainz.
+  Alleen als MusicBrainz aanstaat. Aanvragen neemt titel en artiest van Lidarr, anders van MusicBrainz (nooit van de
+  browser).
+- Kent Lidarr het album nog niet, dan blijft de aanvraag staan als "Wacht tot Lidarr het kent" (`waiting`; in de
+  database `failed` met `LIDARR_UNKNOWN`) en stuurt `MusicRequestDesk.sweep` hem elke 6 uur opnieuw; staat hij intussen
+  hier, dan beschikbaar. Website en app tonen die stand en melden het bij aanvragen. Teksten bij MusicBrainz in Beheer en
+  "Niets gevonden" (niet meer "Lidarr vond niets").
+- Tests: backend (`literal`, MusicBrainz-resultaten na die van Lidarr, één keer gevraagd, wachtende aanvraag pas na 6 uur
+  opnieuw en dan naar Lidarr, alleen MusicBrainz als Lidarr plat is), website en app (`stillOpen`, `requestTone`).
+  Backend 887, frontend 560, app 565 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen. Niet tegen
+  een echte MusicBrainz of Lidarr getest. Let op: valt een single buiten het metadataprofiel van Lidarr, dan kan Lidarr
+  hem nog steeds weigeren; dan het profiel in Lidarr ook singles/EP's laten toestaan.
+- Versie 0.20.46 in alle `package.json`'s, `app/app.json` (versionCode 20046) en beide lockfiles. Server, website en
+  app veranderen. README bijgewerkt.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

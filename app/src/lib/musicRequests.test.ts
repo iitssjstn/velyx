@@ -55,6 +55,7 @@ describe('music requests', () => {
     const r = (state: MusicRequestState) => ({ state }) as MusicRequest;
     expect(stillOpen([r('available'), r('declined')])).toBe(false);
     expect(stillOpen([r('approved')])).toBe(true);
+    expect(stillOpen([r('waiting')])).toBe(true);
   });
 
   it('has a text and a colour for every state', () => {
@@ -65,6 +66,7 @@ describe('music requests', () => {
     expect(requestTone('available')).toBe('ok');
     expect(requestTone('pending')).toBe('muted');
     expect(requestTone('failed')).toBe('warn');
+    expect(requestTone('waiting')).toBe('muted');
   });
 
   it('builds the lines and bodies of the screens', () => {

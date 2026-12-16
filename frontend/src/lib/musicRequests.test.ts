@@ -33,6 +33,8 @@ describe('music requests', () => {
     expect(stillOpen([r('available'), r('declined')])).toBe(false);
     expect(stillOpen([r('available'), r('approved')])).toBe(true);
     expect(stillOpen([r('pending')])).toBe(true);
+    // Waiting until Lidarr knows the album: Vidalune sends it again, so the list keeps asking.
+    expect(stillOpen([r('waiting')])).toBe(true);
   });
 
   it('colours a request by how it went', () => {
@@ -40,6 +42,7 @@ describe('music requests', () => {
     expect(requestTone('pending')).toBe('wait');
     expect(requestTone('approved')).toBe('wait');
     expect(requestTone('failed')).toBe('bad');
+    expect(requestTone('waiting')).toBe('wait');
     expect(requestTone('declined')).toBe('bad');
   });
 });

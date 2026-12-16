@@ -38,6 +38,7 @@ const groupSchema = z
     'first-release-date': z.string().max(20).optional(),
     'artist-credit': creditSchema.optional(),
     genres: genreSchema.optional(),
+    'primary-type': z.string().max(80).nullable().optional(),
   })
   .passthrough();
 const searchSchema = z.object({ 'release-groups': z.array(groupSchema).max(100) }).passthrough();
@@ -57,6 +58,43 @@ export interface MusicBrainzStatus {
 /** A Lucene phrase for MusicBrainz's search, with its special characters taken literally. */
 export function phrase(text: string): string {
   return `"${text.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+}
+
+/** An album found on MusicBrainz, as a viewer sees it when searching (the same shape as Lidarr's). */
+export interface MusicBrainzAlbum {
+  mbid: string;
+  artistMbid: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  type: string | null;
+  cover: string | null;
+}
+
+/** How long a search answer is used again (MusicBrainz allows one request a second for the whole server). */
+const SEARCH_FRESH_MS = 10 * 60_000;
+const SEARCH_KEEP = 200;
+
+/** Free text for MusicBrainz's search: Lucene's special characters taken literally. */
+export function literal(text: string): string {
+  return text.replace(/[+\-!(){}[\]^"~*?:\\/]|&&|\|\|/g, (c) => c.split('').map((x) => `\\${x}`).join(''));
+}
+
+/** A release group from a search as an album a viewer can ask for; null when it lacks an artist id. */
+export function groupView(group: Group): MusicBrainzAlbum | null {
+  const credit = group['artist-credit']?.[0]?.artist;
+  if (!MBID.test(group.id) || !credit || !MBID.test(credit.id)) return null;
+  const id = group.id.toLowerCase();
+  const names = (group['artist-credit'] ?? []).map((c) => c.artist.name);
+  return {
+    mbid: id,
+    artistMbid: credit.id.toLowerCase(),
+    title: group.title,
+    artist: names.length > 1 ? names.join(', ') : credit.name,
+    year: yearOf(group['first-release-date']),
+    type: group['primary-type'] ?? null,
+    cover: `${COVER_ART_URL}/release-group/${id}/front-250`,
+  };
 }
 
 /** The year of "2011-03-14", "2011" (null: none). */
@@ -83,6 +121,7 @@ export class MusicBrainzService {
   private running: Promise<void> | null = null;
   private lastCall = 0;
   private lastError: string | null = null;
+  private searches = new Map<string, { at: number; albums: MusicBrainzAlbum[] }>();
 
   constructor(
     private readonly deps: {
@@ -139,6 +178,43 @@ export class MusicBrainzService {
   /** A check of the address and contact before saving: one question to MusicBrainz. */
   async test(url: string, contact: string): Promise<void> {
     await this.get(url, contact, '/ws/2/release-group?query=releasegroup%3A%22Abbey%20Road%22&limit=1&fmt=json');
+  }
+
+  /**
+   * Albums (release groups) by title or artist, straight from MusicBrainz: also singles, EPs and new
+   * releases Lidarr's own metadata server does not show (yet). The same term is answered from memory
+   * for ten minutes, so typing does not run into MusicBrainz's limit.
+   */
+  async search(term: string): Promise<MusicBrainzAlbum[]> {
+    if (!this.enabled()) return [];
+    const key = term.trim().toLowerCase();
+    const kept = this.searches.get(key);
+    if (kept && kept.at > this.now() - SEARCH_FRESH_MS) return kept.albums;
+    const m = this.deps.settings.get().musicbrainz;
+    const text = literal(term.trim());
+    const query = `releasegroup:(${text}) OR artist:(${text})`;
+    const parsed = searchSchema.safeParse(await this.get(m.url, m.contact, `/ws/2/release-group?query=${encodeURIComponent(query)}&limit=40&fmt=json`));
+    if (!parsed.success) throw new HttpError(502, 'MusicBrainz returned an invalid response.');
+    const seen = new Set<string>();
+    const albums: MusicBrainzAlbum[] = [];
+    for (const group of parsed.data['release-groups']) {
+      const view = groupView(group);
+      if (!view || seen.has(view.mbid)) continue;
+      seen.add(view.mbid);
+      albums.push(view);
+      if (albums.length >= 30) break;
+    }
+    if (this.searches.size >= SEARCH_KEEP) this.searches.delete(this.searches.keys().next().value!);
+    this.searches.set(key, { at: this.now(), albums });
+    return albums;
+  }
+
+  /** One album by its release group id (looked up again, never taken from the viewer); null: unknown. */
+  async album(mbid: string): Promise<MusicBrainzAlbum | null> {
+    if (!this.enabled() || !MBID.test(mbid)) return null;
+    const m = this.deps.settings.get().musicbrainz;
+    const parsed = groupSchema.safeParse(await this.get(m.url, m.contact, `/ws/2/release-group/${mbid.toLowerCase()}?inc=artist-credits&fmt=json`, true));
+    return parsed.success ? groupView(parsed.data) : null;
   }
 
   /** Looks at the albums not asked about yet (one round; another round runs while it is busy: it waits for that one). */

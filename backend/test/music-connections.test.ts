@@ -6,7 +6,8 @@ import { eq } from 'drizzle-orm';
 import { addLibrary, createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
 import { musicAlbums, musicRequests } from '../src/db/schema.js';
 import { mbidOf, tagsOf } from '../src/services/music-tags.js';
-import { phrase, topGenre } from '../src/services/musicbrainz.js';
+import { literal, phrase, topGenre } from '../src/services/musicbrainz.js';
+import { LIDARR_UNKNOWN } from '../src/services/lidarr.js';
 import { coverAllowed } from '../src/routes/music-connections.js';
 
 const NEON = '11111111-1111-4111-8111-111111111111';
@@ -18,6 +19,8 @@ const WANTED_ARTIST = '66666666-6666-4666-8666-666666666666';
 const SINGLE_HTTP = '77777777-7777-4777-8777-777777777771';
 const SINGLE_BARE = '77777777-7777-4777-8777-777777777772';
 const IN_LIDARR = '77777777-7777-4777-8777-777777777773';
+const FRESH = '88888888-8888-4888-8888-888888888881';
+const FRESH_ARTIST = '88888888-8888-4888-8888-888888888882';
 const KEY = 'lidarr-api-key-1234567890';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]);
 
@@ -46,6 +49,11 @@ describe('MusicBrainz helpers (pure)', () => {
     expect(coverAllowed(null)).toBe(false);
   });
 
+  it('takes search text literally for MusicBrainz', () => {
+    expect(literal('AC/DC: Back (in) Black?')).toBe('AC\\/DC\\: Back \\(in\\) Black\\?');
+    expect(literal('Rock && Roll || more')).toBe('Rock \\&\\& Roll \\|\\| more');
+  });
+
   it('quotes search words and picks the genre most people gave', () => {
     expect(phrase('Say "Hi" \\o/')).toBe('"Say \\"Hi\\" \\\\o/"');
     expect(topGenre([{ name: 'pop', count: 1 }, { name: 'synthwave', count: 4 }])).toBe('Synthwave');
@@ -58,6 +66,8 @@ let admin: string;
 let calls: Array<{ method: string; url: string; body?: unknown; agent?: string | null }> = [];
 let lidarrAlbums: Array<Record<string, unknown>> = [];
 let queue: Array<Record<string, unknown>> = [];
+/** Whether Lidarr's metadata server knows the new single yet (MusicBrainz always does). */
+let lidarrKnowsFresh = false;
 
 const lookup = {
   foreignAlbumId: WANTED,
@@ -91,12 +101,14 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
           { ...lookup, foreignAlbumId: SINGLE_BARE, title: 'No Picture', albumType: 'Single', images: [] },
           { ...lookup, foreignAlbumId: IN_LIDARR, title: 'Already Wanted', albumType: 'Single', images: [] },
         ]);
+      if (term === `lidarr:${FRESH}`) return json(lidarrKnowsFresh ? [{ ...lookup, foreignAlbumId: FRESH, title: 'Brand New Single', albumType: 'Single', artist: { foreignArtistId: FRESH_ARTIST, artistName: 'Static Bloom' } }] : []);
       if (term === `lidarr:${NEON}` || /neon/i.test(term)) return json([{ ...lookup, foreignAlbumId: NEON, title: 'Neon Tides', artist: { foreignArtistId: LUNAR, artistName: 'Lunar Avenue' } }]);
       return json([]);
     }
     if (p === 'album' && method === 'GET') return json(lidarrAlbums);
     if (p === 'album' && method === 'POST') {
-      lidarrAlbums.push({ id: 77, foreignAlbumId: WANTED, monitored: true, statistics: { trackFileCount: 0, trackCount: 10 } });
+      const sent = JSON.parse(String(init!.body)) as { foreignAlbumId: string };
+      lidarrAlbums.push({ id: 77, foreignAlbumId: sent.foreignAlbumId, monitored: true, statistics: { trackFileCount: 0, trackCount: 10 } });
       return json({ id: 77 }, 201);
     }
     if (p === 'artist') return json([]);
@@ -107,8 +119,11 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
   if (url.host === 'mb.local') {
     if (url.pathname === `/ws/2/release-group/${NEON}`) return json({ id: NEON, title: 'Neon Tides', 'first-release-date': '2024-02-02', genres: [{ name: 'synthwave', count: 3 }], 'artist-credit': [{ artist: { id: LUNAR, name: 'Lunar Avenue' } }] });
     if (url.pathname === `/ws/2/release-group/${GLASS}`) return json({ id: GLASS, title: 'Glass', 'first-release-date': '2019', genres: [{ name: 'art pop', count: 2 }], 'artist-credit': [{ artist: { id: MIRA, name: 'Mira K' } }] });
+    const freshGroup = { id: FRESH, title: 'Brand New Single', 'primary-type': 'Single', 'first-release-date': '2026-12-12', 'artist-credit': [{ artist: { id: FRESH_ARTIST, name: 'Static Bloom' } }] };
+    if (url.pathname === `/ws/2/release-group/${FRESH}`) return json(freshGroup);
     if (url.pathname === '/ws/2/release-group') {
       const q = url.searchParams.get('query') ?? '';
+      if (/static/i.test(q) && q.includes('artist:(')) return json({ 'release-groups': [{ id: WANTED, title: 'Midnight Static', 'artist-credit': [{ artist: { id: WANTED_ARTIST, name: 'Static Bloom' } }] }, freshGroup, { id: 'not-an-id', title: 'Broken' }] });
       if (q.includes('"Glass"')) return json({ 'release-groups': [{ id: GLASS, title: 'Glass', score: 100 }] });
       return json({ 'release-groups': [{ id: '99999999-9999-4999-8999-999999999999', title: 'Something else', score: 60 }] });
     }
@@ -216,7 +231,7 @@ describe('Lidarr and music requests', () => {
 
   it('searches albums through Lidarr, saying what is here already', async () => {
     const res = (await call('GET', '/api/music/requests/search?q=static')).json();
-    expect(res.results).toEqual([{ mbid: WANTED, artistMbid: WANTED_ARTIST, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null, lidarr: null }]);
+    expect(res.results[0]).toEqual({ mbid: WANTED, artistMbid: WANTED_ARTIST, title: 'Midnight Static', artist: 'Static Bloom', year: 2021, type: 'Album', cover: COVER, here: false, requested: null, lidarr: null });
     // The cover comes through this server, and only from a picture host.
     const cover = await call('GET', COVER);
     expect(cover.statusCode).toBe(200);
@@ -242,6 +257,53 @@ describe('Lidarr and music requests', () => {
     ]);
     lidarrAlbums.pop();
     env.ctx.lidarr.forget();
+  });
+
+  it('also finds on MusicBrainz what Lidarr does not show yet, and sends it once Lidarr knows it', async () => {
+    env.ctx.db.delete(musicRequests).run();
+    const res = (await call('GET', '/api/music/requests/search?q=static')).json();
+    // Lidarr's album first, MusicBrainz's extra after it; the same album only once.
+    expect(res.results.map((r: { mbid: string }) => r.mbid)).toEqual([WANTED, FRESH]);
+    expect(res.results[1]).toMatchObject({
+      title: 'Brand New Single',
+      artist: 'Static Bloom',
+      year: 2026,
+      type: 'Single',
+      cover: `/api/music/requests/cover?url=${encodeURIComponent(`https://coverartarchive.org/release-group/${FRESH}/front-250`)}`,
+      requested: null,
+    });
+    // The same search again is answered from memory: MusicBrainz is asked once.
+    calls = [];
+    await call('GET', '/api/music/requests/search?q=Static');
+    expect(calls.filter((c) => new URL(c.url).host === 'mb.local')).toEqual([]);
+    // Asked for while Lidarr does not know it yet: kept, with the reason, and sent again later.
+    const made = (await call('POST', '/api/music/requests', { mbid: FRESH })).json();
+    // Shown as waiting (not failed): Vidalune sends it again by itself.
+    expect(made).toMatchObject({ title: 'Brand New Single', artist: 'Static Bloom', state: 'waiting' });
+    const row = env.ctx.db.select().from(musicRequests).where(eq(musicRequests.mbid, FRESH)).get()!;
+    expect(row).toMatchObject({ state: 'failed', error: LIDARR_UNKNOWN });
+    env.ctx.lidarr.forget();
+    const again = (await call('GET', '/api/music/requests/search?q=static')).json().results.find((r: { mbid: string }) => r.mbid === FRESH);
+    expect(again.requested).toBe('waiting');
+    await env.ctx.musicRequests.sweep();
+    expect(env.ctx.db.select().from(musicRequests).where(eq(musicRequests.id, row.id)).get()!.state).toBe('failed'); // not again so soon
+    lidarrKnowsFresh = true;
+    env.ctx.db.update(musicRequests).set({ updatedAt: Date.now() - 7 * 3_600_000 }).where(eq(musicRequests.id, row.id)).run();
+    await env.ctx.musicRequests.sweep();
+    expect(env.ctx.db.select().from(musicRequests).where(eq(musicRequests.id, row.id)).get()).toMatchObject({ state: 'approved', error: null });
+    expect(lidarrAlbums.some((a) => a.foreignAlbumId === FRESH)).toBe(true);
+    lidarrAlbums = lidarrAlbums.filter((a) => a.foreignAlbumId !== FRESH);
+    env.ctx.lidarr.forget();
+    env.ctx.db.delete(musicRequests).run();
+  });
+
+  it('searches MusicBrainz alone when Lidarr is down', async () => {
+    const saved = env.ctx.settings.get().lidarr;
+    env.ctx.settings.update({ lidarr: { ...saved, url: 'http://down.local:8686' } });
+    const res = await call('GET', '/api/music/requests/search?q=static');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().results.map((r: { mbid: string }) => r.mbid)).toEqual([WANTED, FRESH]);
+    env.ctx.settings.update({ lidarr: saved });
   });
 
   it("waits for an administrator for a viewer's request, then sends it to Lidarr and shows how far it is", async () => {
