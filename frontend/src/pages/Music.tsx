@@ -3,15 +3,15 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Music2, Search } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useT, type MessageKey } from '../i18n';
-import { musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../lib/music';
+import { musicApi, musicGreeting, quickPicks, type MusicAlbumCard, type MusicArtistCard, type MusicOverview, type MusicTrack, type Page } from '../lib/music';
 import { Shelf } from '../components/Shelf';
 import { EmptyState, ErrorState, ShelfSkeleton, Spinner } from '../components/States';
-import { AlbumCard, ArtistCard } from '../components/music/Cards';
+import { AlbumCard, ArtistCard, QuickPick, RadioCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
 import { MusicRequests, RequestResults } from '../components/music/MusicRequests';
 import { musicRequestsApi } from '../lib/musicRequests';
 import { MusicDiscoveries } from '../components/music/MusicDiscoveries';
-import { useAuth } from '../lib/auth';
+import { useOptionalAuth } from '../lib/auth';
 
 const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
 type Tab = (typeof TABS)[number];
@@ -25,7 +25,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-
 /** Music: an overview with what was played and added last, and every album, artist and track. */
 export function MusicPage() {
   const { t } = useT();
-  const { user } = useAuth();
+  const user = useOptionalAuth()?.user;
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview';
   const sort: Sort = (SORTS as readonly string[]).includes(params.get('sort') ?? '') ? (params.get('sort') as Sort) : 'title';
@@ -97,10 +97,7 @@ export function MusicPage() {
         ) : q ? (
           <SearchResults q={q} canRequest={canRequest} />
         ) : shown === 'overview' ? (
-          <>
-            {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
-            {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
-          </>
+          <Overview data={data} />
         ) : shown === 'albums' ? (
           <div className="px-4 sm:px-8">
             <label className="mb-4 flex items-center gap-2 text-sm text-muted">
@@ -218,6 +215,33 @@ function Favorites() {
           <TrackList tracks={tracks.data.items} showAlbum />
         </section>
       ) : null}
+    </>
+  );
+}
+
+/** The start of Music: a greeting with quick picks, radios to start from, then what was played and added last. */
+function Overview({ data }: { data: MusicOverview }) {
+  const { t } = useT();
+  const picks = quickPicks(data.recentlyPlayed, data.recentlyAdded);
+  const radios = data.radioArtists ?? [];
+  return (
+    <>
+      {picks.length > 0 && (
+        <section className="relative mb-10 px-4 sm:px-8">
+          <div className="pointer-events-none absolute inset-x-0 -top-6 h-48 bg-gradient-to-b from-accent/15 to-transparent" aria-hidden />
+          <h2 className="relative font-display text-2xl font-semibold tracking-tight sm:text-3xl">{t(musicGreeting(new Date().getHours()))}</h2>
+          <div className="relative mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+            {picks.map((album) => <QuickPick key={album.id} album={album} />)}
+          </div>
+        </section>
+      )}
+      {radios.length > 0 && (
+        <Shelf title={t('music.radioForYou')}>
+          {radios.map((artist) => <RadioCard key={artist.id} artist={artist} />)}
+        </Shelf>
+      )}
+      {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
+      {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
     </>
   );
 }

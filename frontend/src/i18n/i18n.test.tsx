@@ -34,7 +34,7 @@ const SAME_IN_DUTCH = new Set(['nav.account', 'person.departments.Camera', 'serv
   'onlineSubs.hearingImpaired', 'onlineSubs.downloads.one', 'onlineSubs.downloads.other', 'onlineSubs.tag', 'playback.bitrate',
   'arr.sonarr', 'arr.radarr', 'arr.urlPlaceholder', 'bazarr.title', 'bazarr.urlPlaceholder',
   'historyImport.plexUrlPlaceholder', 'historyImport.jellyfinUrlPlaceholder', 'historyImport.target',
-  'music.albums', 'music.albumCount.one', 'music.albumCount.other', 'music.album', 'music.volume', 'musicConnections.lidarrUrlPlaceholder',
+  'music.albums', 'music.albumCount.one', 'music.albumCount.other', 'music.album', 'music.volume', 'music.radio', 'musicConnections.lidarrUrlPlaceholder',
 ]);
 
 describe('translations', () => {

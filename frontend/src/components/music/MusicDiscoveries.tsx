@@ -5,7 +5,7 @@ import { DOWNLOAD_POLL_MS } from '../../lib/download';
 import { discoveryApi, type MusicDiscovery } from '../../lib/musicRequests';
 import { Button } from '../Button';
 import { DownloadBar } from '../Discover';
-import { ErrorState, Spinner } from '../States';
+import { ErrorState } from '../States';
 import { toast } from '../Toast';
 import { useT } from '../../i18n';
 

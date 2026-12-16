@@ -175,7 +175,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const albums = db.select({ n: count() }).from(musicAlbums).where(where).get()!.n;
     const artists = db.select({ n: count() }).from(musicArtists).where(scope(request, musicArtists.libraryId)).get()!.n;
     const tracks = db.select({ n: count() }).from(musicTracks).where(scope(request, musicTracks.libraryId)).get()!.n;
-    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [] };
+    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [], radioArtists: [] };
     const recentlyAdded = albumCards(request, where, [desc(musicAlbums.addedAt), desc(musicAlbums.id)], 20, 0);
     // The albums this profile played last, newest first.
     const played = db
@@ -191,8 +191,56 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const recentlyPlayed = played.length
       ? albumCards(request, inArray(musicAlbums.id, [...order.keys()]), [asc(musicAlbums.id)], 12, 0).sort((a, b) => order.get(a.id)! - order.get(b.id)!)
       : [];
-    return { enabled: true, albums, artists, tracks, recentlyAdded, recentlyPlayed };
+    return { enabled: true, albums, artists, tracks, recentlyAdded, recentlyPlayed, radioArtists: radioArtists(request) };
   });
+
+  /**
+   * Artists to start a radio from on the overview: the ones this profile plays most, filled up with
+   * others that have albums here (a new profile still gets a row), at most eight.
+   */
+  function radioArtists(request: FastifyRequest) {
+    const userId = request.user!.id;
+    const own = sql`exists (select 1 from music_albums a where a.artist_id = ${musicArtists.id})`;
+    const played = db
+      .select({ id: musicTracks.artistId, n: sql<number>`sum(${musicPlays.count})` })
+      .from(musicPlays)
+      .innerJoin(musicTracks, eq(musicTracks.id, musicPlays.trackId))
+      .where(and(eq(musicPlays.userId, userId), scope(request, musicTracks.libraryId)))
+      .groupBy(musicTracks.artistId)
+      .orderBy(desc(sql`sum(${musicPlays.count})`))
+      .limit(24)
+      .all()
+      .map((r) => r.id);
+    const ids = played.length
+      ? db.select({ id: musicArtists.id }).from(musicArtists).where(and(inArray(musicArtists.id, played), own)).all().map((r) => r.id).sort((a, b) => played.indexOf(a) - played.indexOf(b)).slice(0, 8)
+      : [];
+    if (ids.length < 8) {
+      const more = db
+        .select({ id: musicArtists.id })
+        .from(musicArtists)
+        .where(and(scope(request, musicArtists.libraryId), own, ids.length ? sql`${musicArtists.id} not in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : undefined))
+        .orderBy(sql`random()`)
+        .limit(8 - ids.length)
+        .all();
+      ids.push(...more.map((r) => r.id));
+    }
+    if (!ids.length) return [];
+    const favs = favoriteIds(request, 'artist');
+    const rows = db
+      .select({
+        id: musicArtists.id,
+        name: musicArtists.name,
+        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = ${musicArtists.id})`,
+        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
+      })
+      .from(musicArtists)
+      .where(and(inArray(musicArtists.id, ids), scope(request, musicArtists.libraryId)))
+      .all();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return rows
+      .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+      .map((r) => ({ id: r.id, name: r.name, albums: Number(r.albums), cover: r.coverAlbumId ? `/api/music/albums/${r.coverAlbumId}/cover` : null, favorite: favs.has(r.id) }));
+  }
 
   // ------------------------------------------------------------------ albums
   app.get('/api/music/albums', { preHandler: requireUser }, async (request) => {

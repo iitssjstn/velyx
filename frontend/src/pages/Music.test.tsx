@@ -48,7 +48,7 @@ const track = (id: number, title: string, extra: Record<string, unknown> = {}) =
 const albumCard = { id: 1, title: 'Night Lines', artist: 'Nina Low', artistId: 3, year: 2021, compilation: false, tracks: 3, cover: '/api/music/albums/1/cover', favorite: false, addedAt: 1 };
 const album = { ...albumCard, genre: 'Jazz', durationSec: 540, discs: 1, tracks: [track(1, 'First Light'), track(2, 'Blue Hour'), track(3, 'Broken', { playable: false })] };
 
-function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [] } } = {}) {
+function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [] as unknown[] } } = {}) {
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined });
@@ -59,6 +59,7 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
     const playback = url.match(/^\/api\/music\/tracks\/(\d+)\/playback$/);
     if (playback) return json({ direct: true, streamUrl: `/api/music/tracks/${playback[1]}/stream`, durationSec: 180, directPlayback: null });
     if (url === '/api/music/plays') return json({ ok: true });
+    if (url === '/api/music/radio') return json({ tracks: [track(2, 'Blue Hour'), track(1, 'First Light')] });
     if (url.startsWith('/api/music/favorites/')) return json({ favorite: init.method === 'PUT' });
     if (url.startsWith('/api/music/albums?')) return json({ items: [albumCard], total: 1 });
     if (url.startsWith('/api/music/artists?')) return json({ items: [], total: 0 });
@@ -182,15 +183,39 @@ describe('music', () => {
     const { calls } = setup('/music');
     expect(await screen.findByRole('heading', { name: 'Music' })).toBeTruthy();
     expect(screen.getByText('Recently added')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Night Lines/ }).getAttribute('href')).toBe('/music/albums/1');
+    expect(screen.getAllByRole('link', { name: /Night Lines/ }).every((link) => link.getAttribute('href') === '/music/albums/1')).toBe(true);
 
     await user.type(screen.getByRole('searchbox', { name: 'Search music' }), 'blue');
     expect(await screen.findByText('Blue Hour')).toBeTruthy();
     expect(calls.some((c) => c.url === '/api/music/tracks?q=blue&limit=50')).toBe(true);
   });
 
+  it('the overview greets, offers quick picks and starts a radio from an artist', async () => {
+    const user = userEvent.setup();
+    const artist = { id: 3, name: 'Nina Low', cover: null, albums: 1, favorite: false };
+    const { calls, audio } = setup('/music', { overview: { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [artist] } });
+    expect(await screen.findByRole('heading', { name: /Good (morning|afternoon|evening)|Still up\?/ })).toBeTruthy();
+    expect(screen.getByText('Radio for you')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Radio based on Nina Low' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/music/radio' && c.method === 'POST' && JSON.parse(c.body ?? '{}').kind === 'artist' && JSON.parse(c.body ?? '{}').id === 3)).toBe(true));
+    await waitFor(() => expect(audio.src).toContain('/api/music/tracks/2/stream'));
+  });
+
+  it('the cover in the bar opens the full player, which shows what comes next and closes again', async () => {
+    const user = userEvent.setup();
+    setup('/music/albums/1');
+    await screen.findByRole('heading', { name: 'Night Lines' });
+    await user.click(screen.getByRole('button', { name: 'Play' }));
+    await user.click(await screen.findByRole('button', { name: 'Open the player' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Now playing' });
+    expect(within(dialog).getByText('Up next')).toBeTruthy();
+    expect(within(dialog).getByText('Blue Hour')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Close the player' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Now playing' })).toBeNull());
+  });
+
   it('without music it says how to add it', async () => {
-    setup('/music', { overview: { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [] } });
+    setup('/music', { overview: { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [], radioArtists: [] } });
     expect(await screen.findByText('No music yet')).toBeTruthy();
     expect(screen.getByText(/Admin → Libraries/)).toBeTruthy();
   });

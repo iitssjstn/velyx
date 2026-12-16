@@ -192,6 +192,17 @@ describe('radio', () => {
     expect(['Afterglow', 'Night Drive', 'Undertow']).toContain(fromArtist[0].title);
   });
 
+  it('offers artists to start a radio from on the overview, most played first', async () => {
+    const before = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string }>;
+    // Every artist with an album here (four), even before anything was played.
+    expect(before.map((a) => a.name).sort()).toEqual(['Folk', 'Lunar Avenue', 'Mira K', 'Retro']);
+    const pine = await trackId('Pine');
+    expect((await call('POST', '/api/music/plays', { trackId: pine })).statusCode).toBe(200);
+    const after = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string; cover: string | null }>;
+    expect(after[0].name).toBe('Folk');
+    expect(after).toHaveLength(4);
+  });
+
   it('checks what it gets, and a kids profile hears nothing', async () => {
     expect((await call('POST', '/api/music/radio', { kind: 'track', id: 999_999 })).statusCode).toBe(404);
     expect((await call('POST', '/api/music/radio', { kind: 'song', id: 1 })).statusCode).toBe(400);

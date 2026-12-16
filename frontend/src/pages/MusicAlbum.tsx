@@ -44,7 +44,7 @@ export function MusicAlbumPage() {
             {!data.compilation && <Link to={`/music/artists/${data.artistId}`} className="mt-1 inline-block text-lg text-ink/90 hover:text-accent">{data.artist}</Link>}
             <p className="mt-2 text-sm text-muted">{facts.join(' · ')}</p>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Button icon={<Play className="size-4" fill="currentColor" />} disabled={!playable.length} onClick={() => player.play(playable)}>{t('music.play')}</Button>
+              <button type="button" disabled={!playable.length} onClick={() => player.play(playable)} aria-label={t('music.play')} title={t('music.play')} className="grid size-14 shrink-0 place-items-center rounded-full bg-button text-button-ink shadow-glow transition-transform hover:scale-105 hover:bg-button-strong disabled:opacity-40 disabled:hover:scale-100"><Play className="size-6 translate-x-0.5" fill="currentColor" /></button>
               <Button variant="secondary" icon={<Shuffle className="size-4" />} disabled={!playable.length} onClick={() => { if (!player.queue.shuffle) player.toggleShuffle(); player.play(playable); }}>{t('music.shuffle')}</Button>
               <Button variant="secondary" icon={<Radio className="size-4" />} disabled={!playable.length} onClick={() => void player.startRadio({ kind: 'album', id: data.id }).catch((err) => toast.error(err))}>{t('music.startRadio')}</Button>
               <Button variant="ghost" icon={<ListPlus className="size-4" />} disabled={!playable.length} onClick={() => { player.addToQueue(playable); toast.success(t('music.addedToQueue')); }}>{t('music.addToQueue')}</Button>

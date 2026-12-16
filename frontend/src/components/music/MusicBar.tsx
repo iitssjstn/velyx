@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Infinity as KeepPlaying, ListMusic, LoaderCircle, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronUp, Infinity as KeepPlaying, ListMusic, LoaderCircle, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { useT } from '../../i18n';
 import { trackTime } from '../../lib/music';
 import { inMusicSection, useOptionalMusicPlayer, type MusicPlayer } from '../../lib/music-player';
 import { Cover } from './Cover';
+import { NowPlaying } from './NowPlaying';
 
 const round = 'grid place-items-center rounded-full transition-colors disabled:opacity-40';
 
@@ -21,6 +22,7 @@ export function MusicBar() {
 function Bar({ player }: { player: MusicPlayer }) {
   const { t } = useT();
   const [queueOpen, setQueueOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const track = player.current!;
   const { queue } = player;
   const duration = player.duration || track.durationSec || 0;
@@ -30,6 +32,7 @@ function Bar({ player }: { player: MusicPlayer }) {
 
   return (
     <>
+      {full && <NowPlaying player={player} onClose={() => setFull(false)} />}
       {queueOpen && (
         <section aria-label={t('music.queue')} className="fixed right-2 bottom-[5.75rem] z-40 flex max-h-[60vh] w-[min(24rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl sm:right-4">
           <header className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -72,9 +75,10 @@ function Bar({ player }: { player: MusicPlayer }) {
           style={{ ['--fill' as string]: `${duration ? (player.position / duration) * 100 : 0}%` }}
         />
         <div className="mx-auto flex h-[5.25rem] max-w-[100rem] items-center gap-3 px-3 sm:gap-4 sm:px-6">
-          <Link to={`/music/albums/${track.albumId}`} className="shrink-0" title={track.album}>
-            <Cover src={track.cover} title={track.album} className="size-14 shadow-glow" />
-          </Link>
+          <button type="button" onClick={() => { setQueueOpen(false); setFull(true); }} aria-label={t('music.openNowPlaying')} title={t('music.openNowPlaying')} className="group/cover relative shrink-0 rounded-lg focus-visible:outline-accent">
+            <Cover src={track.cover} title={track.album} className="size-14 shadow-glow transition-transform group-hover/cover:scale-105" />
+            <span className="absolute inset-0 grid place-items-center rounded-lg bg-bg/50 opacity-0 transition-opacity group-hover/cover:opacity-100" aria-hidden><ChevronUp className="size-5" /></span>
+          </button>
           <div className="min-w-0 flex-1 sm:flex-none sm:basis-64 lg:basis-80">
             <p className="truncate text-sm font-semibold">{track.title}</p>
             {player.radio && (

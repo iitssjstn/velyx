@@ -65,6 +65,29 @@ export interface MusicOverview {
   tracks: number;
   recentlyAdded: MusicAlbumCard[];
   recentlyPlayed: MusicAlbumCard[];
+  /** Artists to start a radio from: the ones this profile plays most, then others. */
+  radioArtists: MusicArtistCard[];
+}
+
+/** The greeting at the top of Music, by the hour of the day. */
+export function musicGreeting(hour: number): 'music.greetMorning' | 'music.greetAfternoon' | 'music.greetEvening' | 'music.greetNight' {
+  if (hour >= 5 && hour < 12) return 'music.greetMorning';
+  if (hour >= 12 && hour < 18) return 'music.greetAfternoon';
+  if (hour >= 18) return 'music.greetEvening';
+  return 'music.greetNight';
+}
+
+/** The albums for the quick picks at the top: what was played last, filled up with what came in last, at most eight. */
+export function quickPicks(played: MusicAlbumCard[], added: MusicAlbumCard[], max = 8): MusicAlbumCard[] {
+  const out: MusicAlbumCard[] = [];
+  const seen = new Set<number>();
+  for (const album of [...played, ...added]) {
+    if (out.length >= max) break;
+    if (seen.has(album.id)) continue;
+    seen.add(album.id);
+    out.push(album);
+  }
+  return out;
 }
 
 export interface MusicPlayback {

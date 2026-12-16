@@ -49,7 +49,7 @@ export function MusicArtistPage() {
             <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-5xl">{data.name}</h1>
             <p className="mt-2 text-sm text-muted">{t('music.albumCount', { count: data.albums.length })}</p>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Button icon={<Play className="size-4" fill="currentColor" />} disabled={!data.albums.length} onClick={() => void playAll(false)}>{t('music.play')}</Button>
+              <button type="button" disabled={!data.albums.length} onClick={() => void playAll(false)} aria-label={t('music.play')} title={t('music.play')} className="grid size-14 shrink-0 place-items-center rounded-full bg-button text-button-ink shadow-glow transition-transform hover:scale-105 hover:bg-button-strong disabled:opacity-40 disabled:hover:scale-100"><Play className="size-6 translate-x-0.5" fill="currentColor" /></button>
               <Button variant="secondary" icon={<Shuffle className="size-4" />} disabled={!data.albums.length} onClick={() => void playAll(true)}>{t('music.shuffle')}</Button>
               <Button variant="secondary" icon={<Radio className="size-4" />} disabled={!data.albums.length} onClick={() => void player.startRadio({ kind: 'artist', id: data.id }).catch((err) => toast.error(err))}>{t('music.startRadio')}</Button>
               <FavoriteToggle kind="artist" id={data.id} favorite={data.favorite} />
