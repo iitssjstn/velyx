@@ -84,4 +84,19 @@ describe('Sonarr and Radarr admin integration', () => {
     await user.click(screen.getByRole('button', { name: 'Hide titles' }));
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
+
+  it('saves the address the browser uses and opens Sonarr there', async () => {
+    const calls = setup((url, method) => {
+      if (url === '/api/admin/arr') return { ...off, sonarr: { url: 'http://sonarr:8989', hasKey: true, webUrl: '' } };
+      if (url === '/api/admin/arr/sonarr' && method === 'PUT') return { url: 'http://sonarr:8989', hasKey: true, webUrl: 'https://sonarr.example.com', version: '4.0.0' };
+      if (url === '/api/admin/arr/sonarr/items') return { items: [] };
+      return {};
+    });
+    const user = userEvent.setup();
+    expect((await screen.findByRole('link', { name: 'Open service' })).getAttribute('href')).toBe('http://sonarr:8989');
+    await user.type(screen.getAllByLabelText('Address in the browser (optional)')[0], 'https://sonarr.example.com');
+    await user.click(screen.getAllByRole('button', { name: 'Test and save' })[0]);
+    await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Open service' }).getAttribute('href')).toBe('https://sonarr.example.com'));
+    expect(JSON.parse(calls.find((call) => call.url === '/api/admin/arr/sonarr' && call.method === 'PUT')!.body!)).toEqual({ url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' });
+  });
 });

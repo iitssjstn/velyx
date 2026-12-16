@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { thumbnailsLine, canSaveRequests, requestForm,
+import { arrBody, arrOpensAt, thumbnailsLine, canSaveRequests, requestForm,
   canSaveService,
   changedFields,
   directStep,
@@ -179,5 +179,18 @@ describe('who handles requests', () => {
     expect(canSaveRequests({ ...f, via: 'vidalune', radarr: { qualityProfileId: 4, rootFolder: '' } }, settings)).toBe(false);
     // A profile for Sonarr does not count while Sonarr is not connected.
     expect(canSaveRequests({ ...f, via: 'vidalune', radarr: { qualityProfileId: null, rootFolder: '' }, sonarr: { qualityProfileId: 2, rootFolder: '/tv' } }, settings)).toBe(false);
+  });
+});
+
+describe('the address a browser uses for Sonarr or Radarr', () => {
+  it('sends it along (empty: the same address), with the key only when typed', () => {
+    expect(arrBody(' http://sonarr:8989 ', '', ' https://sonarr.example.com ')).toEqual({ url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' });
+    expect(arrBody('http://sonarr:8989', 'key-12345678', '')).toEqual({ url: 'http://sonarr:8989', apiKey: 'key-12345678', webUrl: '' });
+  });
+
+  it('opens at the browser address when one is set', () => {
+    expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' })).toBe('https://sonarr.example.com');
+    expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: '' })).toBe('http://sonarr:8989');
+    expect(arrOpensAt({ url: 'http://sonarr:8989' })).toBe('http://sonarr:8989');
   });
 });

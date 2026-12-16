@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminScreen, Card, confirmThen, SmallButton } from '../../components/Admin';
 import { Hint, OptionList, StatusLine, SwitchRow, useFailed } from '../../components/AdminSettings';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
-import { canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
+import { arrBody, arrOpensAt, canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
 import { LidarrPanel, ListenBrainzPanel, MusicBrainzPanel } from '../../components/MusicConnections';
@@ -178,18 +178,22 @@ function ArrPanel({ service, config }: { service: ArrService; config: ServiceCon
   const name = service === 'sonarr' ? 'Sonarr' : 'Radarr';
   const itemsKey = [serverUrl, 'admin', 'arr', service, 'items'];
   const [url, setUrl] = useState(config.url);
+  const [webUrl, setWebUrl] = useState(config.webUrl ?? '');
   const [apiKey, setApiKey] = useState('');
   const [filter, setFilter] = useState('');
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => setUrl(config.url), [config.url]);
+  useEffect(() => setWebUrl(config.webUrl ?? ''), [config.webUrl]);
   const connected = config.hasKey && !!config.url;
   const items = useQuery({ queryKey: itemsKey, queryFn: () => api.get<{ items: ArrItem[] }>(`/api/admin/arr/${service}/items`), enabled: connected });
   const save = useMutation({
-    mutationFn: (body: { url: string; apiKey?: string }) => api.put<ServiceConfig>(`/api/admin/arr/${service}`, body),
+    mutationFn: (body: { url: string; apiKey?: string; webUrl?: string }) => api.put<ServiceConfig>(`/api/admin/arr/${service}`, body),
     onSuccess: (r) => {
-      qc.setQueryData<ArrSettings>([serverUrl, 'admin', 'arr'], (prev) => (prev ? { ...prev, [service]: { url: r.url, hasKey: r.hasKey } } : prev));
+      qc.setQueryData<ArrSettings>([serverUrl, 'admin', 'arr'], (prev) => (prev ? { ...prev, [service]: { url: r.url, hasKey: r.hasKey, webUrl: r.webUrl ?? '' } } : prev));
       void qc.invalidateQueries({ queryKey: itemsKey });
+      void qc.invalidateQueries({ queryKey: [serverUrl, 'admin', 'arr', 'link'] });
       setUrl(r.url);
+      setWebUrl(r.webUrl ?? '');
       setApiKey('');
       setVersion(r.version ?? null);
       dialog.alert('Vidalune', t(r.hasKey ? 'settings2.arr.saved' : 'settings2.arr.turnedOff'));
@@ -225,12 +229,14 @@ function ArrPanel({ service, config }: { service: ArrService; config: ServiceCon
   const list = items.data?.items ?? [];
   const shown = filterItems(list, filter);
   return (
-    <Card title={name} right={connected ? <SmallButton label={t('settings2.arr.open')} onPress={() => void Linking.openURL(config.url)} /> : undefined}>
+    <Card title={name} right={connected ? <SmallButton label={t('settings2.arr.open')} onPress={() => void Linking.openURL(arrOpensAt(config))} /> : undefined}>
       <Text style={styles.muted}>{t(service === 'sonarr' ? 'settings2.arr.sonarrDescription' : 'settings2.arr.radarrDescription')}</Text>
       <Field label={t('settings2.arr.url', { name })} value={url} onChangeText={setUrl} placeholder="http://nas:8989" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={300} />
       <Field label={t('settings2.arr.apiKey', { name })} value={apiKey} onChangeText={setApiKey} placeholder={config.hasKey ? t('settings2.service.keyKept') : ''} secureTextEntry maxLength={200} />
+      <Field label={t('settings2.arr.webUrl')} value={webUrl} onChangeText={setWebUrl} placeholder={service === 'sonarr' ? 'https://sonarr.example.com' : 'https://radarr.example.com'} keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={300} />
+      <Hint>{t('settings2.arr.webUrlHint', { name })}</Hint>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button label={t('settings2.service.save')} busy={save.isPending && save.variables?.url !== ''} disabled={!canSaveService(url, apiKey, config.hasKey)} onPress={() => save.mutate(serviceBody(url, apiKey))} />
+        <Button label={t('settings2.service.save')} busy={save.isPending && save.variables?.url !== ''} disabled={!canSaveService(url, apiKey, config.hasKey)} onPress={() => save.mutate(arrBody(url, apiKey, webUrl))} />
         {config.hasKey && <SmallButton label={t('settings2.arr.test')} busy={test.isPending} onPress={() => test.mutate()} />}
         {config.hasKey && (
           <SmallButton

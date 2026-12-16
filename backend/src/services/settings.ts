@@ -174,8 +174,9 @@ export interface ServerSettings {
   /** Seerr (optional): its address and API key; empty = not used. The key never leaves the server. */
   seerr: { url: string; apiKey: string };
   /** Sonarr/Radarr (optional): their API keys never leave the server. */
-  sonarr: { url: string; apiKey: string };
-  radarr: { url: string; apiKey: string };
+  /** `webUrl`: where a browser reaches it, when that differs from `url` (a container name in Docker). */
+  sonarr: { url: string; apiKey: string; webUrl?: string };
+  radarr: { url: string; apiKey: string; webUrl?: string };
   /** Bazarr (optional): viewers can ask it for a better subtitle; its key never leaves the server. */
   bazarr: { url: string; apiKey: string };
   /** Lidarr (optional): viewers can ask for albums; its key never leaves the server. */
