@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { dialog } from '../lib/dialog';
 import type { MusicAlbumCard, MusicArtistCard, MusicTrack } from '../lib/music';
@@ -157,7 +158,9 @@ export function RoundButton({ icon, label, onPress, size = 40, filled, active, d
 }
 
 const SLIDE_MS = 340;
-const BAR_SPACE = 72;
+/** Height of the bar itself plus the gap above it; the gap below is added to the device's safe area. */
+const BAR_SPACE = 76;
+const BAR_GAP = 12;
 
 /**
  * While music plays, a bar at the foot of the music screens (not elsewhere in the app): cover, title
@@ -168,6 +171,8 @@ export function MusicMiniBar() {
   const { current, playing, loading, problem } = useMusic();
   const { position, duration } = useMusicTime();
   const controls = useMusicControls();
+  // Stay clear of the gesture or button bar of the phone, with a gap of our own on top of it.
+  const bottom = useSafeAreaInsets().bottom + BAR_GAP;
   const [shown, setShown] = useState<MusicTrack | null>(current);
   const slide = useRef(new Animated.Value(current ? 1 : 0)).current;
   useEffect(() => {
@@ -184,7 +189,7 @@ export function MusicMiniBar() {
   return (
     <Animated.View
       pointerEvents={current ? 'auto' : 'none'}
-      style={{ height: slide.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_SPACE] }), overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.bg, paddingHorizontal: 8, paddingBottom: 8, opacity: slide }}
+      style={{ height: slide.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_SPACE + bottom] }), overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.bg, paddingHorizontal: 12, paddingBottom: bottom, opacity: slide }}
     >
       <Pressable
         accessibilityRole="button"

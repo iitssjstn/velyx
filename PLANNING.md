@@ -2407,6 +2407,16 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   release `v0.20.48` compleet (APK en `.aab` van 0.20.47, beide `.deb`'s, `setup.exe`), accountservice-image opnieuw
   gebouwd. Alleen workflow en test veranderd, dus geen nieuwe versie.
 
+## Versie 0.20.49 (muziekbalk in de app vrij van de onderrand)
+
+- Eigenaar (16 dec, screenshot van een albumpagina op de telefoon): "Onderaan is te dicht op te randen". De muziekbalk
+  (`MusicMiniBar`, `app/src/components/Music.tsx`) hield alleen 8 punten afstand en lag over de gebaren-/knoppenbalk van
+  Android. Nu komt de veilige zone van het toestel eronder (`useSafeAreaInsets().bottom`) plus 12 punten, en 12 punten
+  opzij. Alleen de app; op de telefoon te bekijken.
+- Samen met de Debian-test-fixes (ECR-images, terugval bij een Ubuntu-404, pakketten met de hand aanhangen) in PR #237.
+- Versie 0.20.49 in alle `package.json`'s, `app/app.json` (versionCode 20049) en beide lockfiles. De app verandert, dus
+  de release bouwt de APK en het `.aab`.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
