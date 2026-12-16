@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutFacts, ageLabel, episodeWatchButton, factLine, episodeFacts, initials } from './tvDetail';
+import { aboutFacts, ageLabel, videoLabel, episodeWatchButton, factLine, episodeFacts, initials } from './tvDetail';
 import { translator } from './i18n';
 import type { EpisodeSummary } from './types';
 
@@ -72,5 +72,16 @@ describe('episodeWatchButton', () => {
   });
   it('can show the state the viewer just chose, before the server answers', () => {
     expect(episodeWatchButton(ep(5), t, true).text).toBe('S01E05 markeren als niet gezien');
+  });
+});
+
+describe('videoLabel', () => {
+  it('names size and HDR like the website', () => {
+    expect(videoLabel({ width: 3840, height: 2160, videoRange: 'HDR10' })).toBe('4K HDR');
+    expect(videoLabel({ width: 3840, height: 1600, videoRange: 'DV' })).toBe('4K Dolby Vision');
+    expect(videoLabel({ width: 1920, height: 1080, videoRange: 'HLG' })).toBe('1080p HLG');
+    expect(videoLabel({ width: 1920, height: 800, videoRange: 'SDR' })).toBe('1080p');
+    expect(videoLabel({ width: null, height: null, videoRange: null })).toBeNull();
+    expect(videoLabel(undefined)).toBeNull();
   });
 });

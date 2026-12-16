@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cycleRepeat, emptyQueue, enqueue, musicSource, nextIndex, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicPlayback, type MusicTrack } from './music';
+import { cycleRepeat, musicGreeting, quickPicks, emptyQueue, enqueue, musicSource, nextIndex, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
 
 const track = (id: number, extra: Partial<MusicTrack> = {}): MusicTrack => ({
   id, title: `Track ${id}`, artist: 'Artist', artistId: 1, albumId: 1, album: 'Album', disc: 1, number: id, durationSec: 200,
@@ -113,5 +113,21 @@ describe('where a track plays from', () => {
     const endpoints = [{ type: 'lan', url: 'https://abc-home.media.vidalune.com:32400' }, { type: 'public', url: 'https://abc.media.vidalune.com:32400' }];
     await expect(musicSource(info(endpoints, true), 'https://app.vidalune.com', fetchImpl as unknown as typeof fetch)).resolves.toContain('abc-home');
     await expect(musicSource(info(endpoints, false), 'https://app.vidalune.com', fetchImpl as unknown as typeof fetch)).rejects.toThrow('direct');
+  });
+});
+
+describe('music overview', () => {
+  it('greets by the time of day', () => {
+    expect(musicGreeting(8)).toBe('music.greetMorning');
+    expect(musicGreeting(12)).toBe('music.greetAfternoon');
+    expect(musicGreeting(20)).toBe('music.greetEvening');
+    expect(musicGreeting(2)).toBe('music.greetNight');
+    expect(musicGreeting(5)).toBe('music.greetMorning');
+  });
+
+  it('quick picks: played first, then added, each album once, at most the maximum', () => {
+    const album = (id: number) => ({ id, title: `A${id}` }) as MusicAlbumCard;
+    expect(quickPicks([album(1), album(2)], [album(2), album(3)]).map((a) => a.id)).toEqual([1, 2, 3]);
+    expect(quickPicks([], [1, 2, 3, 4, 5].map(album), 4).map((a) => a.id)).toEqual([1, 2, 3, 4]);
   });
 });

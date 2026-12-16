@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ListMusic, LoaderCircle, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronUp, Infinity as KeepPlaying, ListMusic, LoaderCircle, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { useT } from '../../i18n';
 import { trackTime } from '../../lib/music';
 import { inMusicSection, useOptionalMusicPlayer, type MusicPlayer } from '../../lib/music-player';
 import { Cover } from './Cover';
+import { NowPlaying } from './NowPlaying';
 
 const round = 'grid place-items-center rounded-full transition-colors disabled:opacity-40';
 
@@ -21,6 +22,7 @@ export function MusicBar() {
 function Bar({ player }: { player: MusicPlayer }) {
   const { t } = useT();
   const [queueOpen, setQueueOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const track = player.current!;
   const { queue } = player;
   const duration = player.duration || track.durationSec || 0;
@@ -30,6 +32,7 @@ function Bar({ player }: { player: MusicPlayer }) {
 
   return (
     <>
+      {full && <NowPlaying player={player} onClose={() => setFull(false)} />}
       {queueOpen && (
         <section aria-label={t('music.queue')} className="fixed right-2 bottom-[5.75rem] z-40 flex max-h-[60vh] w-[min(24rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl sm:right-4">
           <header className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -72,11 +75,18 @@ function Bar({ player }: { player: MusicPlayer }) {
           style={{ ['--fill' as string]: `${duration ? (player.position / duration) * 100 : 0}%` }}
         />
         <div className="mx-auto flex h-[5.25rem] max-w-[100rem] items-center gap-3 px-3 sm:gap-4 sm:px-6">
-          <Link to={`/music/albums/${track.albumId}`} className="shrink-0" title={track.album}>
-            <Cover src={track.cover} title={track.album} className="size-14 shadow-glow" />
-          </Link>
+          <button type="button" onClick={() => { setQueueOpen(false); setFull(true); }} aria-label={t('music.openNowPlaying')} title={t('music.openNowPlaying')} className="group/cover relative shrink-0 rounded-lg focus-visible:outline-accent">
+            <Cover src={track.cover} title={track.album} className="size-14 shadow-glow transition-transform group-hover/cover:scale-105" />
+            <span className="absolute inset-0 grid place-items-center rounded-lg bg-bg/50 opacity-0 transition-opacity group-hover/cover:opacity-100" aria-hidden><ChevronUp className="size-5" /></span>
+          </button>
           <div className="min-w-0 flex-1 sm:flex-none sm:basis-64 lg:basis-80">
             <p className="truncate text-sm font-semibold">{track.title}</p>
+            {player.radio && (
+              <p className="flex items-center gap-1 truncate text-[0.7rem] font-medium tracking-wide text-accent uppercase">
+                <Radio className="size-3 shrink-0" aria-hidden />
+                {t('music.radio')}
+              </p>
+            )}
             <p className="truncate text-xs text-muted">
               <Link to={`/music/artists/${track.artistId}`} className="hover:text-ink hover:underline">{track.artist}</Link>
               {' · '}
@@ -91,12 +101,13 @@ function Bar({ player }: { player: MusicPlayer }) {
             <button type="button" onClick={player.toggle} aria-label={player.playing ? t('music.pause') : t('music.resume')} title={player.playing ? t('music.pause') : t('music.resume')} className={`${round} size-12 bg-button text-button-ink shadow-glow hover:bg-button-strong`}>
               {player.loading ? <LoaderCircle className="size-5 animate-spin" /> : player.playing ? <Pause className="size-5" fill="currentColor" /> : <Play className="size-5 translate-x-px" fill="currentColor" />}
             </button>
-            <button type="button" onClick={player.next} disabled={queue.index >= queue.tracks.length - 1 && queue.repeat === 'off'} aria-label={t('music.next')} title={t('music.next')} className={`${round} size-10 text-ink hover:bg-raised`}><SkipForward className="size-5" fill="currentColor" /></button>
+            <button type="button" onClick={player.next} disabled={queue.index >= queue.tracks.length - 1 && queue.repeat === 'off' && !player.autoplay && !player.radio} aria-label={t('music.next')} title={t('music.next')} className={`${round} size-10 text-ink hover:bg-raised`}><SkipForward className="size-5" fill="currentColor" /></button>
             <button type="button" onClick={player.cycleRepeat} aria-label={repeatLabel} title={repeatLabel} className={`${round} hidden size-9 sm:grid ${queue.repeat !== 'off' ? 'text-accent' : 'text-muted hover:text-ink'}`}><RepeatIcon className="size-4" /></button>
             <span className="ml-2 hidden text-xs text-muted tabular-nums lg:inline">{trackTime(player.position)} / {trackTime(duration)}</span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:basis-64 sm:justify-end lg:basis-80">
+            <button type="button" onClick={player.toggleAutoplay} aria-pressed={player.autoplay} aria-label={player.autoplay ? t('music.autoplayOn') : t('music.autoplayOff')} title={player.autoplay ? t('music.autoplayOn') : t('music.autoplayOff')} className={`${round} size-9 ${player.autoplay ? 'text-accent' : 'text-muted hover:text-ink'}`}><KeepPlaying className="size-4" /></button>
             <button type="button" onClick={player.toggleMute} aria-label={player.muted ? t('music.unmute') : t('music.mute')} title={player.muted ? t('music.unmute') : t('music.mute')} className={`${round} hidden size-9 text-muted hover:text-ink md:grid`}>
               {player.muted || player.volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </button>

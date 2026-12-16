@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Api } from './api';
 import { MESSAGES } from './i18n';
-import { albumLine, canAsk, contactOk, markAsked, resultMark, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
+import { createApi } from './api';
+import { discoveryApi, discoveryTitle, perWeekChoices, PER_WEEK_CHOICES, notOnServer, albumLine, canAsk, contactOk, markAsked, resultMark, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
 describe('music requests', () => {
+  it('leaves out what is on the server already, for the search at the top of Music', () => {
+    const list = [result({ mbid: 'a' }), result({ mbid: 'b', here: true }), result({ mbid: 'c', requested: 'pending' })];
+    expect(notOnServer(list).map((r) => r.mbid)).toEqual(['a', 'c']);
+  });
+
   it('asks the server at the same addresses as the website', async () => {
     const api = { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})), del: vi.fn(async () => ({})) } as unknown as Api;
     const r = musicRequestsApi(api);
@@ -72,5 +78,34 @@ describe('music requests', () => {
     expect(contactOk('me')).toBe(false);
     expect(contactOk('me@example')).toBe(false);
     expect(contactOk('')).toBe(false);
+  });
+});
+
+describe('new music from ListenBrainz', () => {
+  it('keeps a saved weekly limit that is not one of the choices', () => {
+    expect(perWeekChoices(10)).toBe(PER_WEEK_CHOICES);
+    expect(perWeekChoices(7)).toEqual([3, 5, 7, 10, 20, 30, 50]);
+  });
+
+  it('names a suggestion by its album, or the artist without one', () => {
+    expect(discoveryTitle({ title: 'Low Tide', artist: 'Mara Vale' })).toBe('Low Tide');
+    expect(discoveryTitle({ title: null, artist: 'Mara Vale' })).toBe('Mara Vale');
+  });
+
+  it('asks the admin routes of the server', async () => {
+    const calls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(url)} ${init?.body ?? ''}`.trim());
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const lb = discoveryApi(createApi({ baseUrl: 'https://s.example.com', token: 't', userAgent: 'x', fetchImpl }));
+    await lb.send(4);
+    await lb.dismiss(4);
+    await lb.save({ enabled: true, discover: 'suggest', perWeek: 5 });
+    expect(calls).toEqual([
+      'POST https://s.example.com/api/admin/music/discoveries/4/send {}',
+      'POST https://s.example.com/api/admin/music/discoveries/4/dismiss {}',
+      'PUT https://s.example.com/api/admin/listenbrainz {"enabled":true,"discover":"suggest","perWeek":5}',
+    ]);
   });
 });

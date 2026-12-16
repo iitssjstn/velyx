@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicPlayback, type MusicTrack } from './music';
+import { appendRadio, musicGreeting, queuedIds, quickPicks, wantsMore, albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
 import { createApi } from './api';
 
 const track = (id: number, extra: Partial<MusicTrack> = {}): MusicTrack => ({
@@ -177,5 +177,47 @@ describe('discs', () => {
     const groups = discGroups([track(1, { disc: 1 }), track(2, { disc: 1 }), track(3, { disc: 2 })]);
     expect(groups.map((g) => [g.disc, ids(g.tracks)])).toEqual([[1, [1, 2]], [2, [3]]]);
     expect(discGroups([track(1, { disc: null }), track(2, { disc: null })])).toHaveLength(1);
+  });
+});
+
+describe('music radio', () => {
+  it('asks for more near the end of the list, only when it should keep playing and not on repeat', () => {
+    const q = playList(emptyQueue, list, 3);
+    expect(wantsMore(q, true)).toBe(true);
+    expect(wantsMore(q, false)).toBe(false);
+    expect(wantsMore({ ...q, repeat: 'all' }, true)).toBe(false);
+    expect(wantsMore(playList(emptyQueue, list, 1), true)).toBe(false);
+    expect(wantsMore(emptyQueue, true)).toBe(false);
+  });
+
+  it('adds only new, playable radio tracks at the end', () => {
+    const q = playList(emptyQueue, list, 1);
+    const more = appendRadio(q, [track(2), track(5), track(6, { playable: false })]);
+    expect(ids(more.tracks)).toEqual([1, 2, 3, 4, 5]);
+    expect(more.index).toBe(q.index);
+    expect(appendRadio(q, [track(1)])).toBe(q);
+    expect(queuedIds(more)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('asks the server for a radio with what was played already', async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? 'null')) });
+      return new Response(JSON.stringify({ tracks: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const music = musicApi(createApi({ baseUrl: 'https://s.example.com', token: 't', userAgent: 'x', fetchImpl }));
+    await music.radio({ kind: 'artist', id: 3 });
+    await music.radio({ kind: 'track', id: 7 }, [1, 2]);
+    expect(calls).toEqual([
+      { url: 'https://s.example.com/api/music/radio', body: { kind: 'artist', id: 3, count: 20 } },
+      { url: 'https://s.example.com/api/music/radio', body: { kind: 'track', id: 7, count: 20, exclude: [1, 2] } },
+    ]);
+  });
+
+  it('greets by the time of day and picks albums for the top', () => {
+    expect([musicGreeting(8), musicGreeting(14), musicGreeting(21), musicGreeting(3)]).toEqual(['music.greetMorning', 'music.greetAfternoon', 'music.greetEvening', 'music.greetNight']);
+    const album = (id: number) => ({ id, title: `A${id}` }) as MusicAlbumCard;
+    expect(quickPicks([album(1), album(2)], [album(2), album(3)]).map((a) => a.id)).toEqual([1, 2, 3]);
+    expect(quickPicks([], [1, 2, 3, 4, 5, 6, 7].map(album)).map((a) => a.id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

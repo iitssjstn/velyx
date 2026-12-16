@@ -79,6 +79,7 @@ function TranscodingPanel({ d, queryKey }: { d: TranscodingState; queryKey: unkn
           options={[{ value: 'auto' as const, label: t('settings2.transcoding.auto') }, ...ENCODERS.map((e) => ({ value: e, label: t(`settings2.transcoding.encoders.${e}`), note: note(e) }))]}
         />
         <Hint>{t('settings2.transcoding.encoderHint')}</Hint>
+        {d.support && d.support.toneMap !== undefined ? <Hint>{t(d.support.toneMap ? 'settings2.transcoding.toneMap' : 'settings2.transcoding.noToneMap')}</Hint> : null}
       </View>
       <Field label={t('settings2.transcoding.limit')} value={form.limit} placeholder={t('settings2.transcoding.noLimit')} keyboardType="number-pad" maxLength={3} onChangeText={(v) => setForm({ ...form, limit: v })} />
       <Hint>{t('settings2.transcoding.limitHint')}</Hint>

@@ -68,6 +68,8 @@ export const server = {
     works: 'works',
     notFound: 'not found',
     noKeyframes: 'runs, but cannot cut the stream into pieces',
+    toneMap: 'HDR films are tone mapped to SDR when converted, so the colours look right on any screen.',
+    noToneMap: 'This FFmpeg cannot tone map HDR (no zscale): converted HDR films look flat. The Docker image, the .deb and Windows include it.',
     encoderHint: 'Graphics hardware must be passed to Docker (see the README: "Video conversion").',
     limit: 'At most at once',
     noLimit: 'No limit',

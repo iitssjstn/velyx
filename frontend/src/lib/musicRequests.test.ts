@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canAsk, markAsked, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
+import { notOnServer, canAsk, markAsked, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
 describe('music requests', () => {
+  it('leaves out what is on the server already, for the search at the top of Music', () => {
+    const list = [result({ mbid: 'a' }), result({ mbid: 'b', here: true }), result({ mbid: 'c', requested: 'pending' })];
+    expect(notOnServer(list).map((r) => r.mbid)).toEqual(['a', 'c']);
+  });
+
   it('offers to ask only for what is not here or asked for (a failed one may be asked again)', () => {
     expect(canAsk(result({}))).toBe(true);
     expect(canAsk(result({ here: true }))).toBe(false);

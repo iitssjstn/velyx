@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Disc3, Download, Plus, Search, X } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
-import { markAsked, musicRequestsApi, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState, type ResultMark } from '../../lib/musicRequests';
+import { markAsked, musicRequestsApi, notOnServer, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState, type ResultMark } from '../../lib/musicRequests';
 import { Button } from '../Button';
 import { DownloadBar } from '../Discover';
 import { ConfirmModal } from '../Modal';
@@ -42,6 +42,58 @@ function ResultBadge({ mark }: { mark: NonNullable<ResultMark> }) {
   );
 }
 
+/**
+ * Albums Lidarr finds for a search, each with a button to ask for it (or where it stands). Used by
+ * Music → Requests and by the search at the top of Music, so searching and asking are one thing.
+ * `skipHere` leaves out what is on the server already (the library results above show it).
+ */
+export function RequestResults({ q, skipHere = false }: { q: string; skipHere?: boolean }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const search = useQuery({ queryKey: ['music', 'requests', 'search', q], queryFn: () => musicRequestsApi.search(q), enabled: q.length >= 2 });
+  const ask = useMutation({
+    mutationFn: (r: MusicRequestResult) => musicRequestsApi.ask(r.mbid),
+    onSuccess: (made, r) => {
+      // The button turns into the request's state at once, before the search comes back.
+      qc.setQueryData<{ results: MusicRequestResult[] }>(['music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
+      if (made.state === 'failed') toast.error(made.error ?? t('musicConnections.states.failed'));
+      else toast.success(made.state === 'approved' ? t('musicConnections.sentInstant') : t('musicConnections.sent'));
+    },
+    onError: (e) => toast.error(e),
+    // Also after an error: a request that went through slowly, or one made elsewhere, shows its state.
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['music', 'requests'] }),
+  });
+
+  if (q.length < 2) return null;
+  if (search.isPending) return <div className="grid place-items-center py-8"><Spinner /></div>;
+  if (search.isError) return <ErrorState error={search.error} onRetry={() => void search.refetch()} />;
+  const results = skipHere ? notOnServer(search.data.results) : search.data.results;
+  if (results.length === 0) return <p className="text-sm text-muted">{t('musicConnections.noResults')}</p>;
+  return (
+    <ul className="panel divide-y divide-line/60" aria-label={t('musicConnections.resultsLabel')}>
+      {results.map((r) => (
+        <li key={r.mbid} className="flex items-center gap-4 p-3">
+          <Sleeve cover={r.cover} title={r.title} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium">{r.title}</p>
+            <p className="truncate text-xs text-muted">{[r.artist, r.year, r.type].filter(Boolean).join(' · ')}</p>
+          </div>
+          {(() => {
+            const mark = resultMark(r);
+            return mark ? (
+              <ResultBadge mark={mark} />
+            ) : (
+              <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} loading={ask.isPending && ask.variables?.mbid === r.mbid} onClick={() => ask.mutate(r)} aria-label={`${t('musicConnections.ask')}: ${r.title}`}>
+                {t('musicConnections.ask')}
+              </Button>
+            );
+          })()}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Music → Requests: find an album through Lidarr and ask for it; the requests made, with how far Lidarr is. */
 export function MusicRequests({ instant }: { instant: boolean }) {
   const { t } = useT();
@@ -55,7 +107,6 @@ export function MusicRequests({ instant }: { instant: boolean }) {
     return () => clearTimeout(timer);
   }, [typed]);
 
-  const search = useQuery({ queryKey: ['music', 'requests', 'search', q], queryFn: () => musicRequestsApi.search(q), enabled: q.length >= 2 });
   const list = useQuery({
     queryKey: ['music', 'requests', 'list'],
     queryFn: musicRequestsApi.list,
@@ -63,18 +114,6 @@ export function MusicRequests({ instant }: { instant: boolean }) {
   });
   const refresh = () => void qc.invalidateQueries({ queryKey: ['music', 'requests'] });
 
-  const ask = useMutation({
-    mutationFn: (r: MusicRequestResult) => musicRequestsApi.ask(r.mbid),
-    onSuccess: (made, r) => {
-      // The button turns into the request's state at once, before the search comes back.
-      qc.setQueryData<{ results: MusicRequestResult[] }>(['music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
-      if (made.state === 'failed') toast.error(made.error ?? t('musicConnections.states.failed'));
-      else toast.success(made.state === 'approved' ? t('musicConnections.sentInstant') : t('musicConnections.sent'));
-    },
-    onError: (e) => toast.error(e),
-    // Also after an error: a request that went through slowly, or one made elsewhere, shows its state.
-    onSettled: refresh,
-  });
   const cancel = useMutation({
     mutationFn: (r: MusicRequest) => musicRequestsApi.cancel(r.id),
     onSuccess: () => { toast.success(t('musicConnections.cancelled')); refresh(); },
@@ -101,34 +140,7 @@ export function MusicRequests({ instant }: { instant: boolean }) {
           <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t('musicConnections.searchPlaceholder')} aria-label={t('musicConnections.searchPlaceholder')} className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm placeholder:text-faint focus:border-accent focus:outline-none" />
         </label>
         <p className="text-xs text-faint">{instant ? t('musicConnections.instantHint') : t('musicConnections.approvalHint')}</p>
-        {q.length >= 2 && (
-          search.isPending ? <div className="grid place-items-center py-8"><Spinner /></div>
-          : search.isError ? <ErrorState error={search.error} onRetry={() => void search.refetch()} />
-          : search.data.results.length === 0 ? <p className="text-sm text-muted">{t('musicConnections.noResults')}</p>
-          : (
-            <ul className="panel divide-y divide-line/60" aria-label={t('musicConnections.searchPlaceholder')}>
-              {search.data.results.map((r) => (
-                <li key={r.mbid} className="flex items-center gap-4 p-3">
-                  <Sleeve cover={r.cover} title={r.title} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{r.title}</p>
-                    <p className="truncate text-xs text-muted">{[r.artist, r.year, r.type].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  {(() => {
-                    const mark = resultMark(r);
-                    return mark ? (
-                      <ResultBadge mark={mark} />
-                    ) : (
-                      <Button size="sm" variant="secondary" icon={<Plus className="size-4" />} loading={ask.isPending && ask.variables?.mbid === r.mbid} onClick={() => ask.mutate(r)} aria-label={`${t('musicConnections.ask')}: ${r.title}`}>
-                        {t('musicConnections.ask')}
-                      </Button>
-                    );
-                  })()}
-                </li>
-              ))}
-            </ul>
-          )
-        )}
+        <RequestResults q={q} />
         {typed.trim().length === 1 && <p className="text-xs text-faint">{t('musicConnections.searchHint')}</p>}
       </section>
 

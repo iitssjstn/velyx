@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import {
   NoMusicEndpointError,
+  appendRadio,
   countsAsPlayed,
   cycleRepeat,
   emptyQueue,
@@ -11,11 +13,14 @@ import {
   playList as playListFrom,
   previousIndex,
   previousRestarts,
+  queuedIds,
   removeAt as removeFromQueue,
   toggleShuffle as shuffleQueue,
   trackSource,
+  wantsMore,
   type MusicTrack,
   type QueueState,
+  type RadioSeed,
 } from '../lib/music';
 import { useSession } from '../lib/session';
 import { TV } from './screen';
@@ -34,7 +39,11 @@ export interface MusicState {
   /** Finding the server's address or buffering. */
   loading: boolean;
   /** Why the current track does not play, as a key of the translations. */
-  problem: 'music.cannotPlay' | 'music.directRequired' | null;
+  problem: 'music.cannotPlay' | 'music.directRequired' | 'music.radioEmpty' | null;
+  /** What the radio plays from, while a radio plays. */
+  radio: RadioSeed | null;
+  /** "Keep playing similar music" at the end of a list (remembered on this device). */
+  autoplay: boolean;
 }
 
 export interface MusicTime {
@@ -54,9 +63,14 @@ export interface MusicControls {
   toggleShuffle(): void;
   cycleRepeat(): void;
   stop(): void;
+  /** Plays a radio from a track, album or artist: tracks from the library that fit, endlessly. */
+  startRadio(seed: RadioSeed): Promise<void>;
+  toggleAutoplay(): void;
 }
 
-const StateContext = createContext<MusicState>({ queue: emptyQueue, current: null, playing: false, loading: false, problem: null });
+const AUTOPLAY_KEY = 'vidalune.music.autoplay';
+
+const StateContext = createContext<MusicState>({ queue: emptyQueue, current: null, playing: false, loading: false, problem: null, radio: null, autoplay: true });
 const TimeContext = createContext<MusicTime>({ position: 0, duration: 0 });
 const ControlsContext = createContext<MusicControls | null>(null);
 
@@ -94,6 +108,19 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   // What was heard of this track (not where it is: a seek does not count), for "played".
   const heard = useRef({ sec: 0, last: 0, reported: false });
   const finishedRef = useRef<() => void>(() => undefined);
+  const [radio, setRadio] = useState<RadioSeed | null>(null);
+  const radioRef = useRef(radio);
+  radioRef.current = radio;
+  const [autoplay, setAutoplay] = useState(true);
+  // Asking the radio for more (one question at a time), and whether the list ended while it was asked.
+  const fetching = useRef(false);
+  const endedWaiting = useRef(false);
+
+  useEffect(() => {
+    void SecureStore.getItemAsync(AUTOPLAY_KEY)
+      .then((saved) => setAutoplay(saved !== '0'))
+      .catch(() => undefined);
+  }, []);
 
   const player = useCallback(() => {
     if (!playerRef.current) {
@@ -180,7 +207,46 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     [load],
   );
 
-  finishedRef.current = () => goTo(queueRef.current, nextIndex(queueRef.current, true));
+  const keepPlaying = autoplay || radio !== null;
+  const keepRef = useRef(keepPlaying);
+  keepRef.current = keepPlaying;
+  finishedRef.current = () => {
+    const next = nextIndex(queueRef.current, true);
+    // The end of the list while more is on its way: the next track starts once it is there.
+    if (next === null && keepRef.current && fetching.current) {
+      endedWaiting.current = true;
+      return;
+    }
+    goTo(queueRef.current, next);
+  };
+
+  // Radio, or "keep playing" at the end of a list: more tracks that fit come in before the list runs out.
+  const more = useCallback(async () => {
+    const q = queueRef.current;
+    const track = q.tracks[q.index];
+    if (!track || fetching.current) return;
+    fetching.current = true;
+    try {
+      const seed = radioRef.current ?? { kind: 'track' as const, id: track.id };
+      const { tracks } = await music.radio(seed, queuedIds(queueRef.current));
+      if (!tracks.length) return;
+      const state = appendRadio(queueRef.current, tracks);
+      setQueue(state);
+      queueRef.current = state;
+      if (endedWaiting.current) {
+        endedWaiting.current = false;
+        goTo(state, Math.min(state.index + 1, state.tracks.length - 1));
+      }
+    } catch {
+      // Not now (offline, server busy): tried again at the next track.
+    } finally {
+      fetching.current = false;
+    }
+  }, [music, goTo]);
+  useEffect(() => {
+    if (wantsMore(queue, keepPlaying)) void more();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when another track plays or the queue changes
+  }, [queue.index, queue.tracks.length, queue.repeat, keepPlaying]);
 
   const stop = useCallback(() => {
     loadId.current++;
@@ -192,6 +258,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       p.replace(null);
     }
     setQueue(emptyQueue);
+    setRadio(null);
+    endedWaiting.current = false;
     setPlaying(false);
     setLoading(false);
     setProblem(null);
@@ -222,6 +290,8 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         const state = playListFrom(base, tracks, startId);
         if (state === base) return;
         const track = state.tracks[state.index];
+        setRadio(null);
+        endedWaiting.current = false;
         setQueue(state);
         if (track) void load(track);
       },
@@ -259,13 +329,40 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       toggleShuffle: () => setQueue(shuffleQueue(queueRef.current)),
       cycleRepeat: () => setQueue({ ...queueRef.current, repeat: cycleRepeat(queueRef.current.repeat) }),
       stop,
+      startRadio: async (seed) => {
+        setProblem(null);
+        setLoading(true);
+        try {
+          const { tracks } = await music.radio(seed);
+          const first = tracks.find((t) => t.playable);
+          if (!first) {
+            setLoading(false);
+            setProblem('music.radioEmpty');
+            return;
+          }
+          const state = playListFrom({ ...queueRef.current, shuffle: false, repeat: 'off' }, tracks, first.id);
+          endedWaiting.current = false;
+          setRadio(seed);
+          setQueue(state);
+          void load(first);
+        } catch (err) {
+          setLoading(false);
+          setProblem('music.cannotPlay');
+          throw err;
+        }
+      },
+      toggleAutoplay: () =>
+        setAutoplay((on) => {
+          void SecureStore.setItemAsync(AUTOPLAY_KEY, on ? '0' : '1').catch(() => undefined);
+          return !on;
+        }),
     }),
-    [goTo, load, stop],
+    [goTo, load, stop, music],
   );
 
   const state = useMemo<MusicState>(
-    () => ({ queue, current: queue.tracks[queue.index] ?? null, playing, loading, problem }),
-    [queue, playing, loading, problem],
+    () => ({ queue, current: queue.tracks[queue.index] ?? null, playing, loading, problem, radio, autoplay }),
+    [queue, playing, loading, problem, radio, autoplay],
   );
 
   return (

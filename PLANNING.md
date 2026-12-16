@@ -2237,10 +2237,78 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   de muziekpagina's (`inMusicSection`); daarbuiten speelt de muziek door en toont de link Muziek in het menu een klein
   icoon (website). App: de balk staat niet meer boven de tabbladen, alleen op de muziekschermen; de knop Muziek op Home
   toont het icoon. Test `Music.test.tsx` (balk weg op Home, muziek speelt door, terug bij Muziek).
-- **Volgende versie 0.20.43: muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
+- **Daarna (0.20.44, was 0.20.43): muziekradio en meegroeien via Lidarr** (eigenaar 14 dec: allebei in één keer; "Opslag
   neemt het toch niet veel in"). Radio uit de eigen bibliotheek (Radio starten, vanzelf doorspelen), vergelijkbare
   artiesten via ListenBrainz (door de beheerder aan te zetten, rechtstreeks van de server), voorstellen en automatisch
-  naar Lidarr met een ruime limiet per week. In aanbouw.
+  naar Lidarr met een ruime limiet per week. In aanbouw (lokaal), gepauzeerd op verzoek van de eigenaar (15 dec).
+
+## Versie 0.20.43 (muziek zoeken ook buiten de server)
+
+- Eigenaar (15 dec): "de search balk moet eigenlijk ook de muziek zoeken die nog niet op je server staat zodat het een
+  geheel iets wordt". De zoekbalk bovenaan Muziek (website en app) zoekt nu ook via Lidarr: eerst wat in de
+  bibliotheek staat (albums, artiesten, nummers, meteen), daaronder "Nog niet op de server" met de albums die Lidarr
+  vindt, elk met de knop Aanvragen of waar het staat (aangevraagd, Lidarr haalt het op). Wat al op de server staat
+  wordt daar weggelaten (`notOnServer`). Alleen met Lidarr gekoppeld en voor wie mag aanvragen; anders zoekt hij alleen
+  in de bibliotheek en vraagt Lidarr niets. De lijst met knop is één onderdeel (`RequestResults`, website
+  `components/music/MusicRequests.tsx`, app `components/RequestResults.tsx`), ook gebruikt door Muziek > Aanvragen.
+  Server ongewijzigd. Tv heeft nog geen muziek.
+- Tests: website `MusicRequests.test.tsx` (zoeken bovenaan vindt en vraagt aan, zonder Lidarr geen vraag aan Lidarr),
+  `musicRequests.test.ts` (website en app). Frontend 552, app 557 tests; typechecks en lint (0 fouten, 4 bekende
+  waarschuwingen) slagen.
+- Versie 0.20.43 in alle `package.json`'s, `app/app.json` (versionCode 20043) en beide lockfiles. Website en app
+  veranderen. 0.20.42 (PR #231) gemerged door de eigenaar (15 dec); release `v0.20.42` compleet (APK, `.aab`, beide
+  `.deb`'s, `setup.exe`). Daarna gepusht als PR voor 0.20.43.
+
+## Versie 0.20.44 (muziekradio, meegroeien via Lidarr, Spotify-gevoel)
+
+- Eigenaar (14 dec): radio uit de eigen bibliotheek én meegroeien via Lidarr in één keer; 15 dec: "De muziek moet net
+  als spotify aanvoelen" (eigen ontwerp, niets overnemen van logo, merk of uiterlijk); begonnen 16 dec 10:00 zoals
+  afgesproken. Website en app gelijk.
+- **Radio** (server): `POST /api/music/radio` (`kind` track/album/artist, `id`, `exclude`, `count`; ingelogd, Zod
+  strikt, alleen bibliotheken waar de kijker bij kan): nummers van dezelfde artiest, vergelijkbare artiesten
+  (ListenBrainz, als dat aanstaat), zelfde genre en tijd, nooit wat al in de wachtrij staat. Het overzicht geeft
+  `radioArtists` (meest beluisterd). Migratie `0044_music_radio`.
+- **Doorspelen**: "Blijf vergelijkbare muziek spelen" (standaard aan, onthouden per browser/toestel): raakt een wachtrij,
+  album of radio bijna op, dan haalt de speler er nieuwe nummers bij (`wantsMore`, `appendRadio`).
+- **ListenBrainz en nieuwe muziek** (Beheer > Koppelingen > ListenBrainz, website en app, alleen beheerder; vraagt
+  rechtstreeks vanaf de server, niets via vidalune.com; alleen met Lidarr): uit, voorstellen of automatisch naar Lidarr,
+  met een limiet per week. Voorstellen onder Muziek > Aanvragen > Nieuwe muziek (versturen of overslaan).
+  `/api/admin/listenbrainz`, `/api/admin/music/discoveries` (lijst, `run`, `:id/send`, `:id/dismiss`; Zod, auditlog).
+- **Spotify-gevoel** (eigen ontwerp): overzicht met begroeting, tot 6 snelkeuzes en "Radio voor jou"; ronde knoppen op
+  album- en artiestpagina (grote afspeelknop, willekeurig, radio, hartje); website: hoes in de balk opent een speler
+  over het hele scherm met grote hoes en wachtrij, pagina's vooraf ophalen bij muis-over; app: volle speler met
+  vervaagde hoes erachter, "Radio" in de kop, de schakelaar doorspelen bij de wachtrij, "Radio starten" bij een nummer.
+- Tests (backend 874, frontend 560, cloud 253, app 564; typechecks en lint 0 fouten): backend `music-radio.test.ts`, website `Music.test.tsx`, `lib/music.test.ts`, `ListenBrainzSettings.test.tsx`,
+  app `music.test.ts`, `musicRequests.test.ts`. Niet tegen een echte ListenBrainz of Lidarr getest; op de eigen server te
+  bevestigen.
+- Versie 0.20.44 in alle `package.json`'s, `app/app.json` (versionCode 20044) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt. Eigenaar (16 dec): "Zorg dat het in 1 pr terecht komt zodat het makkelijker is om te
+  mergen": 0.20.43, 0.20.44 en 0.20.45 (HDR) staan samen in PR #232 en worden één release als 0.20.45.
+
+## Versie 0.20.45 (HDR: tone mapping naar SDR bij omzetten)
+
+- Eigenaar (15 dec): "We moeten ook HDR toevoegen voor de volgende update"; begonnen 16 dec om 10:00 zoals afgesproken.
+  0.20.43 (muziekzoeken) en 0.20.44 (radio) zijn van de muziekthread; deze versie is 0.20.45.
+- Wat er al was: HDR10/HLG/Dolby Vision herkennen bij de scan (`videoRange`), filter en slimme collectie HDR, "4K HDR" op
+  de filmpagina van de website, waarschuwingen. HDR die een apparaat zelf speelt (direct of omgepakt) bleef al ongemoeid.
+  Wat ontbrak: bij omzetten (H.264 8-bit) ging HDR zonder tone mapping, en bleef het als HDR gemarkeerd: flets beeld.
+- **Tone mapping** (`toneMapFilter`/`toneMapped`/`encodeFor` in `playback/transcode.ts`): zscale naar lineair licht, BT.709,
+  Hable, terug naar 8-bit BT.709; de bron (PQ of HLG) staat er met naam in. Uitvoer gemarkeerd als BT.709. Bij VAAPI vóór de
+  upload, bij een lagere kwaliteit eerst verkleinen (minder werk). Geldt voor live omzetten (stream en HLS), kwaliteit omlaag
+  en kopieën van de optimizer. `detectEncoders` test het (`toneMap` in de status); zonder zscale blijft het als voorheen.
+  De speler zegt "HDR met tone mapping naar SDR" in plaats van de waarschuwing over flets beeld.
+- Beheer > Afspelen (website en app) zegt of tone mapping op deze server werkt.
+- Kopieën van HDR-films die nog als HDR gemarkeerd zijn (dus zonder tone mapping gemaakt) heten "Verouderd" zolang de server
+  kan tone mappen; opnieuw maken in Beheer > Optimalisatie. Ze worden niet meer voor afspelen gekozen.
+- App (telefoon en tv): "4K HDR" / "4K Dolby Vision" in de feitenregel van de filmpagina, zoals de website (`videoLabel`).
+- Niet gedaan: Dolby Vision profiel 5 (geen HDR10-basislaag) goed omzetten (vraagt libplacebo, niet in FFmpeg 5.1);
+  tone mapping op de grafische kaart (`tonemap_vaapi`, alleen Intel): nu op de processor, zwaar bij 4K.
+- Tests: `backend/test/hdr.test.ts` (filters, volgorde, SDR ongemoeid, echte FFmpeg: HDR10-film naar Firefox geeft H.264
+  BT.709; faalt op de oude code: bleef smpte2084/bt2020), `optimization.test.ts` (oude kopie verouderd), app `videoLabel`.
+  Server 869, website 549, app 557 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
+- Versie 0.20.45 in alle `package.json`'s, `app/app.json` (versionCode 20045) en beide lockfiles. Server, website en app
+  veranderen. Samengevoegd in PR #232 met 0.20.43 en 0.20.44 (één release).
+- Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
 ## Versie 0.19.11
 

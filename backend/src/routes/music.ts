@@ -8,6 +8,7 @@ import type { AppContext } from '../app.js';
 import { requireUser } from '../app.js';
 import { libraries, musicAlbums, musicArtists, musicFavorites, musicPlays, musicTracks } from '../db/schema.js';
 import { scopeCondition } from '../services/access.js';
+import { genresOf, radioPick, type RadioCandidate, type RadioSeed } from '../services/music-radio.js';
 import { directEndpoints, makeRemoteGate } from '../services/direct-endpoints.js';
 import { signPlaybackJwt, playbackJwtExpiresAt } from '../services/cast.js';
 import { resolveMediaPath } from '../services/paths.js';
@@ -52,6 +53,15 @@ const streamQuery = z
   .strict();
 const favoriteParams = z.object({ kind: z.enum(['track', 'album', 'artist']), id: z.coerce.number().int().positive() }).strict();
 const playBody = z.object({ trackId: z.number().int().positive() }).strict();
+const radioBody = z
+  .object({
+    kind: z.enum(['track', 'album', 'artist']),
+    id: z.number().int().positive(),
+    /** Tracks already in the queue: not picked again. */
+    exclude: z.array(z.number().int().positive()).max(500).optional(),
+    count: z.number().int().min(1).max(50).default(20),
+  })
+  .strict();
 
 /** `like` with the user's text taken literally. */
 function contains(column: SQLWrapper, text: string): SQL {
@@ -165,7 +175,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const albums = db.select({ n: count() }).from(musicAlbums).where(where).get()!.n;
     const artists = db.select({ n: count() }).from(musicArtists).where(scope(request, musicArtists.libraryId)).get()!.n;
     const tracks = db.select({ n: count() }).from(musicTracks).where(scope(request, musicTracks.libraryId)).get()!.n;
-    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [] };
+    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [], radioArtists: [] };
     const recentlyAdded = albumCards(request, where, [desc(musicAlbums.addedAt), desc(musicAlbums.id)], 20, 0);
     // The albums this profile played last, newest first.
     const played = db
@@ -181,8 +191,56 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const recentlyPlayed = played.length
       ? albumCards(request, inArray(musicAlbums.id, [...order.keys()]), [asc(musicAlbums.id)], 12, 0).sort((a, b) => order.get(a.id)! - order.get(b.id)!)
       : [];
-    return { enabled: true, albums, artists, tracks, recentlyAdded, recentlyPlayed };
+    return { enabled: true, albums, artists, tracks, recentlyAdded, recentlyPlayed, radioArtists: radioArtists(request) };
   });
+
+  /**
+   * Artists to start a radio from on the overview: the ones this profile plays most, filled up with
+   * others that have albums here (a new profile still gets a row), at most eight.
+   */
+  function radioArtists(request: FastifyRequest) {
+    const userId = request.user!.id;
+    const own = sql`exists (select 1 from music_albums a where a.artist_id = ${musicArtists.id})`;
+    const played = db
+      .select({ id: musicTracks.artistId, n: sql<number>`sum(${musicPlays.count})` })
+      .from(musicPlays)
+      .innerJoin(musicTracks, eq(musicTracks.id, musicPlays.trackId))
+      .where(and(eq(musicPlays.userId, userId), scope(request, musicTracks.libraryId)))
+      .groupBy(musicTracks.artistId)
+      .orderBy(desc(sql`sum(${musicPlays.count})`))
+      .limit(24)
+      .all()
+      .map((r) => r.id);
+    const ids = played.length
+      ? db.select({ id: musicArtists.id }).from(musicArtists).where(and(inArray(musicArtists.id, played), own)).all().map((r) => r.id).sort((a, b) => played.indexOf(a) - played.indexOf(b)).slice(0, 8)
+      : [];
+    if (ids.length < 8) {
+      const more = db
+        .select({ id: musicArtists.id })
+        .from(musicArtists)
+        .where(and(scope(request, musicArtists.libraryId), own, ids.length ? sql`${musicArtists.id} not in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : undefined))
+        .orderBy(sql`random()`)
+        .limit(8 - ids.length)
+        .all();
+      ids.push(...more.map((r) => r.id));
+    }
+    if (!ids.length) return [];
+    const favs = favoriteIds(request, 'artist');
+    const rows = db
+      .select({
+        id: musicArtists.id,
+        name: musicArtists.name,
+        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = ${musicArtists.id})`,
+        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
+      })
+      .from(musicArtists)
+      .where(and(inArray(musicArtists.id, ids), scope(request, musicArtists.libraryId)))
+      .all();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return rows
+      .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+      .map((r) => ({ id: r.id, name: r.name, albums: Number(r.albums), cover: r.coverAlbumId ? `/api/music/albums/${r.coverAlbumId}/cover` : null, favorite: favs.has(r.id) }));
+  }
 
   // ------------------------------------------------------------------ albums
   app.get('/api/music/albums', { preHandler: requireUser }, async (request) => {
@@ -474,5 +532,110 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (!p.success) throw new HttpError(400, 'Invalid request.');
     db.delete(musicFavorites).where(and(eq(musicFavorites.userId, request.user!.id), eq(musicFavorites.kind, p.data.kind), eq(musicFavorites.itemId, p.data.id))).run();
     return { favorite: false };
+  });
+
+  // ------------------------------------------------------------------ radio
+  /** Similar artists here (ListenBrainz, when the administrator turned it on), as artist id → how alike (0 to 1). */
+  async function similarHere(request: FastifyRequest, mbids: string[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    const ids = [...new Set(mbids.filter(Boolean).map((m) => m.toLowerCase()))].slice(0, 3);
+    if (!ids.length) return out;
+    const found = new Map<string, number>();
+    for (const [i, mbid] of ids.entries()) {
+      // Only the first artist may be asked about now (a second each); the rest uses what is kept.
+      const list = i === 0 ? await ctx.listenbrainz.similar(mbid).catch(() => []) : ctx.listenbrainz.kept([mbid]).get(mbid) ?? [];
+      const top = list[0]?.score || 1;
+      for (const a of list) found.set(a.mbid, Math.max(found.get(a.mbid) ?? 0, Math.min(1, a.score / top)));
+    }
+    if (!found.size) return out;
+    const rows = db
+      .select({ id: musicArtists.id, mbid: musicArtists.mbid })
+      .from(musicArtists)
+      .where(and(inArray(musicArtists.mbid, [...found.keys()]), scope(request, musicArtists.libraryId)))
+      .all();
+    for (const r of rows) out.set(r.id, found.get(r.mbid!.toLowerCase()) ?? 0);
+    return out;
+  }
+
+  /**
+   * Radio: from a track, album or artist, tracks from the library that fit it (genre, artists alike,
+   * era, what this profile likes), with some chance so it differs each time. The start track comes
+   * first unless it is excluded (the player asks for more while the radio plays).
+   */
+  app.post('/api/music/radio', { preHandler: requireUser }, async (request) => {
+    const body = radioBody.safeParse(request.body);
+    if (!body.success) throw new HttpError(400, 'Invalid request.');
+    const { kind, id, count } = body.data;
+    const exclude = new Set(body.data.exclude ?? []);
+    const userId = request.user!.id;
+
+    let seed: RadioSeed;
+    let mbids: string[];
+    let first: number | null = null;
+    if (kind === 'track') {
+      const row = db
+        .select({ track: musicTracks, albumGenre: musicAlbums.genre, albumYear: musicAlbums.year, mbid: musicArtists.mbid })
+        .from(musicTracks)
+        .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+        .innerJoin(musicArtists, eq(musicArtists.id, musicTracks.artistId))
+        .where(and(eq(musicTracks.id, id), scope(request, musicTracks.libraryId)))
+        .get();
+      if (!row) throw notFound('Track');
+      seed = { artistIds: [row.track.artistId], genres: genresOf(row.track.genre ?? row.albumGenre), year: row.track.year ?? row.albumYear, similar: new Map() };
+      mbids = row.mbid ? [row.mbid] : [];
+      first = row.track.probeError ? null : row.track.id;
+    } else {
+      const where =
+        kind === 'album'
+          ? and(eq(musicTracks.albumId, id), scope(request, musicTracks.libraryId))
+          : and(eq(musicTracks.artistId, id), scope(request, musicTracks.libraryId));
+      const rows = db
+        .select({ id: musicTracks.id, artistId: musicTracks.artistId, genre: musicTracks.genre, albumGenre: musicAlbums.genre, year: musicTracks.year, albumYear: musicAlbums.year, mbid: musicArtists.mbid, probeError: musicTracks.probeError, plays: musicPlays.count })
+        .from(musicTracks)
+        .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+        .innerJoin(musicArtists, eq(musicArtists.id, musicTracks.artistId))
+        .leftJoin(musicPlays, and(eq(musicPlays.trackId, musicTracks.id), eq(musicPlays.userId, userId)))
+        .where(where)
+        .all();
+      if (!rows.length) throw notFound(kind === 'album' ? 'Album' : 'Artist');
+      const genreCount = new Map<string, number>();
+      for (const r of rows) for (const g of genresOf(r.genre ?? r.albumGenre)) genreCount.set(g, (genreCount.get(g) ?? 0) + 1);
+      const years = rows.map((r) => r.year ?? r.albumYear).filter((y): y is number => y != null);
+      const artistIds = kind === 'artist' ? [id] : [...new Set(rows.map((r) => r.artistId))];
+      seed = {
+        artistIds,
+        genres: [...genreCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g),
+        year: years.length ? Math.round(years.reduce((a, b) => a + b, 0) / years.length) : null,
+        similar: new Map(),
+      };
+      const mbidCount = new Map<string, number>();
+      for (const r of rows) if (r.mbid) mbidCount.set(r.mbid, (mbidCount.get(r.mbid) ?? 0) + 1);
+      mbids = [...mbidCount.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
+      // Start with one of theirs: an album from a random track, an artist from one of their most played.
+      const playable = rows.filter((r) => !r.probeError && !exclude.has(r.id));
+      if (playable.length) {
+        const pool = kind === 'artist' ? [...playable].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0)).slice(0, 5) : playable;
+        first = pool[Math.floor(Math.random() * pool.length)].id;
+      }
+    }
+    seed.similar = await similarHere(request, mbids);
+
+    const candidates: RadioCandidate[] = db
+      .select({ id: musicTracks.id, artistId: musicTracks.artistId, albumId: musicTracks.albumId, genre: musicTracks.genre, albumGenre: musicAlbums.genre, year: musicTracks.year, albumYear: musicAlbums.year, plays: musicPlays.count, playedAt: musicPlays.playedAt })
+      .from(musicTracks)
+      .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+      .leftJoin(musicPlays, and(eq(musicPlays.trackId, musicTracks.id), eq(musicPlays.userId, userId)))
+      .where(and(sql`${musicTracks.probeError} is null`, scope(request, musicTracks.libraryId)))
+      .all()
+      .map((r) => ({ id: r.id, artistId: r.artistId, albumId: r.albumId, genre: r.genre ?? r.albumGenre, year: r.year ?? r.albumYear, favorite: false, plays: r.plays ?? 0, playedAt: r.playedAt ?? null }));
+    const favs = favoriteIds(request, 'track');
+    for (const c of candidates) c.favorite = favs.has(c.id);
+
+    const start = first != null && !exclude.has(first) ? [first] : [];
+    const ids = [...start, ...radioPick(candidates, seed, { count: count - start.length, exclude: [...exclude, ...start] })];
+    if (!ids.length) return { tracks: [] };
+    const rows = db.select(trackSelect).from(musicTracks).innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId)).where(inArray(musicTracks.id, ids)).all();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return { tracks: ids.map((t) => byId.get(t)).filter((r): r is NonNullable<typeof r> => !!r).map((r) => trackView(r, favs)) };
   });
 }

@@ -64,6 +64,7 @@ describe('video encoders', () => {
     const support = await detectEncoders(
       'ffmpeg',
       async (args) => {
+        if (args.includes('null')) return false; // the HDR tone-mapping check
         // As HLS uses it: no keyframes of its own, only the asked ones, a new piece at each.
         expect(args.join(' ')).toMatch(/-g 100000 -force_key_frames 1,2 .*-hls_time 0\.01/);
         if (args.includes('libx264')) return writes(args, 3);

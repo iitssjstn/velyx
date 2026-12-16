@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ActivityIndicator, FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -22,7 +23,7 @@ export default function MusicPlayerScreen() {
   const qc = useQueryClient();
   // The heart of the track playing: changed here at once, back when the server says no.
   const [hearts, setHearts] = useState<Record<number, boolean>>({});
-  const { queue, current, playing, loading, problem } = useMusic();
+  const { queue, current, playing, loading, problem, radio, autoplay } = useMusic();
   const { position, duration } = useMusicTime();
   const controls = useMusicControls();
   const insets = useSafeAreaInsets();
@@ -54,9 +55,19 @@ export default function MusicPlayerScreen() {
   const upcoming = queue.tracks.map((track, i) => ({ track, i })).slice(queue.index + 1);
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
+      {/* The cover, blurred and dark, behind the whole player. */}
+      {current.cover ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image source={{ uri: api.url(current.cover), headers: api.headers() }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} transition={300} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, opacity: 0.72 }]} />
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }}>
         <RoundButton icon="chevron-down" label={t('music.closePlayer')} onPress={close} />
-        <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '600' }}>{showQueue ? t('music.queue') : t('music.nowPlaying')}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {radio && !showQueue ? <Feather name="radio" size={13} color={colors.accent} /> : null}
+          <Text style={{ color: radio && !showQueue ? colors.accent : colors.muted, fontSize: 13, fontWeight: '600' }}>{showQueue ? t('music.queue') : radio ? t('music.radio') : t('music.nowPlaying')}</Text>
+        </View>
         <RoundButton icon="list" label={t('music.queue')} active={showQueue} onPress={() => setShowQueue((s) => !s)} />
       </View>
       {showQueue ? (
@@ -74,7 +85,22 @@ export default function MusicPlayerScreen() {
                   <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{current.artist}</Text>
                 </View>
               </View>
-              {upcoming.length ? <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '700', marginTop: 12 }}>{t('music.upNext')}</Text> : null}
+              {/* At the end of the list: more music that fits (always on while a radio plays). */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surface }}>
+                <Feather name="radio" size={16} color={radio || autoplay ? colors.accent : colors.muted} />
+                <Text style={{ flex: 1, color: colors.ink, fontSize: 14 }}>{radio ? t('music.radio') : t('music.keepPlaying')}</Text>
+                {radio ? null : (
+                  <Switch
+                    value={autoplay}
+                    onValueChange={controls.toggleAutoplay}
+                    accessibilityLabel={autoplay ? t('music.autoplayOn') : t('music.autoplayOff')}
+                    trackColor={{ true: colors.button, false: colors.raised }}
+                    thumbColor={autoplay ? colors.accent : colors.muted}
+                  />
+                )}
+              </View>
+              <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '700', marginTop: 12 }}>{t('music.upNext')}</Text>
+              {upcoming.length ? null : <Text style={{ color: colors.faint, fontSize: 13 }}>{radio || autoplay ? t('music.radioForYouHint') : t('music.queueEmpty')}</Text>}
             </View>
           }
           renderItem={({ item: { track, i } }) => (

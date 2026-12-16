@@ -3,13 +3,15 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Music2, Search } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useT, type MessageKey } from '../i18n';
-import { musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../lib/music';
+import { musicApi, musicGreeting, quickPicks, type MusicAlbumCard, type MusicArtistCard, type MusicOverview, type MusicTrack, type Page } from '../lib/music';
 import { Shelf } from '../components/Shelf';
 import { EmptyState, ErrorState, ShelfSkeleton, Spinner } from '../components/States';
-import { AlbumCard, ArtistCard } from '../components/music/Cards';
+import { AlbumCard, ArtistCard, QuickPick, RadioCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
-import { MusicRequests } from '../components/music/MusicRequests';
+import { MusicRequests, RequestResults } from '../components/music/MusicRequests';
 import { musicRequestsApi } from '../lib/musicRequests';
+import { MusicDiscoveries } from '../components/music/MusicDiscoveries';
+import { useOptionalAuth } from '../lib/auth';
 
 const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
 type Tab = (typeof TABS)[number];
@@ -23,6 +25,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-
 /** Music: an overview with what was played and added last, and every album, artist and track. */
 export function MusicPage() {
   const { t } = useT();
+  const user = useOptionalAuth()?.user;
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview';
   const sort: Sort = (SORTS as readonly string[]).includes(params.get('sort') ?? '') ? (params.get('sort') as Sort) : 'title';
@@ -73,7 +76,7 @@ export function MusicPage() {
         </div>
         <label className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t('music.searchPlaceholder')} aria-label={t('music.searchPlaceholder')} className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm placeholder:text-faint focus:border-accent focus:outline-none" />
+          <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder={t(canRequest ? 'music.searchPlaceholderAll' : 'music.searchPlaceholder')} aria-label={t(canRequest ? 'music.searchPlaceholderAll' : 'music.searchPlaceholder')} className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm placeholder:text-faint focus:border-accent focus:outline-none" />
         </label>
       </div>
 
@@ -87,14 +90,14 @@ export function MusicPage() {
 
       <div className="pt-6">
         {shown === 'requests' && canRequest ? (
-          <MusicRequests instant={requests.data?.instant ?? false} />
+          <div className="space-y-10">
+            <MusicRequests instant={requests.data?.instant ?? false} />
+            {user?.role === 'admin' && <MusicDiscoveries />}
+          </div>
         ) : q ? (
-          <SearchResults q={q} />
+          <SearchResults q={q} canRequest={canRequest} />
         ) : shown === 'overview' ? (
-          <>
-            {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
-            {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
-          </>
+          <Overview data={data} />
         ) : shown === 'albums' ? (
           <div className="px-4 sm:px-8">
             <label className="mb-4 flex items-center gap-2 text-sm text-muted">
@@ -156,16 +159,28 @@ function Paged<T>({ queryKey, load, render }: { queryKey: unknown[]; load: (offs
   );
 }
 
-function SearchResults({ q }: { q: string }) {
+/**
+ * One search over the library (albums, artists, tracks) and, with Lidarr, over what is not on the
+ * server yet: those albums come below, each with its request button, so finding and asking are one.
+ */
+function SearchResults({ q, canRequest }: { q: string; canRequest: boolean }) {
   const { t } = useT();
   const albums = useQuery({ queryKey: ['music', 'search', 'albums', q], queryFn: () => musicApi.albums({ q, limit: 20 }) });
   const artists = useQuery({ queryKey: ['music', 'search', 'artists', q], queryFn: () => musicApi.artists({ q, limit: 20 }) });
   const tracks = useQuery({ queryKey: ['music', 'search', 'tracks', q], queryFn: () => musicApi.tracks({ q, limit: 50 }) });
-  if (albums.isPending || artists.isPending || tracks.isPending) return <div className="grid place-items-center py-16"><Spinner /></div>;
+  const elsewhere = canRequest && q.length >= 2 ? (
+    <section className="mt-10 px-4 sm:px-8" aria-labelledby="music-not-here">
+      <h2 id="music-not-here" className="font-display text-xl font-semibold tracking-tight sm:text-[1.4rem]">{t('musicConnections.notHere')}</h2>
+      <p className="mt-1 mb-3 text-xs text-faint">{t('musicConnections.notHereHint')}</p>
+      <RequestResults q={q} skipHere />
+    </section>
+  ) : null;
+  // The library answers at once; Lidarr may take a while and shows its own spinner below.
+  if (albums.isPending || artists.isPending || tracks.isPending) return <><div className="grid place-items-center py-16"><Spinner /></div>{elsewhere}</>;
   const error = albums.error ?? artists.error ?? tracks.error;
-  if (error) return <ErrorState error={error} onRetry={() => { void albums.refetch(); void artists.refetch(); void tracks.refetch(); }} />;
+  if (error) return <><ErrorState error={error} onRetry={() => { void albums.refetch(); void artists.refetch(); void tracks.refetch(); }} />{elsewhere}</>;
   const none = !albums.data?.items.length && !artists.data?.items.length && !tracks.data?.items.length;
-  if (none) return <p className="py-12 text-center text-sm text-muted">{t('music.noResults')}</p>;
+  if (none) return <><p className="py-12 text-center text-sm text-muted">{t(elsewhere ? 'music.noLibraryResults' : 'music.noResults')}</p>{elsewhere}</>;
   return (
     <>
       {artists.data?.items.length ? <Shelf title={t('music.artists')}>{artists.data.items.map((artist) => <ArtistCard key={artist.id} artist={artist} />)}</Shelf> : null}
@@ -176,6 +191,7 @@ function SearchResults({ q }: { q: string }) {
           <TrackList tracks={tracks.data.items} showAlbum />
         </section>
       ) : null}
+      {elsewhere}
     </>
   );
 }
@@ -199,6 +215,33 @@ function Favorites() {
           <TrackList tracks={tracks.data.items} showAlbum />
         </section>
       ) : null}
+    </>
+  );
+}
+
+/** The start of Music: a greeting with quick picks, radios to start from, then what was played and added last. */
+function Overview({ data }: { data: MusicOverview }) {
+  const { t } = useT();
+  const picks = quickPicks(data.recentlyPlayed, data.recentlyAdded);
+  const radios = data.radioArtists ?? [];
+  return (
+    <>
+      {picks.length > 0 && (
+        <section className="relative mb-10 px-4 sm:px-8">
+          <div className="pointer-events-none absolute inset-x-0 -top-6 h-48 bg-gradient-to-b from-accent/15 to-transparent" aria-hidden />
+          <h2 className="relative font-display text-2xl font-semibold tracking-tight sm:text-3xl">{t(musicGreeting(new Date().getHours()))}</h2>
+          <div className="relative mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+            {picks.map((album) => <QuickPick key={album.id} album={album} />)}
+          </div>
+        </section>
+      )}
+      {radios.length > 0 && (
+        <Shelf title={t('music.radioForYou')}>
+          {radios.map((artist) => <RadioCard key={artist.id} artist={artist} />)}
+        </Shelf>
+      )}
+      {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
+      {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
     </>
   );
 }

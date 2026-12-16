@@ -150,7 +150,7 @@ export interface MovieDetail {
   cast: Person[];
   crew?: Person[];
   originalTitle?: string | null;
-  files: { id: number; durationSec: number | null; width: number | null; height: number | null; videoCodec?: string | null; probeError?: string | null }[];
+  files: { id: number; durationSec: number | null; width: number | null; height: number | null; videoCodec?: string | null; videoRange?: string | null; probeError?: string | null }[];
   progress: Progress | null;
   favorite: boolean;
   watchlist: boolean;
