@@ -8,7 +8,7 @@ import { useT } from '../../i18n';
 type Encoder = 'software' | 'vaapi' | 'nvenc';
 interface TranscodingState {
   settings: { enabled: boolean; encoder: 'auto' | Encoder; maxStreams: number | null };
-  support: { software: boolean; vaapi: string | null; nvenc: boolean; noKeyframes?: Encoder[]; checkedAt: number } | null;
+  support: { software: boolean; vaapi: string | null; nvenc: boolean; noKeyframes?: Encoder[]; toneMap?: boolean; checkedAt: number } | null;
   /** The encoder in use (null: off, or none works). */
   inUse: Encoder | null;
   active: number;
@@ -80,6 +80,7 @@ export function TranscodingSettings() {
             ))}
           </select>
           <p className="mt-1.5 text-xs text-faint">{t('server.transcoding.encoderHint')}</p>
+          {d.support && d.support.toneMap !== undefined && <p className="mt-1 text-xs text-faint">{t(d.support.toneMap ? 'server.transcoding.toneMap' : 'server.transcoding.noToneMap')}</p>}
         </div>
         <div>
           <label className="label" htmlFor="transcoding-limit">{t('server.transcoding.limit')}</label>

@@ -11,7 +11,7 @@ import type { LimitedProber } from './probe-queue.js';
 import { resolveMediaPath } from './paths.js';
 import type { SettingsService } from './settings.js';
 import { TranscodingService, pickEncoder } from '../playback/transcode.js';
-import { encodeArgs } from '../playback/transcode.js';
+import { encodeArgs, encodeFor, isHdr } from '../playback/transcode.js';
 import type { VideoEncode } from '../playback/remux.js';
 import { OptimizationCheckpoint } from './optimization-checkpoint.js';
 import { canWriteBeside, copyBeside, isOptimizedCopy } from './optimized-copy.js';
@@ -367,9 +367,22 @@ export class OptimizationService {
     if (status === 'ready' && (!this.isManagedOutput(row.outputPath, row.mediaFileId) || row.sourceSize !== sourceSize || row.sourceMtimeMs !== sourceMtimeMs || !fs.existsSync(row.outputPath))) {
       status = 'stale';
       error = 'The source file changed or the optimized copy is missing. Optimize it again.';
+    } else if (status === 'ready' && this.flatHdr(row.probeJson)) {
+      status = 'stale';
+      error = 'Made before Vidalune tone mapped HDR, so the colours look flat. Optimize it again.';
     }
     const location = path.resolve(row.outputPath).startsWith(`${this.outputDir}${path.sep}`) ? 'data' : 'library';
     return { id: row.id, profile: row.profile, status, progress: row.progress, outputSize: row.outputSize, error, updatedAt: row.updatedAt, location };
+  }
+
+  /** A copy of an HDR film still tagged HDR: made without tone mapping, while this server can do it now. */
+  private flatHdr(probeJson: string | null): boolean {
+    if (!probeJson || this.deps.transcoding.support?.toneMap !== true) return false;
+    try {
+      return isHdr((JSON.parse(probeJson) as ProbeResult).videoRange);
+    } catch {
+      return false;
+    }
   }
 
   /** A copy Vidalune made: in its data folder, or "<name>.vidalune-…mp4" next to the film it belongs to. */
@@ -526,7 +539,7 @@ export class OptimizationService {
       const encoder = pickEncoder(preference, support) ?? pickEncoder('auto', support);
       if (!encoder) throw new Error('No working video encoder is available on this server.');
       assertRunning();
-      checkpoint = new OptimizationCheckpoint(work, { sourceSize: row.sourceSize, sourceMtimeMs: row.sourceMtimeMs, durationSec, video: encodeArgs(encoder, support.vaapi) });
+      checkpoint = new OptimizationCheckpoint(work, { sourceSize: row.sourceSize, sourceMtimeMs: row.sourceMtimeMs, durationSec, video: encodeFor(encodeArgs(encoder, support.vaapi), source.file, support.toneMap === true) });
       this.deps.db.update(optimizedMedia).set({ progress: Math.min(99, Math.floor(checkpoint.offset / durationSec * 100)) }).where(eq(optimizedMedia.id, id)).run();
       this.assertFreeSpace(row.profile, Math.max(0, durationSec - checkpoint.offset), outputPath, durationSec);
       const threads = optimizationThreads();

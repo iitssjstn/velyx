@@ -432,6 +432,7 @@ export const nl: Record<string, string> = {
   'Video conversion is turned off on this server.': 'Video omzetten staat uit op deze server.',
   'The server is already converting {n} videos, its limit. Try again in a moment.': 'De server zet al {n} video’s om, het maximum. Probeer het zo nog eens.',
   'The video is converted to H.264 on the server ({encoder}).': 'De video wordt op de server omgezet naar H.264 ({encoder}).',
+  'The video is converted to H.264 on the server ({encoder}), HDR tone mapped to SDR.': 'De video wordt op de server omgezet naar H.264 ({encoder}), HDR met tone mapping naar SDR.',
   processor: 'processor',
   'Intel/AMD graphics': 'Intel/AMD-graphics',
   'NVIDIA graphics': 'NVIDIA-graphics',

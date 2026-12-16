@@ -315,6 +315,25 @@ describe('playback optimization profiles', () => {
     }
   }, 40_000);
 
+  it('calls a copy of an HDR film made without tone mapping out of date, once this server can tone map', async () => {
+    touch(path.join(env.mediaDir, 'Movies', 'Hdr Film.mkv'));
+    await addLibrary(env, admin, 'movies', 'Movies');
+    await env.ctx.optimizations.stop();
+    const source = env.ctx.db.select().from(mediaFiles).get()!;
+    const outputPath = path.join(env.dir, 'data', 'optimized', String(source.id), 'compat-720p.mp4');
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, 'flat copy');
+    const now = Date.now();
+    env.ctx.db.insert(optimizedMedia).values({
+      mediaFileId: source.id, profile: 'compat-720p', status: 'ready', progress: 100, outputPath, sourceSize: source.size, sourceMtimeMs: source.mtimeMs,
+      outputSize: 9, probeJson: JSON.stringify(fakeProbe({ container: 'mp4', videoCodec: 'h264', videoRange: 'HDR10' })), createdAt: now, updatedAt: now,
+    }).run();
+    env.ctx.transcoding.support = { software: true, vaapi: null, nvenc: false, toneMap: false, checkedAt: 0 };
+    expect(env.ctx.optimizations.list(source.id)[0]?.status).toBe('ready');
+    env.ctx.transcoding.support = { software: true, vaapi: null, nvenc: false, toneMap: true, checkedAt: 0 };
+    expect(env.ctx.optimizations.list(source.id)[0]).toMatchObject({ status: 'stale', error: expect.stringContaining('tone mapped HDR') });
+  });
+
   it('automatically plays a ready compatible copy when the source needs video transcoding', async () => {
     const sourcePath = path.join(env.mediaDir, 'Movies', 'Needs conversion.avi');
     touch(sourcePath);

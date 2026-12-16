@@ -2282,8 +2282,33 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   app `music.test.ts`, `musicRequests.test.ts`. Niet tegen een echte ListenBrainz of Lidarr getest; op de eigen server te
   bevestigen.
 - Versie 0.20.44 in alle `package.json`'s, `app/app.json` (versionCode 20044) en beide lockfiles. Server, website en app
-  veranderen. README bijgewerkt. Lokaal op `radio-0.20.44`; pushen en de PR pas als de eigenaar PR #232 (0.20.43) zelf
-  gemerged heeft.
+  veranderen. README bijgewerkt. Eigenaar (16 dec): "Zorg dat het in 1 pr terecht komt zodat het makkelijker is om te
+  mergen": 0.20.43, 0.20.44 en 0.20.45 (HDR) staan samen in PR #232 en worden één release als 0.20.45.
+
+## Versie 0.20.45 (HDR: tone mapping naar SDR bij omzetten)
+
+- Eigenaar (15 dec): "We moeten ook HDR toevoegen voor de volgende update"; begonnen 16 dec om 10:00 zoals afgesproken.
+  0.20.43 (muziekzoeken) en 0.20.44 (radio) zijn van de muziekthread; deze versie is 0.20.45.
+- Wat er al was: HDR10/HLG/Dolby Vision herkennen bij de scan (`videoRange`), filter en slimme collectie HDR, "4K HDR" op
+  de filmpagina van de website, waarschuwingen. HDR die een apparaat zelf speelt (direct of omgepakt) bleef al ongemoeid.
+  Wat ontbrak: bij omzetten (H.264 8-bit) ging HDR zonder tone mapping, en bleef het als HDR gemarkeerd: flets beeld.
+- **Tone mapping** (`toneMapFilter`/`toneMapped`/`encodeFor` in `playback/transcode.ts`): zscale naar lineair licht, BT.709,
+  Hable, terug naar 8-bit BT.709; de bron (PQ of HLG) staat er met naam in. Uitvoer gemarkeerd als BT.709. Bij VAAPI vóór de
+  upload, bij een lagere kwaliteit eerst verkleinen (minder werk). Geldt voor live omzetten (stream en HLS), kwaliteit omlaag
+  en kopieën van de optimizer. `detectEncoders` test het (`toneMap` in de status); zonder zscale blijft het als voorheen.
+  De speler zegt "HDR met tone mapping naar SDR" in plaats van de waarschuwing over flets beeld.
+- Beheer > Afspelen (website en app) zegt of tone mapping op deze server werkt.
+- Kopieën van HDR-films die nog als HDR gemarkeerd zijn (dus zonder tone mapping gemaakt) heten "Verouderd" zolang de server
+  kan tone mappen; opnieuw maken in Beheer > Optimalisatie. Ze worden niet meer voor afspelen gekozen.
+- App (telefoon en tv): "4K HDR" / "4K Dolby Vision" in de feitenregel van de filmpagina, zoals de website (`videoLabel`).
+- Niet gedaan: Dolby Vision profiel 5 (geen HDR10-basislaag) goed omzetten (vraagt libplacebo, niet in FFmpeg 5.1);
+  tone mapping op de grafische kaart (`tonemap_vaapi`, alleen Intel): nu op de processor, zwaar bij 4K.
+- Tests: `backend/test/hdr.test.ts` (filters, volgorde, SDR ongemoeid, echte FFmpeg: HDR10-film naar Firefox geeft H.264
+  BT.709; faalt op de oude code: bleef smpte2084/bt2020), `optimization.test.ts` (oude kopie verouderd), app `videoLabel`.
+  Server 869, website 549, app 557 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
+- Versie 0.20.45 in alle `package.json`'s, `app/app.json` (versionCode 20045) en beide lockfiles. Server, website en app
+  veranderen. Samengevoegd in PR #232 met 0.20.43 en 0.20.44 (één release).
+- Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
 ## Versie 0.19.11
 
