@@ -7,7 +7,7 @@ import { Button, ErrorState, Field, Loading, styles } from '../../components/ui'
 import { canSaveRequests, canSaveService, filterItems, requestForm, serviceBody, type ArrItem, type RequestForm, type RequestSettings, type ServiceConfig } from '../../lib/adminSettings';
 import { dialog } from '../../lib/dialog';
 import { useSession } from '../../lib/session';
-import { LidarrPanel, MusicBrainzPanel } from '../../components/MusicConnections';
+import { LidarrPanel, ListenBrainzPanel, MusicBrainzPanel } from '../../components/MusicConnections';
 import { canAsk, chosenPairs, guessTarget, SOURCE_NAMES, type HistoryResult, type HistorySource, type HistoryTarget, type HistoryUser } from '../../lib/historyImport';
 
 type ArrService = 'sonarr' | 'radarr';
@@ -43,6 +43,7 @@ export default function Integrations() {
       <BazarrPanel config={bazarr.data} />
       <LidarrPanel />
       <MusicBrainzPanel />
+      <ListenBrainzPanel />
       <HistoryPanel />
     </AdminScreen>
   );

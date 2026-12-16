@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Card, SmallButton, useAdminAction } from '../../components/Admin';
 import { DownloadBar } from '../../components/DownloadBar';
+import { MusicDiscoveries } from '../../components/MusicDiscoveries';
 import { RequestResults } from '../../components/RequestResults';
 import { Cover, MusicMiniBar } from '../../components/Music';
 import { Button, ErrorState, Field, Loading, styles } from '../../components/ui';
@@ -70,6 +71,7 @@ export default function MusicRequests() {
         {text.trim().length === 1 && <Text style={[styles.muted, { fontSize: 13 }]}>{t('musicRequests.searchHint')}</Text>}
         {status.data.enabled ? <RequestResults q={q} /> : null}
 
+        {admin ? <MusicDiscoveries /> : null}
         <Text style={styles.title} accessibilityRole="header">{t(admin ? 'musicRequests.all' : 'musicRequests.yours')}</Text>
         {list.isLoading ? (
           <Loading />

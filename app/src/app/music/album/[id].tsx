@@ -4,7 +4,7 @@ import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cover, MusicMiniBar, RoundButton, TrackRow } from '../../../components/Music';
 import { useMusicControls } from '../../../components/MusicPlayer';
-import { Button, ErrorState, Loading, styles } from '../../../components/ui';
+import { ErrorState, Loading, styles } from '../../../components/ui';
 import { dialog } from '../../../lib/dialog';
 import { discGroups, musicApi, trackTime } from '../../../lib/music';
 import { useSession } from '../../../lib/session';
@@ -43,8 +43,8 @@ export default function Album() {
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 16 }}>
-          <Button label={t('music.play')} onPress={() => controls.playList(a.trackList, null, false)} />
-          <Button label={t('music.shuffle')} variant="ghost" onPress={() => controls.playList(a.trackList, null, true)} />
+          <RoundButton icon="shuffle" label={t('music.shuffle')} onPress={() => controls.playList(a.trackList, null, true)} />
+          <RoundButton icon="radio" label={t('music.startRadio')} onPress={() => void controls.startRadio({ kind: 'album', id: a.id }).catch(() => undefined)} />
           <RoundButton icon="heart" label={fav ? t('music.unfavorite') : t('music.favorite')} active={fav} onPress={() => favorite.mutate(!fav)} />
           {/* The whole album after the track playing, or at the end of the queue. */}
           <RoundButton
@@ -58,6 +58,7 @@ export default function Album() {
               ])
             }
           />
+          <RoundButton icon="play" size={60} filled label={t('music.play')} onPress={() => controls.playList(a.trackList, null, false)} />
         </View>
         {groups.map((g) => (
           <View key={g.disc ?? 0}>

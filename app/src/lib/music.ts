@@ -73,7 +73,19 @@ export interface MusicOverview {
   tracks: number;
   recentlyAdded: MusicAlbumCard[];
   recentlyPlayed: MusicAlbumCard[];
+  /** Artists to start a radio from: the ones this profile plays most, then others. */
+  radioArtists?: MusicArtistCard[];
 }
+
+/** What a radio starts from: a track, an album or an artist. */
+export interface RadioSeed {
+  kind: 'track' | 'album' | 'artist';
+  id: number;
+}
+/** Tracks the radio is told it played already (the most recent ones). */
+export const RADIO_EXCLUDE = 500;
+/** More tracks are fetched when fewer than this many are left after the one playing. */
+export const RADIO_AHEAD = 2;
 
 export interface MusicPlayback {
   trackId: number;
@@ -107,6 +119,8 @@ export function musicApi(api: Api) {
     artist: (id: number) => api.get<MusicArtist>(`/api/music/artists/${id}`),
     tracks: (params: { q?: string; favorites?: boolean; limit?: number; offset?: number }) => api.get<Page<MusicTrack>>(`/api/music/tracks${query(params)}`),
     playback: (id: number) => api.get<MusicPlayback>(`/api/music/tracks/${id}/playback`),
+    radio: (seed: RadioSeed, exclude: number[] = [], count = 20) =>
+      api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { kind: seed.kind, id: seed.id, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
     played: (trackId: number) => api.post<{ ok: true }>('/api/music/plays', { trackId }),
     favorite: (kind: 'track' | 'album' | 'artist', id: number, on: boolean) =>
       on ? api.put<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`) : api.del<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`),
@@ -282,4 +296,42 @@ export function discGroups(tracks: MusicTrack[]): { disc: number | null; tracks:
     else groups.push({ disc: track.disc, tracks: [track] });
   }
   return groups;
+}
+
+/** Whether the player should fetch more (radio, or "keep playing" at the end of a list): not when repeating. */
+export function wantsMore(state: QueueState, keepPlaying: boolean): boolean {
+  return keepPlaying && state.index >= 0 && state.repeat === 'off' && state.tracks.length - state.index - 1 < RADIO_AHEAD;
+}
+
+/** The ids already in the queue (the radio leaves them out). */
+export function queuedIds(state: QueueState): number[] {
+  return [...new Set(state.tracks.map((t) => t.id))];
+}
+
+/** Adds radio tracks at the end, leaving out what is in the queue already. */
+export function appendRadio(state: QueueState, tracks: MusicTrack[]): QueueState {
+  const have = new Set(state.tracks.map((t) => t.id));
+  const fresh = tracks.filter((t) => t.playable && !have.has(t.id));
+  return fresh.length ? enqueue(state, fresh, false) : state;
+}
+
+/** The greeting at the top of Music, by the time of day. */
+export function musicGreeting(hour: number): 'music.greetMorning' | 'music.greetAfternoon' | 'music.greetEvening' | 'music.greetNight' {
+  if (hour >= 5 && hour < 12) return 'music.greetMorning';
+  if (hour >= 12 && hour < 18) return 'music.greetAfternoon';
+  if (hour >= 18) return 'music.greetEvening';
+  return 'music.greetNight';
+}
+
+/** The albums for the quick picks at the top: what was played last, filled up with what came in last. */
+export function quickPicks(played: MusicAlbumCard[], added: MusicAlbumCard[], max = 6): MusicAlbumCard[] {
+  const out: MusicAlbumCard[] = [];
+  const seen = new Set<number>();
+  for (const album of [...played, ...added]) {
+    if (out.length >= max) break;
+    if (seen.has(album.id)) continue;
+    seen.add(album.id);
+    out.push(album);
+  }
+  return out;
 }

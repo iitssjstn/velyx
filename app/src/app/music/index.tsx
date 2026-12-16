@@ -4,10 +4,10 @@ import { Stack, router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Chips } from '../../components/Admin';
-import { AlbumTile, Cover, MusicMiniBar, TrackRow } from '../../components/Music';
+import { AlbumTile, Cover, MusicMiniBar, QuickPick, RadioTile, TrackRow } from '../../components/Music';
 import { Button, ErrorState, Loading, styles } from '../../components/ui';
 import { useDebounced } from '../../components/useDebounced';
-import { albumGrid, musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
+import { albumGrid, musicApi, musicGreeting, quickPicks, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
 import { RequestResults } from '../../components/RequestResults';
 import { useSession } from '../../lib/session';
 import { musicRequestsApi } from '../../lib/musicRequests';
@@ -98,9 +98,19 @@ export default function Music() {
           <SearchResults q={q} grid={grid} canRequest={canRequest} />
         ) : tab === 'overview' ? (
           <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 20 }}>
-            <Text style={[styles.muted, { paddingHorizontal: 16 }]}>
-              {[t('music.albumCount', { n: overview.data.albums }), t('music.trackCount', { n: overview.data.tracks })].join(' · ')}
-            </Text>
+            <Text style={{ color: colors.ink, fontSize: 24, fontWeight: '800', paddingHorizontal: 16 }}>{t(musicGreeting(new Date().getHours()))}</Text>
+            <QuickPicks albums={quickPicks(overview.data.recentlyPlayed, overview.data.recentlyAdded)} width={width} />
+            {overview.data.radioArtists?.length ? (
+              <View style={{ gap: 4 }}>
+                <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 }}>{t('music.radioForYou')}</Text>
+                <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 6 }]}>{t('music.radioForYouHint')}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+                  {overview.data.radioArtists.map((a) => (
+                    <RadioTile key={a.id} artist={a} width={grid.shelfWidth} />
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
             <AlbumShelf title={t('music.recentlyPlayed')} albums={overview.data.recentlyPlayed} width={grid.shelfWidth} />
             <AlbumShelf title={t('music.recentlyAdded')} albums={overview.data.recentlyAdded} width={grid.shelfWidth} />
           </ScrollView>
@@ -216,6 +226,19 @@ function TrackList({ queryKey, load }: { queryKey: unknown[]; load: (offset: num
       ListFooterComponent={<Footer busy={q.isFetchingNextPage} />}
       ListEmptyComponent={<Text style={[styles.muted, { padding: 16 }]}>{t('music.noResults')}</Text>}
     />
+  );
+}
+
+/** The quick picks: two columns of wide tiles (what was played last, then what came in). */
+function QuickPicks({ albums, width }: { albums: MusicAlbumCard[]; width: number }) {
+  if (!albums.length) return null;
+  const tile = Math.floor((Math.min(width, 900) - 16 * 2 - 8) / 2);
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>
+      {albums.map((a) => (
+        <QuickPick key={a.id} album={a} width={tile} />
+      ))}
+    </View>
   );
 }
 

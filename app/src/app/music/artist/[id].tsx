@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlbumTile, Cover, MusicMiniBar, RoundButton, TrackRow } from '../../../components/Music';
 import { useMusicControls } from '../../../components/MusicPlayer';
-import { Button, ErrorState, Loading, styles } from '../../../components/ui';
+import { ErrorState, Loading, styles } from '../../../components/ui';
 import { albumGrid, musicApi, type MusicAlbumCard } from '../../../lib/music';
 import { useSession } from '../../../lib/session';
 import { colors } from '../../../lib/theme';
@@ -35,8 +35,10 @@ export default function Artist() {
           <Cover path={a.cover} size={150} round />
           <Text style={{ color: colors.ink, fontSize: 24, fontWeight: '800', textAlign: 'center', paddingHorizontal: 24 }}>{a.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            {a.topTracks.length ? <Button label={t('music.shuffle')} onPress={() => controls.playList(a.topTracks, null, true)} /> : null}
+            {a.topTracks.length ? <RoundButton icon="shuffle" label={t('music.shuffle')} onPress={() => controls.playList(a.topTracks, null, true)} /> : null}
+            <RoundButton icon="radio" label={t('music.startRadio')} onPress={() => void controls.startRadio({ kind: 'artist', id: a.id }).catch(() => undefined)} />
             <RoundButton icon="heart" label={fav ? t('music.unfavorite') : t('music.favorite')} active={fav} onPress={() => favorite.mutate(!fav)} />
+            {a.topTracks.length ? <RoundButton icon="play" size={60} filled label={t('music.play')} onPress={() => controls.playList(a.topTracks, null, false)} /> : null}
           </View>
         </View>
         {a.topTracks.length ? (

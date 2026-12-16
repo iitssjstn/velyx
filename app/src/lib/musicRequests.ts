@@ -114,3 +114,57 @@ export function contactOk(text: string): boolean {
 export function notOnServer(results: MusicRequestResult[]): MusicRequestResult[] {
   return results.filter((r) => !r.here);
 }
+
+/** New music the server found (ListenBrainz's similar artists that are not here yet), for administrators. */
+export type DiscoveryState = 'suggested' | 'sent' | 'available' | 'failed';
+export interface MusicDiscovery {
+  id: number;
+  artist: string;
+  /** The artists here it is like. */
+  because: string;
+  albumMbid: string | null;
+  title: string | null;
+  year: number | null;
+  cover: string | null;
+  state: DiscoveryState;
+  download: Download | null;
+  error: string | null;
+  sentAt: number | null;
+  createdAt: number;
+}
+export interface MusicDiscoveries {
+  active: boolean;
+  discover: 'off' | 'suggest' | 'auto';
+  perWeek: number;
+  sentThisWeek: number;
+  items: MusicDiscovery[];
+}
+export interface ListenBrainzConfig {
+  enabled: boolean;
+  discover: 'off' | 'suggest' | 'auto';
+  perWeek: number;
+  status: { artists: number; similar: number; error: string | null; sentThisWeek: number; lidarr: boolean };
+}
+/** Albums per week Lidarr may get by itself (as on the website). */
+export const PER_WEEK_CHOICES = [3, 5, 10, 20, 30, 50];
+
+export function discoveryApi(api: Api) {
+  return {
+    list: () => api.get<MusicDiscoveries>('/api/admin/music/discoveries'),
+    send: (id: number) => api.post<MusicDiscovery>(`/api/admin/music/discoveries/${id}/send`),
+    dismiss: (id: number) => api.post<MusicDiscovery>(`/api/admin/music/discoveries/${id}/dismiss`),
+    run: () => api.post<{ found: number }>('/api/admin/music/discoveries/run'),
+    settings: () => api.get<ListenBrainzConfig>('/api/admin/listenbrainz'),
+    save: (body: { enabled: boolean; discover: 'off' | 'suggest' | 'auto'; perWeek: number }) => api.put<ListenBrainzConfig>('/api/admin/listenbrainz', body),
+  };
+}
+
+/** The choices for "albums per week", with a saved number that is not one of them kept in its place. */
+export function perWeekChoices(saved: number): number[] {
+  return PER_WEEK_CHOICES.includes(saved) ? PER_WEEK_CHOICES : [...PER_WEEK_CHOICES, saved].sort((a, b) => a - b);
+}
+
+/** What a suggestion is called: the album, or the artist when no album was found. */
+export function discoveryTitle(d: Pick<MusicDiscovery, 'title' | 'artist'>): string {
+  return d.title ?? d.artist;
+}

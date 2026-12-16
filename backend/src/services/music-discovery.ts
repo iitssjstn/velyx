@@ -164,7 +164,7 @@ export class MusicDiscovery {
     const best = [...scores.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, Math.min(NEW_PER_ROUND, MAX_OPEN - open));
     let added = 0;
     for (const [mbid, entry] of best) {
-      let album: LidarrAlbum | null = null;
+      let album: LidarrAlbum | null;
       try {
         album = pickAlbum(await this.deps.lidarr.search(entry.name), mbid);
       } catch (err) {

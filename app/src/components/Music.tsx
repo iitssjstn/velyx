@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { dialog } from '../lib/dialog';
-import type { MusicAlbumCard, MusicTrack } from '../lib/music';
+import type { MusicAlbumCard, MusicArtistCard, MusicTrack } from '../lib/music';
 import { trackTime } from '../lib/music';
 import { GLOW } from '../lib/palette';
 import { useSession } from '../lib/session';
@@ -42,6 +42,47 @@ export function AlbumTile({ album, width }: { album: MusicAlbumCard; width: numb
   );
 }
 
+/** A quick pick at the top of Music: a wide tile with the cover and title; tapping opens the album. */
+export function QuickPick({ album, width }: { album: MusicAlbumCard; width: number }) {
+  const { current, playing } = useMusic();
+  const active = current?.albumId === album.id;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${album.title}, ${album.artist}`}
+      onPress={() => router.push(`/music/album/${album.id}` as Href)}
+      style={({ pressed }) => ({ width, height: 56, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: pressed ? colors.raised : colors.surface })}
+    >
+      <Cover path={album.cover} size={56} />
+      <Text style={{ flex: 1, color: active ? colors.accent : colors.ink, fontSize: 13, fontWeight: '700' }} numberOfLines={2}>{album.title}</Text>
+      {active && playing ? <Feather name="volume-2" size={14} color={colors.accent} style={{ marginRight: 10 }} /> : null}
+    </Pressable>
+  );
+}
+
+/** A radio to start from an artist: the cover with a "Radio" label; tapping plays music like theirs. */
+export function RadioTile({ artist, width }: { artist: MusicArtistCard; width: number }) {
+  const { t } = useSession();
+  const controls = useMusicControls();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('music.radioOf', { name: artist.name })}
+      onPress={() => void controls.startRadio({ kind: 'artist', id: artist.id }).catch(() => undefined)}
+      style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
+    >
+      <View style={{ borderRadius: radius.md, overflow: 'hidden', boxShadow: GLOW.button }}>
+        <Cover path={artist.cover} size={width} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.button }}>
+          <Feather name="radio" size={11} color={colors.buttonInk} />
+          <Text style={{ color: colors.buttonInk, fontSize: 11, fontWeight: '700' }}>{t('music.radio')}</Text>
+        </View>
+      </View>
+      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{artist.name}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * A track in a list: its number or cover, title and artist, its length; tapping plays the list from
  * here, the dots offer Play next and Add to queue.
@@ -55,6 +96,7 @@ export function TrackRow({ track, list, showCover, number }: { track: MusicTrack
     dialog.alert(track.title, track.artist, [
       { text: t('music.playNext'), onPress: () => controls.enqueue([track], true) },
       { text: t('music.addToQueue'), onPress: () => controls.enqueue([track], false) },
+      { text: t('music.startRadio'), onPress: () => void controls.startRadio({ kind: 'track', id: track.id }).catch(() => undefined) },
       { text: t('common.cancel'), style: 'cancel' },
     ]);
   return (
