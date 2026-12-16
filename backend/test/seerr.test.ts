@@ -536,6 +536,22 @@ describe('Seerr', () => {
     expect(hidden.json().error).toBe('This cannot be requested.');
   });
 
+  it('keeps Seerr\'s record of a show that is partly here when the next season is requested', async () => {
+    await setUp({ url: 'http://seerr.local:5055', apiKey: KEY });
+    // Season 1 was requested and is partly here (Seerr says partly available); season 2 is next.
+    const lib = env.ctx.db.insert(libraries).values({ name: 'Series', type: 'shows', path: `${env.mediaDir}/series` }).returning().get();
+    const show = env.ctx.db.insert(shows).values({ libraryId: lib.id, groupKey: 'a-show', title: 'A Show', sortTitle: 'a show', parsedTitle: 'A Show', tmdbId: 1399 }).returning().get();
+    const s1 = env.ctx.db.insert(seasons).values({ showId: show.id, seasonNumber: 1 }).returning().get();
+    const ep = env.ctx.db.insert(episodes).values({ showId: show.id, seasonId: s1.id, seasonNumber: 1, episodeNumber: 1 }).returning().get();
+    env.ctx.db.insert(mediaFiles).values({ libraryId: lib.id, episodeId: ep.id, path: `${env.mediaDir}/series/A Show/S01E01.mkv`, size: 1, mtimeMs: 1 }).run();
+    media.set('tv/1399', { id: 970, status: 4, requests: [{ id: 5, status: 2, seasons: [{ seasonNumber: 1 }] }], seasons: [{ seasonNumber: 1, status: 4 }] });
+    const r = await env.app.inject({ method: 'POST', url: '/api/seerr/requests', headers: { cookie: admin }, payload: { mediaType: 'tv', tmdbId: 1399, seasons: [2] } });
+    expect(r.statusCode).toBe(200);
+    // Season 1's request (and Seerr's record of the show) stays; only season 2 is asked for.
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/media/970')).toBe(false);
+    expect(calls.filter((c) => c.path === '/request' && c.method === 'POST').at(-1)?.body).toMatchObject({ seasons: [2] });
+  });
+
   it('tells a show\'s page whether seasons are left to request (for its button), without asking Seerr on every visit', async () => {
     await setUp({ url: 'http://seerr.local:5055', apiKey: KEY });
     const viewer = await createUser(env.app, admin, 'viewer');
