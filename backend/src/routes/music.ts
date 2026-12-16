@@ -200,7 +200,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
    */
   function radioArtists(request: FastifyRequest) {
     const userId = request.user!.id;
-    const own = sql`exists (select 1 from music_albums a where a.artist_id = ${musicArtists.id})`;
+    const own = sql`exists (select 1 from music_albums a where a.artist_id = music_artists.id)`;
     const played = db
       .select({ id: musicTracks.artistId, n: sql<number>`sum(${musicPlays.count})` })
       .from(musicPlays)
@@ -230,8 +230,8 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .select({
         id: musicArtists.id,
         name: musicArtists.name,
-        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = ${musicArtists.id})`,
-        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
+        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = music_artists.id)`,
+        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = music_artists.id and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
       })
       .from(musicArtists)
       .where(and(inArray(musicArtists.id, ids), scope(request, musicArtists.libraryId)))
@@ -352,7 +352,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (!q.success) throw new HttpError(400, 'Invalid request.');
     const favs = favoriteIds(request, 'artist');
     // Only artists with albums of their own (a guest on one track is found through search on tracks).
-    const conditions: (SQL | undefined)[] = [scope(request, musicArtists.libraryId), sql`exists (select 1 from music_albums a where a.artist_id = ${musicArtists.id})`];
+    const conditions: (SQL | undefined)[] = [scope(request, musicArtists.libraryId), sql`exists (select 1 from music_albums a where a.artist_id = music_artists.id)`];
     if (q.data.q) conditions.push(contains(musicArtists.name, q.data.q));
     if (q.data.favorites) conditions.push(favs.size ? inArray(musicArtists.id, [...favs]) : sql`0`);
     const where = and(...conditions);
@@ -361,8 +361,8 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .select({
         id: musicArtists.id,
         name: musicArtists.name,
-        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = ${musicArtists.id})`,
-        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = ${musicArtists.id} and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
+        albums: sql<number>`(select count(*) from music_albums a where a.artist_id = music_artists.id)`,
+        coverAlbumId: sql<number | null>`(select a.id from music_albums a where a.artist_id = music_artists.id and (a.cover_file is not null or a.cover_track_id is not null or a.fetched_cover is not null) order by a.year desc limit 1)`,
       })
       .from(musicArtists)
       .where(where)

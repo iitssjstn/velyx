@@ -2383,6 +2383,23 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.47 in alle `package.json`'s, `app/app.json` (versionCode 20047) en beide lockfiles. Server, website en app
   veranderen. README bijgewerkt.
 
+## Versie 0.20.48 (eigen hoes per artiest bij Radio voor jou)
+
+- 0.20.47 (PR #233, met #234 en #235) gemerged 16 dec door de eigenaar. Release `v0.20.47`: de Ubuntu-test van het
+  `.deb` faalde op een 404 van de pakketserver van Ubuntu (python3.12, niet onze code), dus ontbrak het `.deb` en faalde
+  de accountservice-image; mislukte stappen opnieuw gestart, daarna compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`,
+  accountservice-image).
+- Eigenaar (16 dec, screenshot van "Radio voor jou"): "Voor elk ding staat dezelfde cover". Oorzaak: Drizzle schrijft
+  een kolom in een `sql`-stuk zonder tabelnaam als de query maar één tabel heeft (`"id"`); in de subquery
+  `select … from music_albums a where a.artist_id = "id"` werd dat het id van het album zelf. Elke artiest kreeg zo
+  hetzelfde album als hoes, en het aantal albums en het filter "heeft albums" klopten ook niet. Geldt voor Radio voor
+  jou en de lijst Artiesten (website en app). Nu staat er `music_artists.id` in die subqueries
+  (`backend/src/routes/music.ts`).
+- Test `music-radio.test.ts`: elke artiest de hoes en het aantal van zijn eigen albums, op het overzicht en bij
+  Artiesten; faalt op de oude code.
+- Versie 0.20.48 in alle `package.json`'s, `app/app.json` (versionCode 20048) en beide lockfiles. Alleen de server
+  verandert.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

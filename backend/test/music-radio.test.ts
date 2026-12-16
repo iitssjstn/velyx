@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addLibrary, createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
-import { musicArtists, musicDiscoveries } from '../src/db/schema.js';
+import { musicAlbums, musicArtists, musicDiscoveries } from '../src/db/schema.js';
 import { genreOverlap, genresOf, radioPick, radioScore, type RadioCandidate, type RadioSeed } from '../src/services/music-radio.js';
 import { similarFrom } from '../src/services/listenbrainz.js';
 import { pickAlbum } from '../src/services/music-discovery.js';
@@ -201,6 +201,25 @@ describe('radio', () => {
     const after = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string; cover: string | null }>;
     expect(after[0].name).toBe('Folk');
     expect(after).toHaveLength(4);
+  });
+
+  it('gives every radio artist the cover and album count of their own albums', async () => {
+    // Each album its own cover: the overview and the artist list must not hand all artists the same one.
+    for (const album of env.ctx.db.select().from(musicAlbums).all()) {
+      env.ctx.db.update(musicAlbums).set({ fetchedCover: `cover-${album.id}.jpg` }).where(eq(musicAlbums.id, album.id)).run();
+    }
+    const albums = env.ctx.db.select().from(musicAlbums).all();
+    const own = (artistId: number) => albums.filter((a) => a.artistId === artistId).map((a) => `/api/music/albums/${a.id}/cover`);
+    const artists = env.ctx.db.select().from(musicArtists).all();
+    const byName = new Map(artists.map((a) => [a.name, a.id]));
+    const radio = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string; cover: string | null; albums: number }>;
+    expect(new Set(radio.map((a) => a.cover)).size).toBe(radio.length);
+    for (const a of radio) expect(own(byName.get(a.name)!)).toContain(a.cover);
+    expect(radio.find((a) => a.name === 'Lunar Avenue')!.albums).toBe(2);
+    const list = (await call('GET', '/api/music/artists')).json().items as Array<{ name: string; cover: string | null; albums: number }>;
+    expect(list.map((a) => a.name).sort()).toEqual(['Folk', 'Lunar Avenue', 'Mira K', 'Retro']);
+    for (const a of list) expect(own(byName.get(a.name)!)).toContain(a.cover);
+    expect(list.find((a) => a.name === 'Lunar Avenue')!.albums).toBe(2);
   });
 
   it('checks what it gets, and a kids profile hears nothing', async () => {
