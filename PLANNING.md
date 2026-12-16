@@ -2399,6 +2399,13 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Artiesten; faalt op de oude code.
 - Versie 0.20.48 in alle `package.json`'s, `app/app.json` (versionCode 20048) en beide lockfiles. Alleen de server
   verandert.
+- PR #236 gemerged 16 dec door de eigenaar. Release `v0.20.48` faalde twee keer op de Debian-test: Docker Hub weigerde
+  de test-images ("authentication required", ook na opnieuw starten), en Ubuntu's beveiligingsbron gaf 404 op
+  python3.12. Nu: test-images van de spiegel op Amazon ECR (`public.ecr.aws/docker/library/…`), en de Ubuntu-test
+  valt bij zo'n 404 terug op de gewone bron. `deb.yml` kan met de hand (`release_tag`) de geteste pakketten aan een
+  bestaande release hangen, alleen als de code buiten `.github` en het testscript gelijk is aan die tag. Zo aangevuld:
+  release `v0.20.48` compleet (APK en `.aab` van 0.20.47, beide `.deb`'s, `setup.exe`), accountservice-image opnieuw
+  gebouwd. Alleen workflow en test veranderd, dus geen nieuwe versie.
 
 ## Versie 0.19.11
 
