@@ -2335,6 +2335,26 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.46 in alle `package.json`'s, `app/app.json` (versionCode 20046) en beide lockfiles. Server, website en
   app veranderen. README bijgewerkt.
 
+## Versie 0.20.47 (volgend seizoen aanvragen terwijl het vorige nog binnenkomt)
+
+- Eigenaar (16 dec): "als ik 1 seizoen heb aangevraagd en die is nog niet klaar maar wel de volgende seizoen aanvraag dat
+  hij niet doorgaat, weet niet of dat aan sonarr ligt of aan vidalune". 0.20.45 (PR #232) gemerged, release `v0.20.45`
+  compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). 0.20.46 is PR #233 (muziek zoeken via MusicBrainz); deze versie
+  komt daarna. Sonarr nagelopen (`addSeries`: bestaande serie, seizoen erbij gevolgd, `SeriesSearch`): in orde. Twee
+  fouten in Vidalune gevonden, elk met een test die op de oude code faalt:
+  1. **Via Seerr**: het aanvragen van een serie die (deels) op de server staat liet Seerr eerst de hele titel vergeten
+     (`clearIfGone`, bedoeld voor een titel die van de server weg is), ook als het vorige seizoen nog binnenkwam. Seerr
+     gooide daarmee de aanvraag van dat seizoen weg. Nu alleen als de titel nergens op de server staat
+     (`routes/seerr.ts`).
+  2. **Via Vidalune (Sonarr)**: een aanvraag die van Seerr overgenomen was zonder bekende seizoenen (Seerr had de
+     aanvraag niet meer, of was even weg) gold voor elk seizoen, dus elk volgend seizoen gaf "Dit is al aangevraagd". Nu
+     zegt een aanvraag alleen iets over de seizoenen die hij noemt (`record` in `services/requests.ts`), bewaart Vidalune
+     bij een aanvraag via Seerr zelf welke seizoenen gevraagd zijn, en houdt het overnemen die als Seerr niets zegt.
+- Tests: `seerr.test.ts` (Seerr houdt zijn record van een deels aanwezige serie), `requests-vidalune.test.ts` (volgend
+  seizoen na overnemen). Niet tegen een echte Seerr of Sonarr getest; op de eigen server te bevestigen.
+- Versie 0.20.47 in alle `package.json`'s, `app/app.json` (versionCode 20047) en beide lockfiles. Alleen de server
+  verandert.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

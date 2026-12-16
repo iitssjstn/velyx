@@ -262,9 +262,10 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (body.mediaType === 'movie' && inLibrary([d])(d) !== null) throw new HttpError(409, 'This cannot be requested.');
     const handler = ctx.requests.handler(body.mediaType);
     if (!handler) throw new HttpError(409, 'Requests are not set up on this server.');
-    // Removed from this library but still (partly) available in Seerr: Seerr forgets it first, so it
-    // can be requested again.
-    if (handler === 'seerr' && (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId))) d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
+    // Removed from this server but still (partly) available in Seerr: Seerr forgets it first, so it
+    // can be requested again. Never while (a season of) it is here: Seerr would also forget the
+    // requests of the seasons still being fetched (a show's next season asked for meanwhile).
+    if (handler === 'seerr' && inLibrary([d])(d) === null && (await ctx.seerr.clearIfGone(body.mediaType, body.tmdbId))) d = await ctx.discover.title(body.mediaType, body.tmdbId, lang(user.language));
     if (handler === 'vidalune' && body.mediaType === 'movie' && !open(d.state)) throw new HttpError(409, 'This has already been requested.');
     // A show with seasons requested before: only the others can be asked for.
     let seasons = body.seasons;
@@ -311,7 +312,19 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
     recent.set(accountOf(user), mine);
     const row = db
       .insert(seerrRequests)
-      .values({ userId: accountOf(user), seerrId: r.id, mediaType: body.mediaType, tmdbId: body.tmdbId, title: d.title.slice(0, 300), posterPath: d.posterPath, state: r.state, createdAt: now, updatedAt: now })
+      .values({
+        userId: accountOf(user),
+        seerrId: r.id,
+        mediaType: body.mediaType,
+        tmdbId: body.tmdbId,
+        title: d.title.slice(0, 300),
+        posterPath: d.posterPath,
+        // The seasons asked for, kept should Vidalune take the request over later.
+        seasons: body.mediaType === 'tv' ? JSON.stringify(seasons ?? d.seasons.map((x) => x.seasonNumber)) : null,
+        state: r.state,
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning()
       .get();
     ctx.audit.record('seerr.requested', { actor: user, ip: request.ip, target });
