@@ -2264,7 +2264,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   BT.709; faalt op de oude code: bleef smpte2084/bt2020), `optimization.test.ts` (oude kopie verouderd), app `videoLabel`.
   Server 869, website 549, app 557 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen.
 - Versie 0.20.45 in alle `package.json`'s, `app/app.json` (versionCode 20045) en beide lockfiles. Server, website en app
-  veranderen. Lokaal gecommit; niet gepusht tot de eigenaar het zegt (0.20.43 en 0.20.44 gaan eerst).
+  veranderen. Op de branch gepusht (draait geen CI); nog geen PR tot de eigenaar het zegt (0.20.43 en 0.20.44 gaan eerst).
 - Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
 ## Versie 0.19.11
