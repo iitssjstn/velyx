@@ -69,11 +69,13 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # Images from the Docker Official Images mirror on Amazon ECR: on 16 dec Docker Hub refused
+      # anonymous pulls from the runners ("authentication required"), which left the release without .deb's.
       matrix:
         include:
-          - { image: 'debian:12', arch: amd64 }
-          - { image: 'ubuntu:24.04', arch: amd64 }
-          - { image: 'debian:12', arch: arm64 }
+          - { image: 'public.ecr.aws/docker/library/debian:12', arch: amd64 }
+          - { image: 'public.ecr.aws/docker/library/ubuntu:24.04', arch: amd64 }
+          - { image: 'public.ecr.aws/docker/library/debian:12', arch: arm64 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
