@@ -168,7 +168,7 @@ function hdrWarning(range: string | null, caps: ClientCapabilities, lang: Langua
 export function analyzePlayback(
   file: MediaFileRow,
   caps: ClientCapabilities,
-  decision: Pick<PlaybackDecision, 'engine' | 'compatible' | 'audioIndex' | 'note' | 'streamUrl'>,
+  decision: Pick<PlaybackDecision, 'engine' | 'compatible' | 'audioIndex' | 'note' | 'streamUrl' | 'toneMapped'>,
   userAgent?: string,
   confidence: PlaybackAnalysis['confidence'] = reported(caps) ? 'reported' : 'assumed',
   lang: Language = 'en',
@@ -212,7 +212,7 @@ export function analyzePlayback(
 
   const hdr = mode === 'transcode' ? null : hdrWarning(file.videoRange, caps, lang);
   if (hdr) warnings.push(hdr);
-  if (mode === 'transcode' && file.videoRange && file.videoRange !== 'SDR') warnings.push(T('HDR video is converted to SDR without tone mapping, so colours may look flat.'));
+  if (mode === 'transcode' && file.videoRange && file.videoRange !== 'SDR' && !decision.toneMapped) warnings.push(T('HDR video is converted to SDR without tone mapping, so colours may look flat.'));
   const imageSubs = (file.subtitleTracks ?? []).filter((s) => !s.textBased);
   // The Vidalune app shows them itself when it plays the original file.
   if (imageSubs.length && !(caps.imageSubtitles && mode === 'direct')) {

@@ -69,6 +69,8 @@ export const server: Messages['server'] = {
     works: 'werkt',
     notFound: 'niet gevonden',
     noKeyframes: 'werkt, maar kan de stream niet in stukjes knippen',
+    toneMap: 'HDR-films krijgen bij het omzetten tone mapping naar SDR, zodat de kleuren op elk scherm kloppen.',
+    noToneMap: 'Deze FFmpeg kan HDR geen tone mapping geven (geen zscale): omgezette HDR-films zien er flets uit. Het Docker-image, de .deb en Windows hebben het wel.',
     encoderHint: 'Grafische hardware moet aan Docker worden doorgegeven (zie de README: "Video conversion").',
     limit: 'Maximaal tegelijk',
     noLimit: 'Geen limiet',

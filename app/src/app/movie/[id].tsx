@@ -11,7 +11,7 @@ import { DetailSkeleton } from '../../components/Skeleton';
 import { DownloadBar, useTitleDownload } from '../../components/DownloadBar';
 import { TV } from '../../components/screen';
 import { TvAbout, TvDetail } from '../../components/TvDetail';
-import { ageLabel } from '../../lib/tvDetail';
+import { ageLabel, videoLabel } from '../../lib/tvDetail';
 import { Button, ErrorState, FactParts, ProgressLine, styles, type FactPart } from '../../components/ui';
 import { formatClock, formatRuntime, progressFraction } from '../../lib/format';
 import { savedRequest, watchedRequest } from '../../lib/lists';
@@ -32,7 +32,7 @@ export default function Movie() {
   if (q.isLoading) return <DetailSkeleton wide={wide} kind="movie" id={id} />;
   if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const m = q.data;
-  const facts: FactPart[] = [m.year, ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null];
+  const facts: FactPart[] = [m.year, ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null, videoLabel(m.files[0])];
   const resume = m.progress && !m.progress.completed && m.progress.positionSec > 0 ? m.progress : null;
 
   const play = noReadableFile(m.files) ? (
@@ -101,7 +101,7 @@ export default function Movie() {
           backdrop={m.backdropPath ?? m.posterPath}
           title={m.title}
           year={m.year}
-          facts={[ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null, m.genres.map((g) => g.name).join(', ')]}
+          facts={[ageLabel(m.minAge), formatRuntime(m.runtime), m.rating ? { rating: m.rating } : null, videoLabel(m.files[0]), m.genres.map((g) => g.name).join(', ')]}
           overview={m.overview}
           above={progress}
           below={<TvAbout detail={m} overview={m.overview} tagline={m.tagline} cast={m.cast} />}

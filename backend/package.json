@@ -1,6 +1,6 @@
 {
   "name": "@vidalune/backend",
-  "version": "0.20.42",
+  "version": "0.20.45",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

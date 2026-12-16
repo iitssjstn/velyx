@@ -7,6 +7,7 @@ import { requestLanguage, tr } from '../i18n/index.js';
 import { defaultAudioIndex, wantsAudioProcessing, type ClientCapabilities, type MediaFileRow, type PlaybackDecision, type PlaybackEngine, type PlaybackOptions } from './engine.js';
 import { LOCAL_ONLY } from './local-input.js';
 import { heightQuery, parseHeight, scaledEncode, type QualityLevel } from './quality.js';
+import { encodeFor } from './transcode.js';
 
 const log = createLogger('remux');
 
@@ -231,7 +232,7 @@ export class RemuxEngine implements PlaybackEngine {
   constructor(
     private readonly ffmpegPath: string,
     /** Video transcoding when the administrator turned it on (null: off). */
-    private readonly transcoding: () => { encode: VideoEncode; maxStreams: number | null } | null = () => null,
+    private readonly transcoding: () => { encode: VideoEncode; maxStreams: number | null; toneMap?: boolean } | null = () => null,
     /** Videos converted elsewhere (HLS pieces): they count towards the same limit. */
     private readonly convertingElsewhere: () => number = () => 0,
   ) {}
@@ -330,7 +331,8 @@ export class RemuxEngine implements PlaybackEngine {
       for (const [child, k] of this.transcodes) if (k === key) child.kill('SIGKILL');
       const running = [...this.transcodes.values()].filter((k) => k !== key).length + this.convertingElsewhere();
       if (t.maxStreams !== null && running >= t.maxStreams) return reply.code(503).send({ error: tr(lang, 'The server is already converting {n} videos, its limit. Try again in a moment.', { n: t.maxStreams }) });
-      encode = parsed.level ? scaledEncode(t.encode, parsed.level) : t.encode;
+      const base = encodeFor(t.encode, file, t.toneMap === true);
+      encode = parsed.level ? scaledEncode(base, parsed.level) : base;
     }
     const plan = parsed.plan;
     const start = q.start !== undefined ? Number(q.start) : 0;

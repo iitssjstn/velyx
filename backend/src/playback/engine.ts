@@ -71,6 +71,8 @@ export interface PlaybackDecision {
    * piece instead of a new stream. Absent for files the browser plays as they are.
    */
   hlsUrl?: string;
+  /** HDR video converted to SDR with tone mapping (colours right on any screen). */
+  toneMapped?: boolean;
 }
 
 /** The audio track a browser plays by default: the one flagged default, otherwise the first. */

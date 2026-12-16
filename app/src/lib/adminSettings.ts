@@ -32,7 +32,7 @@ export const ENCODERS: Encoder[] = ['nvenc', 'vaapi', 'software'];
 
 export interface TranscodingState {
   settings: { enabled: boolean; encoder: 'auto' | Encoder; maxStreams: number | null };
-  support: { software: boolean; vaapi: string | null; nvenc: boolean; noKeyframes?: Encoder[]; checkedAt: number } | null;
+  support: { software: boolean; vaapi: string | null; nvenc: boolean; noKeyframes?: Encoder[]; toneMap?: boolean; checkedAt: number } | null;
   inUse: Encoder | null;
   active: number;
 }

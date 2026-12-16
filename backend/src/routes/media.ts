@@ -15,6 +15,7 @@ import { resolveMediaPath } from '../services/paths.js';
 import { readSubtitleAsVtt, shiftVtt } from '../services/subtitles.js';
 import { parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type VideoEncode } from '../playback/remux.js';
 import { heightQuery, levelFor, levelOfProfile, profileFor, qualitySchema, resolveQuality, scaledEncode, type AppliedQuality, type QualityLevel } from '../playback/quality.js';
+import { encodeFor } from '../playback/transcode.js';
 import { thumbnailVersion } from '../services/thumbnails.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
 import { isValidImageRequest } from '../services/images.js';
@@ -599,7 +600,8 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       if (t.maxStreams !== null && !ctx.hls.convertingFor(key) && ctx.hls.convertingOther(key) + remux.activeTranscodes >= t.maxStreams) {
         throw new HttpError(503, 'The server is already converting {n} videos, its limit. Try again in a moment.', { n: t.maxStreams });
       }
-      encode = parsed.level ? scaledEncode(t.encode, parsed.level) : t.encode;
+      const base = encodeFor(t.encode, file, t.toneMap);
+      encode = parsed.level ? scaledEncode(base, parsed.level) : base;
     }
     const layout = await ctx.hls.layout(keyframesKey(file), abs, file.durationSec ?? 0, vt);
     return { key, input: abs, videoCodec: file.videoCodec, plan: parsed.plan, level: parsed.level, layout, encode };

@@ -8,6 +8,21 @@ export function factLine(parts: (string | number | null | undefined | false)[]):
 }
 
 /** Age rating as "AL" (all ages) or "12+", the same whatever country it came from (same as the website). */
+/** "4K HDR", "1080p", "4K Dolby Vision" for the facts line, as on the website; null when not analysed. */
+export function videoLabel(file: { width: number | null; height: number | null; videoRange?: string | null } | null | undefined): string | null {
+  if (!file) return null;
+  const { width, height } = file;
+  const size = !width || !height ? null
+    : width >= 3800 || height >= 2100 ? '4K'
+    : width >= 2500 || height >= 1400 ? '1440p'
+    : width >= 1900 || height >= 1000 ? '1080p'
+    : width >= 1200 || height >= 700 ? '720p'
+    : height >= 560 ? '576p'
+    : `${height}p`;
+  const range = !file.videoRange || file.videoRange === 'SDR' ? null : file.videoRange === 'DV' ? 'Dolby Vision' : file.videoRange === 'HDR10' ? 'HDR' : file.videoRange;
+  return [size, range].filter(Boolean).join(' ') || null;
+}
+
 export function ageLabel(minAge: number | null | undefined): string | null {
   if (minAge === null || minAge === undefined) return null;
   return minAge === 0 ? 'AL' : `${minAge}+`;
