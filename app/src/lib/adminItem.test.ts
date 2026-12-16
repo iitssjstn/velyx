@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { translator } from './i18n';
 import {
+  arrLinkPath,
+  arrLinkRow,
   candidateLine,
   collectionRequest,
   deleteChoices,
@@ -98,5 +100,24 @@ describe('deleting a title', () => {
     expect(deleteNotice({ deleted: 1, failed: [], via: 'radarr', request: 'cleared' }, 'Heat', nl)).toBe('“Heat” verwijderd.');
     expect(deleteNotice({ deleted: 1, failed: [{ path: 'a.mkv', error: 'Alleen-lezen' }], via: null, request: null }, 'Heat', nl)).toBe('1 bestand(en) verwijderd; 1 konden niet verwijderd worden: a.mkv: Alleen-lezen');
     expect(deleteNotice({ deleted: 0, failed: [{ path: '/media/films/Heat (1995)/Heat.mkv', error: 'Kapot' }], via: null, request: null }, 'Heat', nl)).toContain('Heat.mkv: Kapot');
+  });
+});
+
+describe('the page of a title in Sonarr or Radarr', () => {
+  it('asks the server for the link of a show or movie', () => {
+    expect(arrLinkPath('show', 5)).toBe('/api/admin/arr/link/show/5');
+    expect(arrLinkPath('movie', 8)).toBe('/api/admin/arr/link/movie/8');
+  });
+
+  it('offers a row for a show in Sonarr and a movie in Radarr, never on a TV', () => {
+    expect(arrLinkRow('show', { service: 'sonarr', url: 'http://nas:8989/series/reacher' }, false)).toEqual({ label: 'adminItem.openInSonarr', url: 'http://nas:8989/series/reacher' });
+    expect(arrLinkRow('movie', { service: 'radarr', url: 'https://radarr.example.com/movie/heat-949' }, false)?.label).toBe('adminItem.openInRadarr');
+    expect(arrLinkRow('show', { service: 'sonarr', url: 'http://nas:8989/series/reacher' }, true)).toBeNull();
+  });
+
+  it('offers nothing without a link, or for an address that is not a web page', () => {
+    expect(arrLinkRow('show', undefined, false)).toBeNull();
+    expect(arrLinkRow('show', { service: 'sonarr', url: null }, false)).toBeNull();
+    expect(arrLinkRow('show', { service: 'sonarr', url: 'javascript:alert(1)' }, false)).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { accountOf, type SessionUser } from '../auth/sessions.js';
 import { musicRequests, users } from '../db/schema.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
 import { normalizeArrUrl } from '../services/arr.js';
-import { isMbid, type LidarrState } from '../services/lidarr.js';
+import { isMbid, LIDARR_UNKNOWN, type LidarrState } from '../services/lidarr.js';
 import type { MusicRequestRow } from '../services/music-requests.js';
 import { MUSICBRAINZ_URL } from '../services/settings.js';
 import { sameOrigin } from './arr.js';
@@ -234,13 +234,16 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
     return a?.displayName || a?.username || '';
   };
 
+  /** A request Lidarr did not know yet shows as waiting (Vidalune sends it again by itself), not as failed. */
+  const shownState = (r: MusicRequestRow) => (r.state === 'failed' && r.error === LIDARR_UNKNOWN ? 'waiting' : r.state);
+
   async function views(rows: MusicRequestRow[], admin: boolean) {
     const open = rows.filter((r) => r.state === 'approved').map((r) => r.mbid);
     const states: Map<string, LidarrState> = open.length ? await ctx.lidarr.states(open).catch(() => new Map()) : new Map();
     const here = ctx.musicRequests.here(rows.map((r) => r.mbid));
     return rows.map((r) => {
       const s = states.get(r.mbid);
-      const state = r.state === 'approved' && (here.has(r.mbid) || s?.state === 'available') ? 'available' : r.state;
+      const state = r.state === 'approved' && (here.has(r.mbid) || s?.state === 'available') ? 'available' : shownState(r);
       return {
         id: r.id,
         mbid: r.mbid,
@@ -263,11 +266,18 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
   app.get('/api/music/requests/search', requester, async (request) => {
     const q = searchQuery.safeParse(request.query);
     if (!q.success) throw new HttpError(400, 'Type at least two letters.');
-    const results = await ctx.lidarr.search(q.data.q);
+    // Lidarr's metadata server and MusicBrainz itself (when the administrator set it up): MusicBrainz
+    // also has singles, EPs and new releases Lidarr's server does not show (yet). Lidarr's come first.
+    const [fromLidarr, fromMusicBrainz] = await Promise.allSettled([ctx.lidarr.search(q.data.q), ctx.musicbrainz.search(q.data.q)]);
+    if (fromLidarr.status === 'rejected' && (fromMusicBrainz.status === 'rejected' || !fromMusicBrainz.value.length)) throw fromLidarr.reason;
+    const seen = new Set<string>();
+    const results = [...(fromLidarr.status === 'fulfilled' ? fromLidarr.value : []), ...(fromMusicBrainz.status === 'fulfilled' ? fromMusicBrainz.value : [])]
+      .filter((r) => !seen.has(r.mbid) && seen.add(r.mbid))
+      .slice(0, 40);
     const mbids = results.map((r) => r.mbid);
     const here = ctx.musicRequests.here(mbids);
     const asked = new Map(
-      (mbids.length ? db.select().from(musicRequests).where(and(inArray(musicRequests.mbid, mbids), ne(musicRequests.state, 'declined'))).all() : []).map((r) => [r.mbid, r.state]),
+      (mbids.length ? db.select().from(musicRequests).where(and(inArray(musicRequests.mbid, mbids), ne(musicRequests.state, 'declined'))).all() : []).map((r) => [r.mbid, shownState(r)]),
     );
     // What Lidarr already has or looks for (without a request here): no need to ask for it again.
     const states: Map<string, LidarrState> = mbids.length ? await ctx.lidarr.states(mbids).catch(() => new Map()) : new Map();
@@ -309,8 +319,8 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
     if (ctx.musicRequests.here([id]).size) throw new HttpError(409, 'This is already in the library.');
     const existing = db.select().from(musicRequests).where(and(eq(musicRequests.mbid, id), ne(musicRequests.state, 'declined'))).get();
     if (existing && existing.state !== 'failed') throw new HttpError(409, 'This is already requested.');
-    // Title, artist and cover from Lidarr itself (never taken from the browser).
-    const album = await ctx.lidarr.album(id);
+    // Title, artist and cover from Lidarr or MusicBrainz itself (never taken from the browser).
+    const album = (await ctx.lidarr.album(id).catch(() => null)) ?? (await ctx.musicbrainz.album(id).catch(() => null));
     if (!album) throw notFound('Album');
     mine.push(now);
     recent.set(accountOf(user), mine);

@@ -30,8 +30,8 @@ const fakeArr = async (input: string, init?: RequestInit) => {
   if (arrDown) return new Response(null, { status: 500 });
   if (method === 'DELETE' && arrDeletes) fs.rmSync(arrDeletes, { recursive: true, force: true });
   if (method !== 'GET') return new Response(null, { status: 200 });
-  if (url.pathname.endsWith('/movie')) return Response.json([{ id: 8, title: 'Heat', tmdbId: 949 }]);
-  if (url.pathname.endsWith('/series')) return Response.json([{ id: 4, title: 'Reacher', tmdbId: 108978, tvdbId: 366924 }]);
+  if (url.pathname.endsWith('/movie')) return Response.json([{ id: 8, title: 'Heat', tmdbId: 949, titleSlug: 'heat-949' }]);
+  if (url.pathname.endsWith('/series')) return Response.json([{ id: 4, title: 'Reacher', tmdbId: 108978, tvdbId: 366924, titleSlug: 'reacher' }]);
   if (url.pathname.endsWith('/episode'))
     return Response.json([
       { id: 101, seasonNumber: 1, episodeNumber: 1 },
@@ -189,5 +189,46 @@ describe('deleting a title from its page', () => {
     expect(res.json()).toMatchObject({ deleted: 1, request: 'cleared' });
     expect(seerrCalls).toEqual(expect.arrayContaining(['DELETE /request/12', 'DELETE /media/77']));
     expect(env.ctx.db.select().from(seerrRequests).all()).toEqual([]);
+  });
+});
+
+describe('the page of a title in Sonarr or Radarr', () => {
+  const link = (type: string, id: number | string, cookie = admin) => env.app.inject({ url: `/api/admin/arr/link/${type}/${id}`, headers: { cookie } });
+
+  it('links a series to its page in Sonarr and a movie to its page in Radarr', async () => {
+    await connect('sonarr');
+    await connect('radarr');
+    expect((await link('show', reacher().id)).json()).toEqual({ service: 'sonarr', url: 'http://arr.local:8989/sonarr/series/reacher' });
+    expect((await link('movie', heat()!.id)).json()).toEqual({ service: 'radarr', url: 'http://arr.local:8989/radarr/movie/heat-949' });
+  });
+
+  it('uses the address for the browser when one is set (Vidalune itself reaches Sonarr by its container name)', async () => {
+    const saved = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr', apiKey: KEY, webUrl: 'https://sonarr.example.com/' } });
+    expect(saved.json()).toMatchObject({ webUrl: 'https://sonarr.example.com' });
+    expect((await link('show', reacher().id)).json().url).toBe('https://sonarr.example.com/series/reacher');
+    // Saving again without the field keeps it; an empty one goes back to the same address.
+    await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr' } });
+    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr.webUrl).toBe('https://sonarr.example.com');
+    await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr', webUrl: '' } });
+    expect((await link('show', reacher().id)).json().url).toBe('http://arr.local:8989/sonarr/series/reacher');
+    const bad = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr', webUrl: 'javascript:alert(1)' } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('gives no link without Sonarr, for a title Sonarr does not have, or when Sonarr does not answer', async () => {
+    expect((await link('show', reacher().id)).json()).toEqual({ service: 'sonarr', url: null });
+    await connect('radarr');
+    expect((await link('movie', env.ctx.db.select().from(movies).where(eq(movies.title, 'Alien')).get()!.id)).json().url).toBeNull();
+    await connect('sonarr');
+    arrDown = true;
+    expect((await link('show', reacher().id)).json().url).toBeNull();
+  });
+
+  it('is for administrators only and checks what it is asked', async () => {
+    const viewer = await createUser(env.app, admin, 'viewer');
+    await connect('sonarr');
+    expect((await link('show', reacher().id, viewer.cookie)).statusCode).toBe(403);
+    expect((await link('person', 1)).statusCode).toBe(400);
+    expect((await link('show', 999999)).statusCode).toBe(404);
   });
 });

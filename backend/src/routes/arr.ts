@@ -2,11 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
+import { eq, sql } from 'drizzle-orm';
+import { movies, shows } from '../db/schema.js';
 import { HttpError, parseId } from '../http-error.js';
 import { normalizeArrUrl, type ArrServiceName } from '../services/arr.js';
 
 const serviceParam = z.enum(['sonarr', 'radarr']);
-const configBody = z.object({ url: z.string().trim().max(300), apiKey: z.string().trim().min(8).max(200).optional() });
+const configBody = z.object({ url: z.string().trim().max(300), apiKey: z.string().trim().min(8).max(200).optional(), webUrl: z.string().trim().max(300).optional() });
+const linkParams = z.object({ type: z.enum(['movie', 'show']), id: z.string() }).strict();
 const removeQuery = z.object({ deleteFiles: z.enum(['true', 'false']).default('false') });
 
 export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
@@ -20,7 +23,7 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     const body = configBody.parse(request.body);
     const url = normalizeArrUrl(body.url);
     if (!url) {
-      save(service, '', '');
+      save(service, '', '', '');
       ctx.audit.record('settings.updated', { actor: request.user, ip: request.ip, detail: `${service} disabled` });
       return { url: '', hasKey: false, version: null };
     }
@@ -29,16 +32,39 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     // must not be able to send it elsewhere.
     const apiKey = body.apiKey || (sameOrigin(previous.url, url) ? previous.apiKey : '');
     if (!apiKey) throw new HttpError(400, `Enter the API key from ${service === 'sonarr' ? 'Sonarr' : 'Radarr'} settings.`);
+    // Left out: the browser address stays as it was; empty: the browser uses the same address.
+    const webUrl = body.webUrl === undefined ? (previous.webUrl ?? '') : normalizeArrUrl(body.webUrl, service === 'sonarr' ? 'Sonarr' : 'Radarr');
     const { version } = await ctx.arr.test(service, url, apiKey);
-    save(service, url, apiKey);
-    ctx.audit.record('settings.updated', { actor: request.user, ip: request.ip, detail: `${service} connected at ${url}` });
-    return { url, hasKey: true, version };
+    save(service, url, apiKey, webUrl);
+    ctx.audit.record('settings.updated', { actor: request.user, ip: request.ip, detail: `${service} connected at ${url}${webUrl ? `, opened at ${webUrl}` : ''}` });
+    return { url, hasKey: true, webUrl, version };
   });
 
   app.post<{ Params: { service: string } }>('/api/admin/arr/:service/test', { preHandler: requireAdmin }, async (request) => {
     const service = serviceParam.parse(request.params.service) as ArrServiceName;
     const { version } = await ctx.arr.testSaved(service);
     return { ...ctx.arr.safeConfig(service), version, connected: true };
+  });
+
+  /**
+   * The page of a movie in Radarr or a series in Sonarr, for the ⋯ menu on its page here (administrators
+   * only). `url` is null when the service is not connected, does not have the title, or does not answer.
+   */
+  app.get<{ Params: { type: string; id: string } }>('/api/admin/arr/link/:type/:id', { preHandler: requireAdmin }, async (request) => {
+    const params = linkParams.parse(request.params);
+    const id = parseId(params.id);
+    const service: ArrServiceName = params.type === 'movie' ? 'radarr' : 'sonarr';
+    const ids: { tmdbId: number | null; tvdbId: number | null } | undefined =
+      params.type === 'movie'
+        ? ctx.db.select({ tmdbId: movies.tmdbId, tvdbId: sql<null>`null` }).from(movies).where(eq(movies.id, id)).get()
+        : ctx.db.select({ tmdbId: shows.tmdbId, tvdbId: shows.tvdbId }).from(shows).where(eq(shows.id, id)).get();
+    if (!ids) throw new HttpError(404, params.type === 'movie' ? 'Movie not found.' : 'Show not found.');
+    if (!ctx.arr.configured(service)) return { service, url: null };
+    try {
+      return { service, url: await ctx.arr.pageOf(service, ids) };
+    } catch {
+      return { service, url: null };
+    }
   });
 
   app.get<{ Params: { service: string } }>('/api/admin/arr/:service/items', { preHandler: requireAdmin }, async (request) => {
@@ -108,9 +134,10 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     return { ...requestSettings(), imported };
   });
 
-  function save(service: ArrServiceName, url: string, apiKey: string): void {
-    if (service === 'sonarr') ctx.settings.update({ sonarr: { url, apiKey } });
-    else ctx.settings.update({ radarr: { url, apiKey } });
+  function save(service: ArrServiceName, url: string, apiKey: string, webUrl: string): void {
+    if (service === 'sonarr') ctx.settings.update({ sonarr: { url, apiKey, webUrl } });
+    else ctx.settings.update({ radarr: { url, apiKey, webUrl } });
+    ctx.arr.forget();
   }
 }
 

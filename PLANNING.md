@@ -2310,6 +2310,79 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. Samengevoegd in PR #232 met 0.20.43 en 0.20.44 (één release).
 - Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
+## Versie 0.20.46 (muziek zoeken ook via MusicBrainz)
+
+- 0.20.45: PR #232 (0.20.43, 0.20.44 en 0.20.45 samen) gemerged 16 dec door de eigenaar. Release `v0.20.45` niet
+  gevolgd.
+- Eigenaar (16 dec): "we moeten een andere metadata source hebben voor muziek want Lidarr heeft niet alles"; keuze
+  "MusicBrainz rechtstreeks" (beheerder stelt het zelf in, niets via vidalune.com). Lidarr zoekt via zijn eigen
+  metadataserver, die achterloopt op MusicBrainz en releases zonder status "Official" overslaat.
+- Server: zoeken naar muziek om aan te vragen (`/api/music/requests/search`, ook de zoekbalk van Muziek) vraagt Lidarr
+  en MusicBrainz tegelijk (`MusicBrainzService.search`: release groups op titel of artiest, Lucene-tekens letterlijk
+  (`literal`), 10 minuten bewaard zodat typen niet tegen de grens van één vraag per seconde loopt). Lidarr eerst, dan
+  wat alleen MusicBrainz heeft (singles, EP's, nieuwe releases), elk album één keer. Lidarr plat: alleen MusicBrainz.
+  Alleen als MusicBrainz aanstaat. Aanvragen neemt titel en artiest van Lidarr, anders van MusicBrainz (nooit van de
+  browser).
+- Kent Lidarr het album nog niet, dan blijft de aanvraag staan als "Wacht tot Lidarr het kent" (`waiting`; in de
+  database `failed` met `LIDARR_UNKNOWN`) en stuurt `MusicRequestDesk.sweep` hem elke 6 uur opnieuw; staat hij intussen
+  hier, dan beschikbaar. Website en app tonen die stand en melden het bij aanvragen. Teksten bij MusicBrainz in Beheer en
+  "Niets gevonden" (niet meer "Lidarr vond niets").
+- Tests: backend (`literal`, MusicBrainz-resultaten na die van Lidarr, één keer gevraagd, wachtende aanvraag pas na 6 uur
+  opnieuw en dan naar Lidarr, alleen MusicBrainz als Lidarr plat is), website en app (`stillOpen`, `requestTone`).
+  Backend 887, frontend 560, app 565 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen. Niet tegen
+  een echte MusicBrainz of Lidarr getest. Let op: valt een single buiten het metadataprofiel van Lidarr, dan kan Lidarr
+  hem nog steeds weigeren; dan het profiel in Lidarr ook singles/EP's laten toestaan.
+- Eerst versie 0.20.46 in alle `package.json`'s, `app/app.json` (versionCode 20046) en beide lockfiles. Server, website en
+  app veranderen. README bijgewerkt. Uitgebracht als 0.20.47 (zie hieronder).
+
+## Versie 0.20.47 (volgend seizoen aanvragen terwijl het vorige nog binnenkomt; met 0.20.46 en de Sonarr-link)
+
+- Eigenaar (16 dec): "Er staan 3 PR's open voeg ze allemaal samen zodat het in 1x gemerged kan worden". PR #233
+  (0.20.46, muziek zoeken via MusicBrainz), #234 (volgend seizoen) en #235 (Sonarr-/Radarr-link) samengevoegd in PR #233
+  en uitgebracht als één release, 0.20.47 (versionCode 20047). Een tag `v0.20.46` komt er niet; #234 en #235 gesloten.
+
+- Eigenaar (16 dec): "als ik 1 seizoen heb aangevraagd en die is nog niet klaar maar wel de volgende seizoen aanvraag dat
+  hij niet doorgaat, weet niet of dat aan sonarr ligt of aan vidalune". 0.20.45 (PR #232) gemerged, release `v0.20.45`
+  compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`). 0.20.46 is PR #233 (muziek zoeken via MusicBrainz); deze versie
+  komt daarna. Sonarr nagelopen (`addSeries`: bestaande serie, seizoen erbij gevolgd, `SeriesSearch`): in orde. Twee
+  fouten in Vidalune gevonden, elk met een test die op de oude code faalt:
+  1. **Via Seerr**: het aanvragen van een serie die (deels) op de server staat liet Seerr eerst de hele titel vergeten
+     (`clearIfGone`, bedoeld voor een titel die van de server weg is), ook als het vorige seizoen nog binnenkwam. Seerr
+     gooide daarmee de aanvraag van dat seizoen weg. Nu alleen als de titel nergens op de server staat
+     (`routes/seerr.ts`).
+  2. **Via Vidalune (Sonarr)**: een aanvraag die van Seerr overgenomen was zonder bekende seizoenen (Seerr had de
+     aanvraag niet meer, of was even weg) gold voor elk seizoen, dus elk volgend seizoen gaf "Dit is al aangevraagd". Nu
+     zegt een aanvraag alleen iets over de seizoenen die hij noemt (`record` in `services/requests.ts`), bewaart Vidalune
+     bij een aanvraag via Seerr zelf welke seizoenen gevraagd zijn, en houdt het overnemen die als Seerr niets zegt.
+- Tests: `seerr.test.ts` (Seerr houdt zijn record van een deels aanwezige serie), `requests-vidalune.test.ts` (volgend
+  seizoen na overnemen). Niet tegen een echte Seerr of Sonarr getest; op de eigen server te bevestigen.
+- Versie 0.20.47 in alle `package.json`'s, `app/app.json` (versionCode 20047) en beide lockfiles. Alleen de server
+  verandert.
+
+### Ook in 0.20.47: Sonarr- en Radarr-link in het ⋯-menu
+
+- 0.20.43, 0.20.44 en 0.20.45 samen gemerged als PR #232. 0.20.46 (muziek zoeken via MusicBrainz) staat open als PR #233
+  (andere thread); deze versie komt daarna.
+- Eigenaar (16 dec): "Misschien een leuke feature voor beheerders onder de 3 puntjes de link naar de serie in sonarr zodat
+  ze sneller bijvoorbeeld bij sonarr kunnen kijken".
+- **Link in het ⋯-menu** (website en telefoon, alleen beheerders): "Openen in Sonarr" op een seriepagina en, als extra,
+  "Openen in Radarr" op een filmpagina; opent de pagina van die titel in een nieuw tabblad (`/series/<titleSlug>` in
+  Sonarr, `/movie/<titleSlug>` in Radarr). Alleen als de dienst gekoppeld is en de titel heeft (gezocht op TVDB-/TMDB-id
+  in de lijst van de laatste minuut, `ArrService.pageOf`); anders geen regel. Server `GET /api/admin/arr/link/:type/:id`
+  (alleen beheerder, Zod strikt; `url` null als de dienst niet gekoppeld is, de titel niet heeft of niet antwoordt).
+  Op de tv niet (geen browser om hem in te openen).
+- **Adres in de browser** (Beheer > Koppelingen, Sonarr en Radarr, website en app; optioneel): Vidalune bereikt
+  Sonarr in Docker vaak via de containernaam (`http://sonarr:8989`), die een browser niet kent. Staat hier een adres,
+  dan gebruiken de link en de knop "Dienst openen" dat; leeg = hetzelfde adres. Opslaan zonder het veld houdt het oude.
+  `webUrl` in de instellingen, `safeConfig` en `PUT /api/admin/arr/:service` (zelfde controle als het gewone adres).
+- Tests: backend `title-delete.test.ts` (link voor serie en film, browseradres, geen link zonder Sonarr/titel/antwoord,
+  alleen beheerder, ongeldige invoer), `arr.test.ts`; website `AdminItemMenu.test.tsx`, `ArrSettings.test.tsx`; app
+  `adminItem.test.ts` (`arrLinkRow`: niet op de tv, alleen http(s)), `adminSettings.test.ts`. Backend 888, frontend 564,
+  app 570 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen. Niet tegen een echte Sonarr/Radarr
+  getest (nagebootst); op de eigen server te bevestigen.
+- Versie 0.20.47 in alle `package.json`'s, `app/app.json` (versionCode 20047) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

@@ -5,6 +5,8 @@ export const adminItem = {
   addToCollection: 'Add to collection',
   fixMatch: 'Fix match',
   refreshMetadata: 'Refresh metadata',
+  openInSonarr: 'Open in Sonarr',
+  openInRadarr: 'Open in Radarr',
   delete: 'Delete…',
   deleteTitle: 'Delete “{title}”?',
   deleteWhat: 'What to delete',

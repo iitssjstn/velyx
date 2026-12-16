@@ -66,6 +66,25 @@ export function refreshPath(type: TitleType, id: number): string {
   return `/api/admin/refresh/${type}/${id}`;
 }
 
+/** Where Sonarr (a show) or Radarr (a movie) has this title; `url` is null when it is not connected or does not have it. */
+export interface ArrLink {
+  service: 'sonarr' | 'radarr';
+  url: string | null;
+}
+
+export function arrLinkPath(type: TitleType, id: number): string {
+  return `/api/admin/arr/link/${type}/${id}`;
+}
+
+/**
+ * The menu row that opens the title in Sonarr or Radarr, or null for none: not on a TV (it has no
+ * browser to open it in), and only with a web address.
+ */
+export function arrLinkRow(type: TitleType, link: ArrLink | undefined, tv: boolean): { label: 'adminItem.openInSonarr' | 'adminItem.openInRadarr'; url: string } | null {
+  if (tv || !link?.url || !/^https?:\/\//i.test(link.url)) return null;
+  return { label: type === 'show' ? 'adminItem.openInSonarr' : 'adminItem.openInRadarr', url: link.url };
+}
+
 /** What to say after refreshing: found on TMDB, or nothing that matched. */
 export function refreshNotice(result: string): MessageKey {
   return result === 'matched' ? 'adminItem.refreshed' : 'adminItem.noMatch';

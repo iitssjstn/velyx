@@ -18,6 +18,7 @@ let radarrMovies: Array<Record<string, unknown>>;
 let sonarrSeries: Array<Record<string, unknown>>;
 let radarrRefuses: string | null;
 let queue: Array<Record<string, unknown>>;
+let seerrRequestGone: boolean;
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 const fake = async (url: string, init?: RequestInit) => {
@@ -55,6 +56,7 @@ const fake = async (url: string, init?: RequestInit) => {
     if (path === '/request' && method === 'GET') return json({ pageInfo: { pages: 1 }, results: seerrRequestsList });
     if (path === '/request' && method === 'POST') return json({ id: 77, status: 1, media: { status: 2 } }, 201);
     const req = /^\/request\/(\d+)$/.exec(path);
+    if (req && seerrRequestGone) return json({ message: 'Not found' }, 404);
     if (req) return json({ id: Number(req[1]), status: 1, media: { status: 2 }, seasons: [{ seasonNumber: 2 }] });
     if (path === '/discover/trending') return json({ page: 1, totalPages: 1, results: [{ id: 604, mediaType: 'movie', title: 'From Seerr', releaseDate: '2003-05-15' }] });
     if (/^\/(movie|tv)\/\d+$/.test(path)) return json({ id: 1 });
@@ -104,6 +106,7 @@ beforeEach(async () => {
   sonarrSeries = [];
   radarrRefuses = null;
   queue = [];
+  seerrRequestGone = false;
   env = await createTestEnv({ fetchImpl: fake, tmdbKey: 'abcdef0123456789abcdef0123456789' });
   admin = await setupAdmin(env.app, 'justin');
   viewer = await createUser(env.app, admin, 'viewer');
@@ -300,6 +303,24 @@ describe('requests without Seerr', () => {
     seerrAsked = [];
     expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json().via).toBe('seerr');
     expect(seerrAsked).toContain('POST /request');
+  });
+
+  it('lets the next season be requested after taking over a request whose seasons Seerr no longer says', async () => {
+    expect((await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [1] })).json().via).toBe('seerr');
+    // Seerr no longer has that request (cleaned up there): the seasons asked for here are kept.
+    seerrRequestGone = true;
+    expect((await vidalune()).json().imported).toBe(1);
+    const row = env.ctx.db.select().from(seerrRequests).get()!;
+    expect(row.seasons).toBe('[1]');
+    const states = async () => (await req('GET', '/api/seerr/tv/1399', admin)).json().seasons.map((s: { state: string | null }) => s.state);
+    expect(await states()).toEqual(['requested', null, null]);
+    // A request from before that never said its seasons does not hold up the others.
+    env.ctx.db.update(seerrRequests).set({ seasons: null }).where(eq(seerrRequests.id, row.id)).run();
+    env.ctx.discover.forget();
+    expect(await states()).toEqual([null, null, null]);
+    const next = await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [2] });
+    expect(next.statusCode).toBe(200);
+    expect(next.json()).toMatchObject({ state: 'approved', seasons: [2] });
   });
 
   it('uses Seerr when Radarr is disconnected, and is off without either', async () => {

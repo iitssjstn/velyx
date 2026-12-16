@@ -2,9 +2,11 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { musicAlbums, musicRequests } from '../db/schema.js';
 import { createLogger } from '../logger.js';
-import type { LidarrService } from './lidarr.js';
+import { LIDARR_UNKNOWN, type LidarrService } from './lidarr.js';
 
 const log = createLogger('music-requests');
+/** A request Lidarr did not know yet is sent again after this long. */
+const RETRY_UNKNOWN_MS = 6 * 3_600_000;
 
 export type MusicRequestRow = typeof musicRequests.$inferSelect;
 
@@ -15,7 +17,7 @@ export type MusicRequestRow = typeof musicRequests.$inferSelect;
 export class MusicRequestDesk {
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(private readonly deps: { db: DB; lidarr: LidarrService }) {}
+  constructor(private readonly deps: { db: DB; lidarr: LidarrService; now?: () => number }) {}
 
   start(everyMs = 15 * 60_000): void {
     if (this.timer) return;
@@ -52,8 +54,19 @@ export class MusicRequestDesk {
     );
   }
 
-  /** Approved requests that are here now become available. */
+  /** Approved requests that are here now become available; one Lidarr did not know yet is sent again. */
   async sweep(): Promise<void> {
+    const now = (this.deps.now ?? Date.now)();
+    const retry = this.deps.db
+      .select()
+      .from(musicRequests)
+      .where(and(eq(musicRequests.state, 'failed'), eq(musicRequests.error, LIDARR_UNKNOWN)))
+      .all()
+      .filter((r) => r.updatedAt < now - RETRY_UNKNOWN_MS);
+    for (const row of retry) {
+      if (this.here([row.mbid]).size) this.set(row.id, { state: 'available', error: null });
+      else await this.send(row);
+    }
     const rows = this.deps.db.select().from(musicRequests).where(eq(musicRequests.state, 'approved')).all();
     if (!rows.length) return;
     const local = this.here(rows.map((r) => r.mbid));
@@ -66,7 +79,7 @@ export class MusicRequestDesk {
   set(id: number, patch: Partial<Pick<MusicRequestRow, 'state' | 'error' | 'declineReason'>>): MusicRequestRow {
     return this.deps.db
       .update(musicRequests)
-      .set({ ...patch, updatedAt: Date.now() })
+      .set({ ...patch, updatedAt: (this.deps.now ?? Date.now)() })
       .where(and(eq(musicRequests.id, id)))
       .returning()
       .get()!;

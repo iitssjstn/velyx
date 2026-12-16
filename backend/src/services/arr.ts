@@ -15,6 +15,8 @@ export interface ArrItem {
   status: string | null;
   tmdbId: number | null;
   tvdbId: number | null;
+  /** The name in the address of its page in Sonarr or Radarr. */
+  titleSlug: string | null;
 }
 
 const itemSchema = z.object({
@@ -25,6 +27,7 @@ const itemSchema = z.object({
   status: z.string().max(80).nullable().optional(),
   tmdbId: z.number().int().nullable().optional(),
   tvdbId: z.number().int().nullable().optional(),
+  titleSlug: z.string().max(500).nullable().optional(),
 });
 const episodeSchema = z.array(z.object({ id: z.number().int().positive(), seasonNumber: z.number().int(), episodeNumber: z.number().int() })).max(20_000);
 const seasonEpisodesSchema = z
@@ -92,6 +95,15 @@ export function normalizeArrUrl(value: string, name = 'Sonarr/Radarr'): string {
 }
 
 /** Talks to Sonarr/Radarr only from the server; browser clients never receive the API key. */
+/** `/series/<slug>` in Sonarr, `/movie/<slug>` in Radarr, under the address the browser uses. */
+export function arrPageUrl(service: ArrServiceName, base: string, titleSlug: string): string {
+  const url = new URL(base);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/${service === 'sonarr' ? 'series' : 'movie'}/${encodeURIComponent(titleSlug)}`;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
 export class ArrService {
   private lists = new Map<ArrServiceName, { at: number; items: Promise<ArrItem[]> }>();
   private queues = new Map<ArrServiceName, { at: number; queue: Promise<QueueRecord[]> }>();
@@ -281,9 +293,27 @@ export class ArrService {
     return Boolean(value.url && value.apiKey);
   }
 
-  safeConfig(service: ArrServiceName): { url: string; hasKey: boolean } {
+  safeConfig(service: ArrServiceName): { url: string; hasKey: boolean; webUrl: string } {
     const value = this.deps.settings.get()[service];
-    return { url: value.url, hasKey: Boolean(value.apiKey) };
+    return { url: value.url, hasKey: Boolean(value.apiKey), webUrl: value.webUrl ?? '' };
+  }
+
+  /** Where a browser opens Sonarr or Radarr: the browser address when one is set, else the address Vidalune uses. */
+  browserUrl(service: ArrServiceName): string {
+    const value = this.deps.settings.get()[service];
+    return value.webUrl || value.url;
+  }
+
+  /**
+   * The page of a series in Sonarr or a movie in Radarr, for the title here (by its TMDB or TVDB id);
+   * null when it is not in there. Uses the list of the last minute, so opening a menu stays quick.
+   */
+  async pageOf(service: ArrServiceName, ids: { tmdbId: number | null; tvdbId?: number | null }): Promise<string | null> {
+    if (!this.configured(service) || (!ids.tmdbId && !ids.tvdbId)) return null;
+    const items = await this.cachedList(service);
+    const item = items.find((i) => (ids.tvdbId && i.tvdbId === ids.tvdbId) || (ids.tmdbId && i.tmdbId === ids.tmdbId));
+    if (!item?.titleSlug) return null;
+    return arrPageUrl(service, this.browserUrl(service), item.titleSlug);
   }
 
   async test(service: ArrServiceName, url: string, apiKey: string): Promise<{ version: string | null }> {
@@ -305,7 +335,7 @@ export class ArrService {
     const data = await this.call(service, config.url, config.apiKey, service === 'sonarr' ? 'series' : 'movie');
     const parsed = itemsSchema.safeParse(data);
     if (!parsed.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
-    return parsed.data.map((item) => ({ id: item.id, title: item.title, year: item.year ?? null, monitored: item.monitored ?? false, status: item.status ?? null, tmdbId: item.tmdbId ?? null, tvdbId: item.tvdbId ?? null }));
+    return parsed.data.map((item) => ({ id: item.id, title: item.title, year: item.year ?? null, monitored: item.monitored ?? false, status: item.status ?? null, tmdbId: item.tmdbId ?? null, tvdbId: item.tvdbId ?? null, titleSlug: item.titleSlug ?? null }));
   }
 
   async remove(service: ArrServiceName, id: number, deleteFiles: boolean): Promise<void> {

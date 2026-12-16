@@ -10,6 +10,8 @@ const FRESH_MS = 15_000;
 
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isMbid = (value: string) => MBID.test(value);
+/** Lidarr's metadata server does not know the album (yet): it often lags behind MusicBrainz. */
+export const LIDARR_UNKNOWN = 'Lidarr does not know this album yet. Its metadata server can lag behind MusicBrainz; Vidalune tries again by itself.';
 
 const imageSchema = z.object({ coverType: z.string().max(40).optional(), url: z.string().max(2000).nullable().optional(), remoteUrl: z.string().max(2000).nullable().optional() }).passthrough();
 const lookupArtistSchema = z.object({ foreignArtistId: z.string().max(80), artistName: z.string().max(500) }).passthrough();
@@ -225,7 +227,7 @@ export class LidarrService {
     }
     const lookup = lookupSchema.safeParse(await this.saved(`album/lookup?term=${encodeURIComponent(`lidarr:${mbid}`)}`));
     const raw = lookup.success ? lookup.data.find((a) => a.foreignAlbumId.toLowerCase() === mbid.toLowerCase()) : undefined;
-    if (!raw?.artist) throw new HttpError(502, 'Lidarr does not know this album.');
+    if (!raw?.artist) throw new HttpError(502, LIDARR_UNKNOWN);
     const artists = artistsSchema.safeParse(await this.saved('artist'));
     const known = artists.success ? artists.data.find((a) => a.foreignArtistId.toLowerCase() === raw.artist!.foreignArtistId.toLowerCase()) : undefined;
     await this.saved('album', 'POST', {

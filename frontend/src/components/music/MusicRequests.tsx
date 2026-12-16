@@ -57,6 +57,7 @@ export function RequestResults({ q, skipHere = false }: { q: string; skipHere?: 
       // The button turns into the request's state at once, before the search comes back.
       qc.setQueryData<{ results: MusicRequestResult[] }>(['music', 'requests', 'search', q], (old) => (old ? { results: markAsked(old.results, r.mbid, made.state) } : old));
       if (made.state === 'failed') toast.error(made.error ?? t('musicConnections.states.failed'));
+      else if (made.state === 'waiting') toast.success(t('musicConnections.waitingHint'));
       else toast.success(made.state === 'approved' ? t('musicConnections.sentInstant') : t('musicConnections.sent'));
     },
     onError: (e) => toast.error(e),
@@ -121,7 +122,7 @@ export function MusicRequests({ instant }: { instant: boolean }) {
   });
   const approve = useMutation({
     mutationFn: (r: MusicRequest) => musicRequestsApi.approve(r.id),
-    onSuccess: (r) => { if (r.state === 'failed') toast.error(r.error ?? t('musicConnections.states.failed')); else toast.success(t('musicConnections.approved')); refresh(); },
+    onSuccess: (r) => { if (r.state === 'failed') toast.error(r.error ?? t('musicConnections.states.failed')); else toast.success(r.state === 'waiting' ? t('musicConnections.waitingHint') : t('musicConnections.approved')); refresh(); },
     onError: (e) => toast.error(e),
   });
   const [declining, setDeclining] = useState<MusicRequest | null>(null);

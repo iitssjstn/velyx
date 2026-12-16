@@ -40,7 +40,7 @@ export default function MusicRequests() {
   const keys = [[serverUrl, 'music', 'requests']];
   const act = useAdminAction(
     ({ r, action, reason }: { r: MusicRequest; action: 'approve' | 'decline' | 'cancel'; reason?: string }) =>
-      action === 'cancel' ? requests.cancel(r.id) : action === 'approve' ? requests.approve(r.id).then((sent) => { if (sent.state === 'failed') dialog.alert(t('common.error'), sent.error ?? t('musicRequests.state.failed')); }) : requests.decline(r.id, reason ?? ''),
+      action === 'cancel' ? requests.cancel(r.id) : action === 'approve' ? requests.approve(r.id).then((sent) => { if (sent.state === 'failed') dialog.alert(t('common.error'), sent.error ?? t('musicRequests.state.failed')); else if (sent.state === 'waiting') dialog.alert(t('musicRequests.state.waiting'), t('musicRequests.waitingHint')); }) : requests.decline(r.id, reason ?? ''),
     keys,
   );
   const [declining, setDeclining] = useState<MusicRequest | null>(null);

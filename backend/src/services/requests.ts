@@ -257,7 +257,9 @@ export class RequestDesk {
       return seerr;
     }
     const followed = await Promise.all(rows.map(async (r) => ({ r, ...(await this.follow(r)) })));
-    const season = (n: number) => followed.find((x) => (seasonsOf(x.r) ?? [n]).includes(n))?.state ?? null;
+    // Only a request that names a season says where that season stands (one from before that never
+    // said its seasons does not hold up the others).
+    const season = (n: number) => followed.find((x) => (seasonsOf(x.r) ?? []).includes(n))?.state ?? null;
     const fetching = followed.some((x) => FETCHING.has(x.state));
     return { state: followed[0]!.state, season, download: fetching ? (followed.find((x) => x.download)?.download ?? null) : null };
   }
@@ -272,7 +274,8 @@ export class RequestDesk {
     let taken = 0;
     for (const r of rows) {
       if (r.state === 'removed') continue;
-      let seasons: number[] | null = null;
+      // The seasons asked for here, unless Seerr says otherwise (it may have cleaned the request up).
+      let seasons: number[] | null = seasonsOf(r);
       let state = r.state;
       if (this.seerr.configured()) {
         try {
