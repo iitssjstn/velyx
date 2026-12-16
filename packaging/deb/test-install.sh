@@ -7,7 +7,15 @@ export DEBIAN_FRONTEND=noninteractive
 NODE=/opt/vidalune/node/bin/node
 
 apt-get update -qq
-apt-get install -y -qq "$DEB" > /dev/null
+# Ubuntu's security mirror sometimes lists a package its pool does not have yet (404, 16 dec); then
+# install from the normal mirror without the security pocket instead of failing the release.
+if ! apt-get install -y -qq "$DEB" > /dev/null; then
+  [ -f /etc/apt/sources.list.d/ubuntu.sources ] || exit 1
+  awk -v RS= -v ORS='\n\n' '!/-security/' /etc/apt/sources.list.d/ubuntu.sources > /tmp/ubuntu.sources
+  mv /tmp/ubuntu.sources /etc/apt/sources.list.d/ubuntu.sources
+  apt-get update -qq
+  apt-get install -y -qq "$DEB" > /dev/null
+fi
 id vidalune
 # Updates come through apt (when the package was built with the signing key).
 if [ -n "${EXPECT_APT_SOURCE:-}" ]; then

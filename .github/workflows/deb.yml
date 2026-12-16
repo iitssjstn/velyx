@@ -135,7 +135,7 @@ jobs:
           if [ -n "$RELEASE_TAG" ]; then
             # By hand: only a release of the same version, and only when the code outside .github is the same as the tag.
             if [ "$RELEASE_TAG" != "$tag" ]; then echo "This commit builds $tag, not $RELEASE_TAG."; exit 1; fi
-            if ! git diff --quiet "$tag" HEAD -- . ':!.github' ':!PLANNING.md'; then echo "Code differs from $tag; not attaching."; exit 1; fi
+            if ! git diff --quiet "$tag" HEAD -- . ':!.github' ':!PLANNING.md' ':!packaging/deb/test-install.sh'; then echo "Code differs from $tag; not attaching."; exit 1; fi
             gh release upload "$tag" out/*.deb --clobber
             exit 0
           fi
