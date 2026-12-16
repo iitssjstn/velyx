@@ -8,6 +8,11 @@ name: Debian package
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the tested packages to this existing release (e.g. v0.20.48), when its own build failed. Leave empty to only build and test.'
+        required: false
+        default: ''
 
 permissions:
   contents: write # attach the packages to the release
@@ -103,12 +108,12 @@ jobs:
 
   release:
     needs: test
-    if: github.event_name == 'workflow_run'
+    if: github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -122,10 +127,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           version=$(node -p "require('./package.json').version")
           tag="v$version"
           if ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then git fetch --tags --quiet; fi
+          if [ -n "$RELEASE_TAG" ]; then
+            # By hand: only a release of the same version, and only when the code outside .github is the same as the tag.
+            if [ "$RELEASE_TAG" != "$tag" ]; then echo "This commit builds $tag, not $RELEASE_TAG."; exit 1; fi
+            if ! git diff --quiet "$tag" HEAD -- . ':!.github' ':!PLANNING.md'; then echo "Code differs from $tag; not attaching."; exit 1; fi
+            gh release upload "$tag" out/*.deb --clobber
+            exit 0
+          fi
           if [ "$(git rev-list -n 1 "$tag" 2>/dev/null)" != "$SHA" ]; then
             echo "$tag does not point at this commit; nothing to attach."
             exit 0
