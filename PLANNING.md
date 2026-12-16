@@ -2259,6 +2259,32 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. 0.20.42 (PR #231) gemerged door de eigenaar (15 dec); release `v0.20.42` compleet (APK, `.aab`, beide
   `.deb`'s, `setup.exe`). Daarna gepusht als PR voor 0.20.43.
 
+## Versie 0.20.44 (muziekradio, meegroeien via Lidarr, Spotify-gevoel)
+
+- Eigenaar (14 dec): radio uit de eigen bibliotheek én meegroeien via Lidarr in één keer; 15 dec: "De muziek moet net
+  als spotify aanvoelen" (eigen ontwerp, niets overnemen van logo, merk of uiterlijk); begonnen 16 dec 10:00 zoals
+  afgesproken. Website en app gelijk.
+- **Radio** (server): `POST /api/music/radio` (`kind` track/album/artist, `id`, `exclude`, `count`; ingelogd, Zod
+  strikt, alleen bibliotheken waar de kijker bij kan): nummers van dezelfde artiest, vergelijkbare artiesten
+  (ListenBrainz, als dat aanstaat), zelfde genre en tijd, nooit wat al in de wachtrij staat. Het overzicht geeft
+  `radioArtists` (meest beluisterd). Migratie `0044_music_radio`.
+- **Doorspelen**: "Blijf vergelijkbare muziek spelen" (standaard aan, onthouden per browser/toestel): raakt een wachtrij,
+  album of radio bijna op, dan haalt de speler er nieuwe nummers bij (`wantsMore`, `appendRadio`).
+- **ListenBrainz en nieuwe muziek** (Beheer > Koppelingen > ListenBrainz, website en app, alleen beheerder; vraagt
+  rechtstreeks vanaf de server, niets via vidalune.com; alleen met Lidarr): uit, voorstellen of automatisch naar Lidarr,
+  met een limiet per week. Voorstellen onder Muziek > Aanvragen > Nieuwe muziek (versturen of overslaan).
+  `/api/admin/listenbrainz`, `/api/admin/music/discoveries` (lijst, `run`, `:id/send`, `:id/dismiss`; Zod, auditlog).
+- **Spotify-gevoel** (eigen ontwerp): overzicht met begroeting, tot 6 snelkeuzes en "Radio voor jou"; ronde knoppen op
+  album- en artiestpagina (grote afspeelknop, willekeurig, radio, hartje); website: hoes in de balk opent een speler
+  over het hele scherm met grote hoes en wachtrij, pagina's vooraf ophalen bij muis-over; app: volle speler met
+  vervaagde hoes erachter, "Radio" in de kop, de schakelaar doorspelen bij de wachtrij, "Radio starten" bij een nummer.
+- Tests (backend 874, frontend 560, cloud 253, app 564; typechecks en lint 0 fouten): backend `music-radio.test.ts`, website `Music.test.tsx`, `lib/music.test.ts`, `ListenBrainzSettings.test.tsx`,
+  app `music.test.ts`, `musicRequests.test.ts`. Niet tegen een echte ListenBrainz of Lidarr getest; op de eigen server te
+  bevestigen.
+- Versie 0.20.44 in alle `package.json`'s, `app/app.json` (versionCode 20044) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt. Lokaal op `radio-0.20.44`; pushen en de PR pas als de eigenaar PR #232 (0.20.43) zelf
+  gemerged heeft.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
