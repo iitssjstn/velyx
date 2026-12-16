@@ -41,6 +41,8 @@ export interface ServiceConfig {
   url: string;
   hasKey: boolean;
   version?: string | null;
+  /** Sonarr and Radarr: where a browser reaches it, when that differs from `url`. */
+  webUrl?: string;
 }
 
 export interface ArrItem {
@@ -133,6 +135,16 @@ export function encoderNote(support: TranscodingState['support'], e: Encoder): '
 export function serviceBody(url: string, apiKey: string): { url: string; apiKey?: string } {
   const key = apiKey.trim();
   return { url: url.trim(), ...(key ? { apiKey: key } : {}) };
+}
+
+/** The body to save Sonarr or Radarr: as `serviceBody`, plus the address a browser uses (empty: the same one). */
+export function arrBody(url: string, apiKey: string, webUrl: string): { url: string; apiKey?: string; webUrl: string } {
+  return { ...serviceBody(url, apiKey), webUrl: webUrl.trim() };
+}
+
+/** Where Open goes: the browser address when one is set. */
+export function arrOpensAt(config: { url: string; webUrl?: string }): string {
+  return config.webUrl || config.url;
 }
 
 /** Saving needs an address, and a key unless one is saved already. */

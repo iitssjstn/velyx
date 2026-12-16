@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
@@ -13,6 +13,8 @@ import { colors, radius } from '../lib/theme';
 import type { CollectionSummary } from '../lib/collections';
 import type { SeasonDetail } from '../lib/types';
 import {
+  arrLinkPath,
+  arrLinkRow,
   candidateLine,
   collectionRequest,
   deleteChoices,
@@ -27,6 +29,7 @@ import {
   refreshNotice,
   refreshPath,
   yearInput,
+  type ArrLink,
   type CollectionRef,
   type DeleteChoice,
   type DeleteResult,
@@ -41,7 +44,7 @@ type Shown = 'menu' | 'match' | 'collections' | 'delete' | null;
 
 /**
  * The administrator's ⋯ next to a movie's or show's buttons (as on the website): refresh its
- * metadata, fix the match, add it to a collection, delete it (or a season of a show). Nothing for
+ * metadata, fix the match, add it to a collection, open it in Sonarr or Radarr (not on a TV), delete it (or a season of a show). Nothing for
  * other viewers; phone and TV alike.
  */
 export function AdminTitleMenu({ type, id, title, year, match, collections, seasons = [] }: { type: TitleType; id: number; title: string; year: number | null; match?: MatchInfo; collections?: CollectionRef[]; seasons?: { seasonNumber: number; name: string }[] }) {
@@ -54,6 +57,14 @@ export function AdminTitleMenu({ type, id, title, year, match, collections, seas
     onError: (err) => dialog.alert(t('common.error'), errorMessage(err, t)),
     onSettled: () => void qc.invalidateQueries({ queryKey: [serverUrl] }),
   });
+  // Its page in Sonarr or Radarr, asked when the menu opens (not on a TV: nothing to open it in).
+  const arrLink = useQuery({
+    queryKey: [serverUrl, 'admin', 'arr', 'link', type, id],
+    queryFn: () => api.get<ArrLink>(arrLinkPath(type, id)),
+    enabled: shown === 'menu' && !TV && managesTitles(user),
+    staleTime: 60_000,
+  });
+  const arrRow = arrLinkRow(type, arrLink.data, TV);
   if (!managesTitles(user)) return null;
   const pick = (next: Shown, then?: () => void) => {
     setShown(next);
@@ -81,6 +92,7 @@ export function AdminTitleMenu({ type, id, title, year, match, collections, seas
           <MenuRow first icon="layers" label={t('adminItem.addToCollection')} onPress={() => pick('collections')} />
           <MenuRow icon="search" label={t('adminItem.fixMatch')} onPress={() => pick('match')} />
           <MenuRow icon="refresh-cw" label={t('adminItem.refreshMetadata')} onPress={() => pick(null, () => refresh.mutate())} />
+          {arrRow && <MenuRow icon="external-link" label={t(arrRow.label)} onPress={() => pick(null, () => void Linking.openURL(arrRow.url))} />}
           <MenuRow icon="trash-2" danger label={t('adminItem.delete')} onPress={() => pick('delete')} />
           <View style={{ alignItems: 'flex-end', marginTop: 4 }}>
             <Button label={t('common.cancel')} variant="ghost" onPress={() => setShown(null)} />

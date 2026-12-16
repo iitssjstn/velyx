@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, MoreHorizontal, RefreshCw, Trash2, Wand2 } from 'lucide-react';
+import { ExternalLink, Layers, MoreHorizontal, RefreshCw, Trash2, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { CollectionRef, SeasonDetail } from '../lib/types';
 import { api } from '../lib/api';
@@ -14,7 +14,10 @@ import { seasonName } from '../lib/series';
 import { useT } from '../i18n';
 import { useKeepOnScreen } from '../lib/hooks';
 
-/** Admin-only actions for a movie or show: collections, fix match, refresh metadata and delete. */
+/** Where Sonarr or Radarr has this title; null when it is not connected or does not have it. */
+interface ArrLink { service: 'sonarr' | 'radarr'; url: string | null }
+
+/** Admin-only actions for a movie or show: collections, fix match, refresh metadata, its page in Sonarr or Radarr, and delete. */
 export function AdminItemMenu({
   type,
   id,
@@ -52,6 +55,14 @@ export function AdminItemMenu({
   });
   const episodes = (season.data?.episodes ?? []).filter((e) => e.fileId !== null);
   const picked = episode === 'season' ? null : episodes.find((e) => e.id === episode);
+  // Its page in Sonarr (a show) or Radarr (a movie), asked when the menu opens; no row without one.
+  const arrLink = useQuery({
+    queryKey: ['admin', 'arr', 'link', type, id],
+    queryFn: () => api.get<ArrLink>(`/api/admin/arr/link/${type}/${id}`),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const arrPage = arrLink.data?.url ?? null;
   const navigate = useNavigate();
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useKeepOnScreen<HTMLDivElement>(open);
@@ -112,6 +123,11 @@ export function AdminItemMenu({
           <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-line" onClick={() => { setOpen(false); refresh.mutate(); }}>
             <RefreshCw className="size-4 text-muted" /> {t('adminItem.refreshMetadata')}
           </button>
+          {arrPage && (
+            <a href={arrPage} target="_blank" rel="noopener noreferrer" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-line" onClick={() => setOpen(false)}>
+              <ExternalLink className="size-4 text-muted" /> {t(type === 'show' ? 'adminItem.openInSonarr' : 'adminItem.openInRadarr')}
+            </a>
+          )}
           <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-danger hover:bg-line" onClick={() => { setOpen(false); setChoice('all'); setEpisode('season'); setDeleting(true); }}>
             <Trash2 className="size-4" /> {t('adminItem.delete')}
           </button>

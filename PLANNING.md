@@ -2310,6 +2310,30 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. Samengevoegd in PR #232 met 0.20.43 en 0.20.44 (één release).
 - Op echte hardware te bevestigen: een 4K HDR-film omzetten (hoe zwaar, kleuren), en een HDR-film op een lagere kwaliteit.
 
+## Versie 0.20.47 (Sonarr- en Radarr-link in het ⋯-menu)
+
+- 0.20.43, 0.20.44 en 0.20.45 samen gemerged als PR #232. 0.20.46 (muziek zoeken via MusicBrainz) staat open als PR #233
+  (andere thread); deze versie komt daarna.
+- Eigenaar (16 dec): "Misschien een leuke feature voor beheerders onder de 3 puntjes de link naar de serie in sonarr zodat
+  ze sneller bijvoorbeeld bij sonarr kunnen kijken".
+- **Link in het ⋯-menu** (website en telefoon, alleen beheerders): "Openen in Sonarr" op een seriepagina en, als extra,
+  "Openen in Radarr" op een filmpagina; opent de pagina van die titel in een nieuw tabblad (`/series/<titleSlug>` in
+  Sonarr, `/movie/<titleSlug>` in Radarr). Alleen als de dienst gekoppeld is en de titel heeft (gezocht op TVDB-/TMDB-id
+  in de lijst van de laatste minuut, `ArrService.pageOf`); anders geen regel. Server `GET /api/admin/arr/link/:type/:id`
+  (alleen beheerder, Zod strikt; `url` null als de dienst niet gekoppeld is, de titel niet heeft of niet antwoordt).
+  Op de tv niet (geen browser om hem in te openen).
+- **Adres in de browser** (Beheer > Koppelingen, Sonarr en Radarr, website en app; optioneel): Vidalune bereikt
+  Sonarr in Docker vaak via de containernaam (`http://sonarr:8989`), die een browser niet kent. Staat hier een adres,
+  dan gebruiken de link en de knop "Dienst openen" dat; leeg = hetzelfde adres. Opslaan zonder het veld houdt het oude.
+  `webUrl` in de instellingen, `safeConfig` en `PUT /api/admin/arr/:service` (zelfde controle als het gewone adres).
+- Tests: backend `title-delete.test.ts` (link voor serie en film, browseradres, geen link zonder Sonarr/titel/antwoord,
+  alleen beheerder, ongeldige invoer), `arr.test.ts`; website `AdminItemMenu.test.tsx`, `ArrSettings.test.tsx`; app
+  `adminItem.test.ts` (`arrLinkRow`: niet op de tv, alleen http(s)), `adminSettings.test.ts`. Backend 888, frontend 564,
+  app 570 tests; typechecks en lint (0 fouten, 4 bekende waarschuwingen) slagen. Niet tegen een echte Sonarr/Radarr
+  getest (nagebootst); op de eigen server te bevestigen.
+- Versie 0.20.47 in alle `package.json`'s, `app/app.json` (versionCode 20047) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

@@ -6,6 +6,8 @@ export const adminItem: Messages['adminItem'] = {
   addToCollection: 'Toevoegen aan collectie',
   fixMatch: 'Koppeling herstellen',
   refreshMetadata: 'Metadata vernieuwen',
+  openInSonarr: 'Openen in Sonarr',
+  openInRadarr: 'Openen in Radarr',
   delete: 'Verwijderen…',
   deleteTitle: '“{title}” verwijderen?',
   deleteWhat: 'Wat verwijderen',
