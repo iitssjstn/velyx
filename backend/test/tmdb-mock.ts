@@ -8,7 +8,7 @@ export interface MockTmdb {
   calls: string[];
   offline: boolean;
   /** Breaking Bad's status and next episode, for a show that still runs. */
-  show: { status: string; nextAirDate: string | null; nextSeason?: number; lastSeason?: number };
+  show: { status: string; nextAirDate: string | null; nextSeason?: number; lastSeason?: number; seasonList?: number[] };
   /** Episodes (number and air date) per season, instead of three that aired in 2008. */
   seasons: Record<number, Array<{ n: number; air: string | null; still?: string | null }>>;
 }
@@ -126,6 +126,7 @@ export function createMockTmdb(validKey = 'test-key'): MockTmdb {
           first_air_date: '2008-01-20',
           status: state.show.status,
           next_episode_to_air: state.show.nextAirDate ? { air_date: state.show.nextAirDate, season_number: state.show.nextSeason ?? 6, episode_number: 1 } : null,
+          ...(state.show.seasonList ? { seasons: state.show.seasonList.map((n) => ({ season_number: n })) } : {}),
           last_episode_to_air: state.show.lastSeason ? { air_date: '2008-01-20', season_number: state.show.lastSeason, episode_number: 1 } : null,
           vote_average: 8.9,
           poster_path: '/bb.jpg',

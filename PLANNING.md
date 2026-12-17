@@ -2439,6 +2439,23 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `music.test.ts` en `musicRequests.test.ts`. Backend 896, frontend 567, app 571 tests; typechecks en lint (0 fouten, 4
   bekende waarschuwingen) slagen. Niet tegen een echte Lidarr of ListenBrainz getest.
 
+## Versie 0.20.50 (alle seizoenen van een serie, in volgorde)
+
+- 0.20.49: PR #237 gemerged.
+- Eigenaar (17 dec, screenshot van een serie met seizoen 1 op de server en seizoen 2 bezig met ophalen): "er staat nu
+  seizoen 7 not here yet, maar die heb ik nooit aangevraagd"; daarna "Als hij dat laat zien wat er zijn dat is prima maar
+  laat dan alle seizoenen zien niet 1 en dan niet op volgorde". Oorzaak: `announcedSeasons` (`services/metadata.ts`,
+  0.20.36) nam naast het seizoen van de volgende aflevering ook het seizoen van de laatst uitgezonden aflevering mee als
+  dat nieuwer was dan wat hier staat; bij een afgelopen serie met alleen seizoen 1 hier verscheen zo alleen seizoen 7.
+- Nu: elk seizoen dat TMDB kent en niet op de server staat (specials niet), dus 2 tot en met 7 in volgorde, elk met
+  "Nog niet op de server". Geeft TMDB geen seizoenslijst, dan de oude regel. Website, telefoon en tv volgen de server.
+- Tests: `upcoming.test.ts` (afgelopen serie met seizoen 1 hier: seizoenen 1 tot 7; faalt op de oude code; regels van
+  `announcedSeasons`). Backend 897 tests en typecheck slagen.
+- Let op: een lange serie met weinig hier vraagt TMDB bij verversen nu om elk ontbrekend seizoen (via vidalune.com 10
+  minuten bewaard).
+- Versie 0.20.50 in alle `package.json`'s, `app/app.json` (versionCode 20050) en beide lockfiles. Alleen de server
+  verandert.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
