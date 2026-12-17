@@ -149,6 +149,20 @@ describe('episodes that are not on the server yet', () => {
     expect(announcedSeasons({ last_episode_to_air: { season_number: 1 } }, [2, 3])).toEqual([]);
     expect(announcedSeasons({ next_episode_to_air: { season_number: 0 } }, [1])).toEqual([]);
     expect(announcedSeasons({}, [])).toEqual([]);
+    // With the season list of TMDB: every season that is not here, in order, specials left out.
+    expect(announcedSeasons({ seasons: [0, 1, 2, 3, 7, 4].map((n) => ({ season_number: n })), last_episode_to_air: { season_number: 7 } }, [1])).toEqual([2, 3, 4, 7]);
+    expect(announcedSeasons({ seasons: [1, 2].map((n) => ({ season_number: n })) }, [1, 2])).toEqual([]);
+  });
+
+  it('lists every season of an ended show that is not here, in order, not only the last one', async () => {
+    await start();
+    tmdb.show = { status: 'Ended', nextAirDate: null, lastSeason: 7, seasonList: [0, 1, 2, 3, 4, 5, 6, 7] };
+    touch(path.join(env.mediaDir, 'tv', 'Breaking Bad', 'Season 01', 'Breaking.Bad.S01E01.mkv'));
+    await addLibrary(env, admin, 'shows', 'tv');
+    const s = await show();
+    expect(s.seasons.map((x: { seasonNumber: number }) => x.seasonNumber)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(s.seasons.slice(1).every((x: { announced: boolean; id: number | null }) => x.announced && x.id === null)).toBe(true);
+    expect(s.nextEpisode).toBeNull();
   });
 
   it('takes the next episode that has not aired yet', () => {
