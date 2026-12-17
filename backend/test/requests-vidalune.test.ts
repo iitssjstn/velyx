@@ -377,6 +377,18 @@ describe('requests without Seerr', () => {
     expect((await env.app.inject({ url: '/api/notices' })).statusCode).toBe(401);
   });
 
+  it('says in the message which seasons of a show came', async () => {
+    const row = (seasons: string | null, tmdbId: number) =>
+      env.ctx.db.insert(seerrRequests).values({ userId: viewer.id, via: 'vidalune', mediaType: 'tv', tmdbId, title: 'The Good Doctor', posterPath: null, seasons, state: 'approved' }).returning().get();
+    env.ctx.requests.settle(row('[3,2]', 71712), 'available');
+    env.ctx.requests.settle(row(null, 71713), 'available');
+    const items = (await req('GET', '/api/notices', viewer.cookie)).json().items;
+    expect(items.map((n: { tmdbId: number; seasons: number[] | null }) => [n.tmdbId, n.seasons])).toEqual([
+      [71713, null],
+      [71712, [2, 3]],
+    ]);
+  });
+
   it('tells whoever asked through the list as well, when it arrived while they looked', async () => {
     await vidalune({ autoApprove: true });
     await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 });

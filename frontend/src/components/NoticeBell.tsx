@@ -5,7 +5,7 @@ import { Bell } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatRelative } from '../lib/format';
-import { noticeHref, type Notice } from '../lib/notices';
+import { noticeHref, seasonListText, type Notice } from '../lib/notices';
 import { useT } from '../i18n';
 import { Artwork } from './Artwork';
 import { Modal } from './Modal';
@@ -64,7 +64,11 @@ export function NoticeBell({ compact = false }: { compact?: boolean }) {
                 </div>
                 <div className="min-w-0 flex-1 text-sm">
                   <p className={`font-medium ${n.read ? 'text-ink' : 'text-accent'}`}>
-                    {n.kind === 'requestAvailable' ? t('nav.noticeAvailable', { title: n.title }) : t('nav.noticeDeclined', { title: n.title })}
+                    {n.kind === 'requestDeclined'
+                      ? t('nav.noticeDeclined', { title: n.title })
+                      : n.seasons?.length
+                        ? t(n.seasons.length === 1 ? 'nav.noticeAvailableSeason' : 'nav.noticeAvailableSeasons', { title: n.title, seasons: seasonListText(n.seasons, t('nav.noticeAnd')) })
+                        : t('nav.noticeAvailable', { title: n.title })}
                   </p>
                   {n.kind === 'requestDeclined' && n.reason && <p className="text-muted">{t('nav.noticeReason', { reason: n.reason })}</p>}
                   <p className="text-xs text-faint">{formatRelative(n.createdAt)}</p>
