@@ -8,7 +8,7 @@ import type { AppContext } from '../app.js';
 import { requireAdmin } from '../app.js';
 import { episodes, libraries, mediaFiles, movies, musicAlbums, musicTracks, seasons, shows, users } from '../db/schema.js';
 import { hashPassword, validatePassword, validateUsername } from '../auth/password.js';
-import { isFilesystemRoot, listFolders, pathsOverlap, validateLibraryPath } from '../services/paths.js';
+import { isFilesystemRoot, listFolders, pathsOverlap, protectedFolders, validateLibraryPath } from '../services/paths.js';
 import { ReplacementTracker } from '../services/replacements.js';
 import { checkBinary } from '../services/probe.js';
 import { recentLogs } from '../logger.js';
@@ -294,7 +294,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   app.post('/api/libraries', { preHandler: requireAdmin }, async (request) => {
     const body = libraryBody.parse(request.body);
-    const check = validateLibraryPath(body.path, ctx.config.mediaRoots);
+    const check = validateLibraryPath(body.path, ctx.config.mediaRoots, protectedFolders(ctx.config.dataDir));
     if (!check.ok) throw new HttpError(400, check.error!, check.params);
     const all = db.select().from(libraries).all();
     const clash = all.find((l) => pathsOverlap(l.path, check.resolved!));
@@ -316,7 +316,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (body.name) patch.name = body.name;
     let pathChanged = false;
     if (body.path && body.path !== lib.path) {
-      const check = validateLibraryPath(body.path, ctx.config.mediaRoots);
+      const check = validateLibraryPath(body.path, ctx.config.mediaRoots, protectedFolders(ctx.config.dataDir));
       if (!check.ok) throw new HttpError(400, check.error!, check.params);
       const clash = db
         .select()

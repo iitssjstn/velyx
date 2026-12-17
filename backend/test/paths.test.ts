@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { accessCommand, hiddenFolder, isFilesystemRoot, isInside, listFolders, pathsOverlap, resolveMediaPath, validateLibraryPath } from '../src/services/paths.js';
+import { accessCommand, hiddenFolder, isFilesystemRoot, isInside, listFolders, pathsOverlap, protectedFolders, resolveMediaPath, validateLibraryPath } from '../src/services/paths.js';
 import { isValidImageRequest } from '../src/services/images.js';
 
 describe('path helpers', () => {
@@ -14,6 +14,23 @@ describe('path helpers', () => {
     fs.writeFileSync(path.join(tmp, 'secret', 'passwd'), 'root:x');
   });
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('refuses libraries in, or around, its own folders and in system folders', () => {
+    const data = path.join(tmp, 'data');
+    const app = path.join(tmp, 'app');
+    fs.mkdirSync(path.join(data, 'thumbnails'), { recursive: true });
+    fs.mkdirSync(app);
+    const blocked = { own: [data, app], system: [path.join(tmp, 'secret')] };
+    const roots = [tmp];
+    expect(validateLibraryPath(data, roots, blocked).ok).toBe(false);
+    expect(validateLibraryPath(path.join(data, 'thumbnails'), roots, blocked).error).toContain('Vidalune keeps its own data');
+    // Around the data folder: a scan would read the database too.
+    expect(validateLibraryPath(tmp, roots, blocked).ok).toBe(false);
+    expect(validateLibraryPath(app, roots, blocked).ok).toBe(false);
+    expect(validateLibraryPath(path.join(tmp, 'secret'), roots, blocked).error).toContain('system folder');
+    expect(validateLibraryPath(path.join(tmp, 'media', 'movies'), roots, blocked).ok).toBe(true);
+    if (process.platform !== 'win32') expect(protectedFolders('/data').system).toContain('/etc');
+  });
 
   it('isInside handles prefixes and traversal', () => {
     expect(isInside('/media', '/media/movies/a.mkv')).toBe(true);
