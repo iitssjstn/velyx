@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cover, MusicMiniBar, RoundButton, TrackRow } from '../../../components/Music';
 import { useMusicControls } from '../../../components/MusicPlayer';
 import { ErrorState, Loading, styles } from '../../../components/ui';
 import { dialog } from '../../../lib/dialog';
-import { discGroups, musicApi, trackTime } from '../../../lib/music';
+import { discGroups, genreHref, genresIn, musicApi, trackTime } from '../../../lib/music';
 import { useSession } from '../../../lib/session';
-import { colors } from '../../../lib/theme';
+import { colors, radius } from '../../../lib/theme';
 
 /** An album: its cover, Play and Shuffle, the heart, and its tracks per disc. */
 export default function Album() {
@@ -39,8 +39,17 @@ export default function Album() {
           <Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: 10 }}>{a.title}</Text>
           <Text accessibilityRole="link" onPress={() => router.push(`/music/artist/${a.artistId}` as Href)} style={{ color: colors.accent, fontSize: 15, fontWeight: '600' }}>{a.artist}</Text>
           <Text style={styles.muted}>
-            {[a.compilation ? t('music.compilation') : null, a.year, a.genre, t('music.trackCount', { n: a.tracks }), trackTime(a.durationSec)].filter(Boolean).join(' · ')}
+            {[a.compilation ? t('music.compilation') : null, a.year, t('music.trackCount', { n: a.tracks }), trackTime(a.durationSec)].filter(Boolean).join(' · ')}
           </Text>
+          {genresIn(a.genre).length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 }}>
+              {genresIn(a.genre).map((g) => (
+                <Pressable key={g.genre} accessibilityRole="link" accessibilityLabel={g.name} onPress={() => router.push(genreHref(g.genre) as Href)} style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: pressed ? colors.surface : 'transparent' })}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{g.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 16 }}>
           <RoundButton icon="shuffle" label={t('music.shuffle')} onPress={() => controls.playList(a.trackList, null, true)} />

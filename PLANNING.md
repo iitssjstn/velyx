@@ -2439,6 +2439,39 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `music.test.ts` en `musicRequests.test.ts`. Backend 896, frontend 567, app 571 tests; typechecks en lint (0 fouten, 4
   bekende waarschuwingen) slagen. Niet tegen een echte Lidarr of ListenBrainz getest.
 
+## Versie 0.20.50 (alle seizoenen van een serie, in volgorde)
+
+- 0.20.49: PR #237 gemerged, zonder de commit met genres; die zit nu in 0.20.50. Eigenaar (17 dec): "Gooi alle
+  PR's bij elkaar voor 1 merge straks": PR #238 (seizoenen) en de genres samen in één PR.
+- Eigenaar (17 dec, screenshot van een serie met seizoen 1 op de server en seizoen 2 bezig met ophalen): "er staat nu
+  seizoen 7 not here yet, maar die heb ik nooit aangevraagd"; daarna "Als hij dat laat zien wat er zijn dat is prima maar
+  laat dan alle seizoenen zien niet 1 en dan niet op volgorde". Oorzaak: `announcedSeasons` (`services/metadata.ts`,
+  0.20.36) nam naast het seizoen van de volgende aflevering ook het seizoen van de laatst uitgezonden aflevering mee als
+  dat nieuwer was dan wat hier staat; bij een afgelopen serie met alleen seizoen 1 hier verscheen zo alleen seizoen 7.
+- Nu: elk seizoen dat TMDB kent en niet op de server staat (specials niet), dus 2 tot en met 7 in volgorde, elk met
+  "Nog niet op de server". Geeft TMDB geen seizoenslijst, dan de oude regel. Website, telefoon en tv volgen de server.
+- Tests: `upcoming.test.ts` (afgelopen serie met seizoen 1 hier: seizoenen 1 tot 7; faalt op de oude code; regels van
+  `announcedSeasons`). Backend 897 tests en typecheck slagen.
+- Let op: een lange serie met weinig hier vraagt TMDB bij verversen nu om elk ontbrekend seizoen (via vidalune.com 10
+  minuten bewaard).
+- Versie 0.20.50 in alle `package.json`'s, `app/app.json` (versionCode 20050) en beide lockfiles. Server, website en app
+  veranderen (genres).
+
+### Ook in 0.20.50: genres voor muziek
+
+- Eigenaar (17 dec): "Er moeten ook genres komen voor muziek". Website en app gelijk.
+- Server: `GET /api/music/genres` (alle genres in de muziek waar het profiel bij kan, meeste albums eerst, met aantal
+  albums en nummers en de hoes van het nieuwste album met hoes) en `GET /api/music/genres/:genre`; `/api/music/albums`
+  kent `genre` (Zod). Een album heeft de genres van zijn eigen tag en van zijn nummers (`libraryGenres`, zelfde lezing
+  als de radio: `genresOf`). Kinderprofiel ziet geen muziek, dus ook geen genres.
+- Website: tab Genres onder Muziek (kaarten met hoes en naam), pagina `/music/genres/:genre` met albums en de radio van
+  het genre (grote afspeelknop start die radio); de genres op een albumpagina zijn links. App: tab Genres, scherm
+  `music/genre/[genre]` en genres als knoppen op het albumscherm.
+- Tests: backend `music-radio.test.ts` (lijst, volgorde en aantallen, genre op elke schrijfwijze, albums per genre,
+  controles), website `Music.test.tsx` (tab, pagina, radio, link op albumpagina) en `music.test.ts` (`genresIn`), app
+  `music.test.ts` (aanroepen, `genresIn`). Frontend 569, app 572 tests; typechecks en lint (0 fouten, 4 bekende
+  waarschuwingen) slagen.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

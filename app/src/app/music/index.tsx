@@ -4,7 +4,7 @@ import { Stack, router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Chips } from '../../components/Admin';
-import { AlbumTile, Cover, MusicMiniBar, QuickPick, RadioTile, TrackRow } from '../../components/Music';
+import { AlbumTile, Cover, GenreTile, MusicMiniBar, QuickPick, RadioTile, TrackRow } from '../../components/Music';
 import { Button, ErrorState, Loading, styles } from '../../components/ui';
 import { useDebounced } from '../../components/useDebounced';
 import { albumGrid, musicApi, musicGreeting, quickPicks, type MusicAlbumCard, type MusicArtistCard, type MusicTrack, type Page } from '../../lib/music';
@@ -13,7 +13,7 @@ import { useSession } from '../../lib/session';
 import { musicRequestsApi } from '../../lib/musicRequests';
 import { colors, radius } from '../../lib/theme';
 
-type Tab = 'overview' | 'albums' | 'artists' | 'tracks' | 'favorites' | 'requests';
+type Tab = 'overview' | 'albums' | 'artists' | 'genres' | 'tracks' | 'favorites' | 'requests';
 type Sort = 'added' | 'title' | 'artist' | 'year';
 const PAGE = 60;
 
@@ -64,6 +64,7 @@ export default function Music() {
               { value: 'overview', label: t('music.overview') },
               { value: 'albums', label: t('music.albums') },
               { value: 'artists', label: t('music.artists') },
+              { value: 'genres', label: t('music.genres') },
               { value: 'tracks', label: t('music.tracks') },
               { value: 'favorites', label: t('music.favorites') },
               ...(canRequest ? [{ value: 'requests' as const, label: t('musicRequests.title') }] : []),
@@ -127,6 +128,8 @@ export default function Music() {
           <AlbumList key={sort} grid={grid} queryKey={['albums', sort]} load={(offset) => music.albums({ sort, limit: PAGE, offset })} />
         ) : tab === 'artists' ? (
           <ArtistList queryKey={['artists']} load={(offset) => music.artists({ limit: PAGE, offset })} />
+        ) : tab === 'genres' ? (
+          <Genres grid={grid} />
         ) : tab === 'tracks' ? (
           <TrackList queryKey={['tracks']} load={(offset) => music.tracks({ limit: PAGE, offset })} />
         ) : (
@@ -357,5 +360,26 @@ function Favorites({ grid }: { grid: Grid }) {
         </View>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** Every genre of the music here, most albums first. */
+function Genres({ grid }: { grid: Grid }) {
+  const { api, t, serverUrl } = useSession();
+  const music = useMemo(() => musicApi(api), [api]);
+  const q = useQuery({ queryKey: [serverUrl, 'music', 'genres'], queryFn: () => music.genres() });
+  if (q.isLoading) return <Loading />;
+  if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  return (
+    <FlatList
+      key={grid.columns}
+      data={q.data.items}
+      numColumns={grid.columns}
+      keyExtractor={(g) => g.genre}
+      renderItem={({ item }) => <GenreTile genre={item} width={grid.itemWidth} />}
+      columnWrapperStyle={{ gap: grid.gap }}
+      contentContainerStyle={{ padding: 16, gap: grid.gap + 4 }}
+      ListEmptyComponent={<Text style={styles.muted}>{t('music.noGenres')}</Text>}
+    />
   );
 }

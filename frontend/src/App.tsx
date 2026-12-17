@@ -37,6 +37,7 @@ const pages = {
   music: () => import('./pages/Music'),
   musicAlbum: () => import('./pages/MusicAlbum'),
   musicArtist: () => import('./pages/MusicArtist'),
+  musicGenre: () => import('./pages/MusicGenre'),
 };
 const SetupPage = lazy(() => pages.setup().then((m) => ({ default: m.SetupPage })));
 const LoginPage = lazy(() => pages.login().then((m) => ({ default: m.LoginPage })));
@@ -50,6 +51,7 @@ const PersonPage = lazy(() => pages.person().then((m) => ({ default: m.PersonPag
 const MusicPage = lazy(() => pages.music().then((m) => ({ default: m.MusicPage })));
 const MusicAlbumPage = lazy(() => pages.musicAlbum().then((m) => ({ default: m.MusicAlbumPage })));
 const MusicArtistPage = lazy(() => pages.musicArtist().then((m) => ({ default: m.MusicArtistPage })));
+const MusicGenrePage = lazy(() => pages.musicGenre().then((m) => ({ default: m.MusicGenrePage })));
 /** What a signed-in user can open from the first screen. */
 const AHEAD = [pages.requests, pages.request, pages.settings, pages.genres, pages.discoverRow];
 
@@ -141,6 +143,7 @@ export function App() {
           <Route path="/music" element={<MusicPage />} />
           <Route path="/music/albums/:id" element={<MusicAlbumPage />} />
           <Route path="/music/artists/:id" element={<MusicArtistPage />} />
+          <Route path="/music/genres/:genre" element={<MusicGenrePage />} />
           <Route path="/collections" element={<CollectionsPage />} />
           <Route path="/collections/:id" element={<CollectionPage />} />
           <Route path="/watchlist" element={<WatchlistPage />} />

@@ -5,8 +5,8 @@ import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { dialog } from '../lib/dialog';
-import type { MusicAlbumCard, MusicArtistCard, MusicGenreRadio, MusicTrack, RadioSeed } from '../lib/music';
-import { trackTime } from '../lib/music';
+import type { MusicAlbumCard, MusicArtistCard, MusicGenre, MusicGenreRadio, MusicTrack, RadioSeed } from '../lib/music';
+import { genreHref, trackTime } from '../lib/music';
 import { GLOW } from '../lib/palette';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
@@ -84,6 +84,27 @@ export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; 
         </View>
       </View>
       <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{genre ? label : name}</Text>
+    </Pressable>
+  );
+}
+
+/** A genre: its cover with the name over it; opens the genre's own screen. */
+export function GenreTile({ genre, width }: { genre: MusicGenre; width: number }) {
+  const { t } = useSession();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={genre.name}
+      onPress={() => router.push(genreHref(genre.genre) as Href)}
+      style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
+    >
+      <View style={{ borderRadius: radius.md, overflow: 'hidden' }}>
+        <Cover path={genre.cover} size={width} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingTop: 24, paddingBottom: 8, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{genre.name}</Text>
+        </View>
+      </View>
+      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }} numberOfLines={1}>{t('music.albumCount', { n: genre.albums })} · {t('music.trackCount', { n: genre.tracks })}</Text>
     </Pressable>
   );
 }

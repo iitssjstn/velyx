@@ -79,6 +79,30 @@ export interface RadioProgress {
   needPlays: number;
   needArtists: number;
 }
+/** A genre of the music here, for the Genres tab and its own page. */
+export interface MusicGenre {
+  /** As the server matches it ("indie rock"). */
+  genre: string;
+  /** As shown ("Indie Rock"). */
+  name: string;
+  albums: number;
+  tracks: number;
+  cover: string | null;
+}
+
+/** The genres in a tag as the server reads them ("Synthwave; Dream-Pop" → synthwave, dream pop), each with its shown name. */
+export function genresIn(text: string | null | undefined): Array<{ genre: string; name: string }> {
+  if (!text) return [];
+  const out = new Map<string, string>();
+  for (const part of text.split(/[;,/|]+/)) {
+    const genre = part.trim().toLowerCase().replace(/\s+/g, ' ').replace(/-/g, ' ');
+    if (genre && !out.has(genre)) out.set(genre, genre.replace(/\b\p{L}/gu, (c) => c.toUpperCase()));
+  }
+  return [...out].map(([genre, name]) => ({ genre, name }));
+}
+
+export const genreHref = (genre: string) => `/music/genres/${encodeURIComponent(genre)}`;
+
 export interface MusicGenreRadio {
   /** As the server matches it ("indie rock"). */
   genre: string;
@@ -124,7 +148,7 @@ export interface Page<T> {
 
 export const musicApi = {
   overview: () => api.get<MusicOverview>('/api/music'),
-  albums: (params: { q?: string; sort?: 'title' | 'artist' | 'year' | 'added'; favorites?: boolean; limit?: number; offset?: number }) =>
+  albums: (params: { q?: string; sort?: 'title' | 'artist' | 'year' | 'added'; genre?: string; favorites?: boolean; limit?: number; offset?: number }) =>
     api.get<Page<MusicAlbumCard>>(`/api/music/albums${qs({ ...params, favorites: params.favorites ? 1 : undefined })}`),
   album: async (id: number) => {
     const raw = await api.get<MusicAlbumCard & { genre: string | null; durationSec: number; discs: number; tracks: MusicTrack[] }>(`/api/music/albums/${id}`);
@@ -133,6 +157,8 @@ export const musicApi = {
   artists: (params: { q?: string; favorites?: boolean; limit?: number; offset?: number }) =>
     api.get<Page<MusicArtistCard>>(`/api/music/artists${qs({ ...params, favorites: params.favorites ? 1 : undefined })}`),
   artist: (id: number) => api.get<MusicArtist>(`/api/music/artists/${id}`),
+  genres: () => api.get<{ items: MusicGenre[] }>('/api/music/genres'),
+  genre: (genre: string) => api.get<MusicGenre>(`/api/music/genres/${encodeURIComponent(genre)}`),
   tracks: (params: { q?: string; favorites?: boolean; limit?: number; offset?: number }) =>
     api.get<Page<MusicTrack>>(`/api/music/tracks${qs({ ...params, favorites: params.favorites ? 1 : undefined })}`),
   playback: (id: number) => api.get<MusicPlayback>(`/api/music/tracks/${id}/playback`),

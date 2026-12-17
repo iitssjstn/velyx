@@ -544,17 +544,23 @@ function validDate(value: string | null | undefined): string | null {
 }
 
 /**
- * Seasons not on the server whose episodes the show page lists: the season of the next episode, and
- * the season of the latest aired one when it is newer than anything here (a new season that started).
- * Older seasons that were never fetched are left out, so a long show does not fill the page.
+ * Seasons not on the server whose episodes the show page lists: every season TMDB has (specials left
+ * out), so the page shows the whole show in order and not only the newest one. When TMDB gives no
+ * season list, the season of the next episode and of the latest aired one, when newer than anything here.
  */
-export function announcedSeasons(d: Pick<TmdbTvDetails, 'next_episode_to_air' | 'last_episode_to_air'>, local: number[]): number[] {
-  const newest = local.filter((n) => n > 0).reduce((a, b) => Math.max(a, b), 0);
+export function announcedSeasons(d: Pick<TmdbTvDetails, 'next_episode_to_air' | 'last_episode_to_air' | 'seasons'>, local: number[]): number[] {
   const out = new Set<number>();
-  const next = d.next_episode_to_air?.season_number;
-  if (Number.isInteger(next) && next! > 0 && !local.includes(next!)) out.add(next!);
-  const last = d.last_episode_to_air?.season_number;
-  if (Number.isInteger(last) && last! > newest && !local.includes(last!)) out.add(last!);
+  const add = (n: number | undefined) => {
+    if (Number.isInteger(n) && n! > 0 && n! <= 1000 && !local.includes(n!)) out.add(n!);
+  };
+  if (d.seasons?.length) {
+    for (const s of d.seasons) add(s.season_number);
+  } else {
+    const newest = local.filter((n) => n > 0).reduce((a, b) => Math.max(a, b), 0);
+    add(d.next_episode_to_air?.season_number);
+    const last = d.last_episode_to_air?.season_number;
+    if (Number.isInteger(last) && last! > newest) add(last);
+  }
   return [...out].sort((a, b) => a - b);
 }
 

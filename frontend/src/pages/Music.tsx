@@ -6,14 +6,14 @@ import { useT, type MessageKey } from '../i18n';
 import { musicApi, musicGreeting, quickPicks, type MusicAlbumCard, type MusicArtistCard, type MusicOverview, type MusicTrack, type Page } from '../lib/music';
 import { Shelf } from '../components/Shelf';
 import { EmptyState, ErrorState, ShelfSkeleton, Spinner } from '../components/States';
-import { AlbumCard, ArtistCard, QuickPick, RadioCard } from '../components/music/Cards';
+import { AlbumCard, ArtistCard, GenreCard, QuickPick, RadioCard } from '../components/music/Cards';
 import { TrackList } from '../components/music/TrackList';
 import { MusicRequests, RequestResults } from '../components/music/MusicRequests';
 import { musicRequestsApi } from '../lib/musicRequests';
 import { MusicDiscoveries } from '../components/music/MusicDiscoveries';
 import { useOptionalAuth } from '../lib/auth';
 
-const TABS = ['overview', 'albums', 'artists', 'tracks', 'favorites', 'requests'] as const;
+const TABS = ['overview', 'albums', 'artists', 'genres', 'tracks', 'favorites', 'requests'] as const;
 type Tab = (typeof TABS)[number];
 const SORTS = ['title', 'artist', 'year', 'added'] as const;
 type Sort = (typeof SORTS)[number];
@@ -112,6 +112,10 @@ export function MusicPage() {
           <div className="px-4 sm:px-8">
             <Paged queryKey={['music', 'artists']} load={(offset) => musicApi.artists({ limit: PAGE, offset })} render={(items: MusicArtistCard[]) => <div className={grid}>{items.map((artist) => <ArtistCard key={artist.id} artist={artist} wide />)}</div>} />
           </div>
+        ) : shown === 'genres' ? (
+          <div className="px-4 sm:px-8">
+            <Genres />
+          </div>
         ) : shown === 'tracks' ? (
           <div className="px-2 sm:px-6">
             <Paged queryKey={['music', 'tracks']} load={(offset) => musicApi.tracks({ limit: PAGE, offset })} render={(items: MusicTrack[]) => <TrackList tracks={items} showAlbum />} />
@@ -194,6 +198,16 @@ function SearchResults({ q, canRequest }: { q: string; canRequest: boolean }) {
       {elsewhere}
     </>
   );
+}
+
+/** Every genre of the music here, most albums first. */
+function Genres() {
+  const { t } = useT();
+  const genres = useQuery({ queryKey: ['music', 'genres'], queryFn: musicApi.genres });
+  if (genres.isPending) return <div className="grid place-items-center py-16"><Spinner /></div>;
+  if (genres.isError) return <ErrorState error={genres.error} onRetry={() => void genres.refetch()} />;
+  if (!genres.data.items.length) return <p className="py-12 text-center text-sm text-muted">{t('music.noGenres')}</p>;
+  return <div className={grid}>{genres.data.items.map((genre) => <GenreCard key={genre.genre} genre={genre} />)}</div>;
 }
 
 function Favorites() {

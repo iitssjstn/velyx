@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cycleRepeat, musicGreeting, quickPicks, emptyQueue, enqueue, musicSource, nextIndex, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
+import { cycleRepeat, genreHref, genresIn, musicGreeting, quickPicks, emptyQueue, enqueue, musicSource, nextIndex, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
 
 const track = (id: number, extra: Partial<MusicTrack> = {}): MusicTrack => ({
   id, title: `Track ${id}`, artist: 'Artist', artistId: 1, albumId: 1, album: 'Album', disc: 1, number: id, durationSec: 200,
@@ -129,5 +129,13 @@ describe('music overview', () => {
     const album = (id: number) => ({ id, title: `A${id}` }) as MusicAlbumCard;
     expect(quickPicks([album(1), album(2)], [album(2), album(3)]).map((a) => a.id)).toEqual([1, 2, 3]);
     expect(quickPicks([], [1, 2, 3, 4, 5].map(album), 4).map((a) => a.id)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('genres in a tag', () => {
+  it('reads them as the server does, each once, with a shown name', () => {
+    expect(genresIn('Synthwave; Dream-Pop / synthwave')).toEqual([{ genre: 'synthwave', name: 'Synthwave' }, { genre: 'dream pop', name: 'Dream Pop' }]);
+    expect(genresIn(null)).toEqual([]);
+    expect(genreHref('dream pop')).toBe('/music/genres/dream%20pop');
   });
 });
