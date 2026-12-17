@@ -22,6 +22,7 @@ const AUDIT_ACTIONS: Record<string, MessageKey> = {
   'user.profile_updated': 'audit.actions.userProfileUpdated',
   'user.profile_deleted': 'audit.actions.userProfileDeleted',
   'account.password_changed': 'audit.actions.accountPasswordChanged',
+  'password.failed': 'audit.actions.passwordFailed',
   'device.linked': 'audit.actions.deviceLinked',
   'session.revoked': 'audit.actions.sessionRevoked',
   'session.revoked_all': 'audit.actions.sessionRevokedAll',
@@ -145,7 +146,7 @@ export function AuditPage() {
               </time>
               <div className="min-w-0 text-sm">
                 <p>
-                  <span className={e.action === 'login.failed' || e.action === 'login.blocked' ? 'text-amber' : 'font-medium'}>{e.actorName ?? t('audit.someone')}</span>
+                  <span className={e.action === 'login.failed' || e.action === 'login.blocked' || e.action === 'password.failed' ? 'text-amber' : 'font-medium'}>{e.actorName ?? t('audit.someone')}</span>
                   <span className="text-faint"> · </span>
                   <span className="text-ink/80">{auditLabel(e.action)}</span>
                   {e.target && <span className="font-medium"> “{e.target}”</span>}

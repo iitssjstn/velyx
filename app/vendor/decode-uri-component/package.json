@@ -1,0 +1,8 @@
+{
+  "name": "decode-uri-component",
+  "version": "0.2.3-vidalune",
+  "private": true,
+  "description": "Linear-time replacement for decode-uri-component 0.2.x (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f), used by query-string in expo-router.",
+  "main": "index.js",
+  "license": "MIT"
+}

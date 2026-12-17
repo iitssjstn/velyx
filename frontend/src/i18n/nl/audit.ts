@@ -4,6 +4,7 @@ export const audit: Messages['audit'] = {
     loginSuccess: 'Ingelogd',
     loginFailed: 'Mislukte inlogpoging',
     loginBlocked: 'Inloggen tijdelijk geblokkeerd',
+    passwordFailed: 'Verkeerd huidig wachtwoord bij wijzigen',
     logout: 'Uitgelogd',
     setupCompleted: 'Installatie voltooid',
     userCreated: 'Gebruiker aangemaakt',

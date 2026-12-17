@@ -76,6 +76,7 @@ const AUDIT_ACTIONS: Record<string, Record<Language, string>> = {
   'user.profile_updated': { en: 'Changed a profile of', nl: 'Profiel gewijzigd van' },
   'user.profile_deleted': { en: 'Removed a profile of', nl: 'Profiel verwijderd van' },
   'account.password_changed': { en: 'Changed own password', nl: 'Eigen wachtwoord gewijzigd' },
+  'password.failed': { en: 'Wrong current password when changing it', nl: 'Verkeerd huidig wachtwoord bij wijzigen' },
   'device.linked': { en: 'Connected the Vidalune app on', nl: 'Koppelde de Vidalune-app op' },
   'session.revoked': { en: 'Revoked a session of', nl: 'Een sessie ingetrokken van' },
   'session.revoked_all': { en: 'Revoked all sessions of', nl: 'Alle sessies ingetrokken van' },

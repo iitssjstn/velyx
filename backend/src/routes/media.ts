@@ -18,7 +18,7 @@ import { heightQuery, levelFor, levelOfProfile, profileFor, qualitySchema, resol
 import { encodeFor } from '../playback/transcode.js';
 import { thumbnailVersion } from '../services/thumbnails.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
-import { isValidImageRequest } from '../services/images.js';
+import { HourlyQuota, IMAGE_DOWNLOADS_PER_HOUR, isValidImageRequest } from '../services/images.js';
 import { languageName } from '../services/parser.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
 import { fileInfo } from './library.js';
@@ -99,6 +99,7 @@ function deviceLabel(request: FastifyRequest): string {
 
 export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const db = ctx.db;
+  const imageDownloads = new HourlyQuota(IMAGE_DOWNLOADS_PER_HOUR);
 
   /** Looks up a media file and verifies it still lives inside its library folder. */
   function loadFile(idParam: string, user: SessionUser, optimizationId?: number, allowMissingSource = false) {
@@ -754,6 +755,12 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.get<{ Params: { size: string; file: string } }>('/api/images/:size/:file', { preHandler: requireUser }, async (request, reply) => {
     const { size, file } = request.params;
     if (!isValidImageRequest(size, file)) throw notFound('Image');
+    // Pictures that are here already are free; new downloads from TMDB count per account, so one
+    // account cannot fill the disk with made-up artwork. Browsing the whole catalog stays far below.
+    if (!fs.existsSync(ctx.images.localPath(size, file)) && !imageDownloads.take(accountOf(request.user!))) {
+      reply.header('Retry-After', '600');
+      throw new HttpError(429, 'Too many new pictures. Try again later.');
+    }
     const local = await ctx.images.get(size, file);
     if (!local) throw notFound('Image');
     const type = file.endsWith('.png') ? 'image/png' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';

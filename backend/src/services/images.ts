@@ -2,12 +2,42 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { createLogger } from '../logger.js';
+import { readCapped } from './read-capped.js';
 import type { FetchLike } from './tmdb.js';
 
 const log = createLogger('images');
 
 export const IMAGE_SIZES = new Set(['w92', 'w154', 'w185', 'w300', 'w342', 'w500', 'w780', 'w1280', 'original']);
+/** TMDB's largest originals are a few MB; anything far above that is not artwork. */
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const FILE_RE = /^[A-Za-z0-9_-]{1,128}\.(jpg|jpeg|png|webp|svg)$/;
+
+/** New pictures an account may make this server download per hour (pictures already here do not count). */
+export const IMAGE_DOWNLOADS_PER_HOUR = 3000;
+
+/** A count per key that starts over every hour. */
+export class HourlyQuota {
+  private windows = new Map<number, { start: number; used: number }>();
+
+  constructor(
+    private readonly limit: number,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /** Uses one of the key's allowance; false when it has none left this hour. */
+  take(key: number): boolean {
+    const now = this.now();
+    let w = this.windows.get(key);
+    if (!w || now - w.start >= 60 * 60_000) {
+      if (this.windows.size > 10_000) this.windows.clear();
+      w = { start: now, used: 0 };
+      this.windows.set(key, w);
+    }
+    if (w.used >= this.limit) return false;
+    w.used += 1;
+    return true;
+  }
+}
 
 export function isValidImageRequest(size: string, file: string): boolean {
   return IMAGE_SIZES.has(size) && FILE_RE.test(file);
@@ -52,7 +82,11 @@ export class ImageCache {
         log.warn(`Artwork ${size}/${file} unavailable (HTTP ${res.status})`);
         return null;
       }
-      const buf = Buffer.from(await res.arrayBuffer());
+      const buf = await readCapped(res, MAX_IMAGE_BYTES);
+      if (!buf) {
+        log.warn(`Artwork ${size}/${file} is larger than ${MAX_IMAGE_BYTES} bytes; not kept`);
+        return null;
+      }
       await fsp.mkdir(path.dirname(target), { recursive: true });
       const tmp = `${target}.${process.pid}.tmp`;
       await fsp.writeFile(tmp, buf);

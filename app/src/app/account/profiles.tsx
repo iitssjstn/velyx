@@ -9,7 +9,7 @@ import { Button, ErrorState, Field, FocusPressable, Loading, styles } from '../.
 import { TV } from '../../components/screen';
 import { errorMessage } from '../../lib/connection';
 import { dialog } from '../../lib/dialog';
-import { pinInput, profileBody, profileColor, profileFacts, validPin } from '../../lib/profiles';
+import { needPinNames, pinInput, profileBody, profileColor, profileFacts, validPin } from '../../lib/profiles';
 import { useSession } from '../../lib/session';
 import { colors, radius } from '../../lib/theme';
 import type { Profile, ProfileList } from '../../lib/types';
@@ -32,6 +32,7 @@ export default function ProfilesSettings() {
         ) : (
           <>
             <Text style={styles.muted}>{t('profiles.intro', { max: data.max })}</Text>
+            {needPinNames(data).length > 0 && <Text accessibilityRole="alert" style={{ color: colors.ink, backgroundColor: colors.raised, borderColor: colors.danger, borderWidth: 1, padding: 12, borderRadius: radius.md }}>{t('profiles.needPin', { names: needPinNames(data).join(', ') })}</Text>}
             {!data.canManage && <Text style={[styles.muted, { backgroundColor: colors.raised, padding: 12, borderRadius: radius.md }]}>{t('profiles.onlyMain', { name: main?.name ?? '' })}</Text>}
             {data.profiles.map((p) => (
               <FocusPressable

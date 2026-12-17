@@ -110,6 +110,19 @@ describe('login / logout / sessions', () => {
     expect(relog.statusCode).toBe(200);
   });
 
+  it('limits guessing the current password when changing it', async () => {
+    await setupAdmin(env.app);
+    const a = cookieFrom(await env.app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'correct-horse' } }));
+    const change = (currentPassword: string) => env.app.inject({ method: 'POST', url: '/api/account/password', headers: { cookie: a }, payload: { currentPassword, newPassword: 'brand-new-pass' } });
+    for (let i = 0; i < 5; i++) expect((await change(`guess-${i}`)).statusCode).toBe(400);
+    // After the free tries even the right password has to wait, like at sign-in.
+    const blocked = await change('correct-horse');
+    expect(blocked.statusCode).toBe(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    const audit = (await env.app.inject({ url: '/api/admin/audit?action=password.failed', headers: { cookie: a } })).json();
+    expect(JSON.stringify(audit)).toContain('password.failed');
+  });
+
   it('updates the profile and validates avatar uploads', async () => {
     const cookie = await setupAdmin(env.app);
     const prof = await env.app.inject({ method: 'PUT', url: '/api/account/profile', headers: { cookie }, payload: { displayName: 'Justin' } });

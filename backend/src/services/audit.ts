@@ -19,6 +19,7 @@ export type AuditAction =
   | 'user.profile_updated'
   | 'user.profile_deleted'
   | 'account.password_changed'
+  | 'password.failed'
   | 'device.linked'
   | 'session.revoked'
   | 'session.revoked_all'

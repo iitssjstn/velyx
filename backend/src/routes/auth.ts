@@ -331,11 +331,27 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     return { user: publicUser(row) };
   });
 
-  app.post('/api/account/password', { preHandler: requireUser }, async (request) => {
+  app.post('/api/account/password', { preHandler: requireUser }, async (request, reply) => {
     const body = passwordBody.parse(request.body);
     // The password belongs to the account, also when a profile of it is watching.
     const user = ctx.db.select().from(users).where(eq(users.id, accountOf(request.user!))).get()!;
-    if (!(await verifyPassword(user.passwordHash, body.currentPassword))) throw new HttpError(400, 'Current password is incorrect.');
+    // Someone with a session (a borrowed device, a stolen cookie) may not guess the password here
+    // faster than at sign-in: the same limit per account, and per account from this address.
+    const keys = [`password:${user.id}|${addressKey(request.ip)}`];
+    const account = [`password:${user.id}`];
+    const wait = Math.max(limiter.retryAfter(keys), accountLimiter.retryAfter(account));
+    if (wait > 0) {
+      reply.header('Retry-After', String(Math.ceil(wait / 1000)));
+      throw new HttpError(429, 'Too many wrong passwords. Try again in {wait}.', { wait: (lang) => waitMessage(wait, lang) });
+    }
+    if (!(await verifyPassword(user.passwordHash, body.currentPassword))) {
+      limiter.fail(keys);
+      accountLimiter.fail(account);
+      ctx.audit.record('password.failed', { actor: request.user!, ip: request.ip });
+      throw new HttpError(400, 'Current password is incorrect.');
+    }
+    limiter.reset(keys);
+    accountLimiter.reset(account);
     const pErr = validatePassword(body.newPassword);
     if (pErr) throw new HttpError(400, pErr);
     ctx.db

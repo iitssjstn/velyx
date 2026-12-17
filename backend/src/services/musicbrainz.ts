@@ -9,6 +9,7 @@ import { createLogger } from '../logger.js';
 import { APP_VERSION } from '../version.js';
 import { musicKey } from './music-tags.js';
 import { MUSICBRAINZ_URL, type SettingsService } from './settings.js';
+import { readCapped } from './read-capped.js';
 import type { FetchLike } from './tmdb.js';
 
 const log = createLogger('musicbrainz');
@@ -297,8 +298,8 @@ export class MusicBrainzService {
     }
     const type = response.headers.get('content-type') ?? '';
     if (!response.ok || !/^image\/(jpeg|png|webp)/.test(type)) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > MAX_COVER_BYTES) return null;
+    const bytes = await readCapped(response, MAX_COVER_BYTES).catch(() => null);
+    if (!bytes?.length) return null;
     await fs.promises.mkdir(this.deps.coverDir, { recursive: true });
     const file = path.join(this.deps.coverDir, `${albumId}${type.includes('png') ? '.png' : type.includes('webp') ? '.webp' : '.jpg'}`);
     await fs.promises.writeFile(file, bytes);
