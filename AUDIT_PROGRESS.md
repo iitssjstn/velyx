@@ -86,23 +86,18 @@ No security tests were run against any running service, and nothing external was
 
 ## Outstanding tasks
 
-1. Read the rest of `cloud/src` (`ceo.ts`, `mail.ts`, `tmdb.ts`, `subtitles.ts`, `direct-certificate.ts`,
-   `cloudflare-dns.ts`, `install.ts`, `billing.ts`, `detection.ts`) and lines 1420-1767 of `cloud/src/app.ts`.
-2. Read the remaining backend routes in full (admin, library, music, user data, collections, Seerr,
-   titles, history import, cleanup, online subtitles, invites, cloud, notifications) and the services
-   behind them (`direct-https.ts`, `relay-client.ts`, `cloud.ts`, `cleanup.ts`, FFmpeg argument builders).
-3. Review the Kotlin modules (`app/modules/vidalune-tv`, `vidalune-codecs`), especially the Cast Connect
-   receiver.
-4. Read the account pages and Control Center scripts in `cloud/web/`.
-5. Read the Windows installer script and tray program in full, and `packaging/apt/`.
-6. Read every migration's SQL.
-7. Compare `README.md` with the implementation.
-8. Run `osv-scanner`, `gitleaks` (over the full history) and `semgrep` where they can be installed.
+Worked through on 17 Dec (see "Second pass" in `AUDIT_REPORT.md`): account-service modules and routes,
+cast player scripts, Kotlin modules, Windows installer and tray, migrations (with a reproduced cascade
+problem), gitleaks and osv-scanner. Still open:
+
+1. Website and app UI code line by line.
+2. Every backend route line by line (guards were checked, the bodies only partly).
+3. `README.md` against the code, beyond what 0.20.52 changed.
+4. `packaging/apt/` in full.
+5. semgrep (registry not reachable here).
 
 ## Remaining coverage
 
-Roughly: the security core (auth, sessions, tokens, access, relay, paths, subprocesses, workflows,
-packaging) is covered; about half of the backend route code and most of the account-service helper
-modules were checked only for guards and patterns; most of the website and app UI code, the Kotlin
-modules and the migrations' SQL were not read line by line. The audit should not be treated as complete
-until the outstanding tasks above are done.
+The security core, the account service, the cast player, the Kotlin modules, the Windows packaging and
+the migrations are covered. UI code and part of the backend route bodies were only checked for guards and
+patterns.

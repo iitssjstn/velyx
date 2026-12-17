@@ -19,6 +19,75 @@ own folders and in system folders; `MEDIA_ROOTS=/` stays for the `.deb`), S6 (30
 25 MB cap). Left as they are: S7 (rate-limited already), S8, S9 and S10 (INFO; S10 is solved by mail verification once mail
 is set up). The rest of the audit (see `AUDIT_PROGRESS.md`) still has to be done.
 
+## Second pass (17 Dec, after 0.20.52)
+
+The outstanding list in `AUDIT_PROGRESS.md` was worked through after the fixes. New findings:
+
+### [MEDIUM] Migrations that rebuild a table delete the rows that point to it (B1)
+
+- Where: `cloud/src/db/client.ts` and `backend/src/db/client.ts` (both set `PRAGMA foreign_keys = ON` before
+  `migrate()`), and `cloud/drizzle/0014_direct_port_8443.sql`.
+- What: Drizzle runs all pending migrations in one transaction. SQLite ignores `PRAGMA foreign_keys=OFF`
+  inside a transaction, so the `PRAGMA foreign_keys=OFF` that drizzle-kit writes at the top of a table
+  rebuild does nothing. `DROP TABLE servers` then cascades (`ON DELETE cascade`) into memberships, tickets,
+  invites, relay traffic, detection data and the other tables that reference `servers`.
+- Proof: a fresh account-service database migrated to 0013, one account, one server and one membership,
+  then 0014 applied: the membership count went from 1 to 0.
+- Impact now: 0014 ran in production in early October; whatever those tables held then was emptied (the
+  server rows themselves were copied). Fresh installs are not affected. The risk is the next drizzle-kit
+  rebuild of a table that others reference, in either database: it would silently wipe those rows (on the
+  server: watch history, lists, sessions and so on, depending on the table).
+- The server's rebuilds so far (`0018 retired_items`, `0037 seerr_requests`) drop tables nothing references,
+  so they were safe.
+- Fix: in both `client.ts` files run `migrate()` with `foreign_keys = OFF`, then `PRAGMA foreign_key_check`
+  (fail the start if it reports anything), then turn it back on. Add a test that migrates a database with
+  child rows through a rebuild and checks they survive.
+
+### [LOW] Setup code is skipped behind a reverse proxy that is not trusted (S11)
+
+- Where: `backend/src/services/setup-code.ts` (`needed(ip)` uses `isHomeAddress`).
+- What: behind a reverse proxy (for example a proxy container in front of Docker) without `TRUST_PROXY`, every
+  visitor arrives from the proxy's private address, so an unconfigured server reached through the proxy asks
+  no setup code. The same counts for the home address the server learns.
+- Fix: also ask the code when the request carries `X-Forwarded-For` from a proxy that is not trusted, and say
+  in the README that `TRUST_PROXY` matters here.
+
+### [LOW] The tray program opens an update link on any host, also over http (S12)
+
+- Where: `packaging/windows/tray/VidaluneTray.cs` (`InstallerUrl`).
+- What: the link is built from the address in the update information (`http` or `https`, any host). It comes
+  from the account service, so this needs that service or the server's status file to be wrong first.
+- Fix: only `https`, and only vidalune.com; otherwise the fixed address.
+
+### Checked in the second pass and found in order
+
+- Every `/api/ceo/*` route (23 in `ceo.ts`, plus detection, mail, TMDB, subtitles and billing) checks the CEO
+  first; settings writes are rate limited and logged.
+- Account service: state-changing requests are refused from other origins and must be JSON (no form posts);
+  `/api/server/*` needs the server's secret; downloads only serve names that match the release patterns;
+  install scripts only put fixed values into the compose file.
+- Cast player on the TV: every server-provided text goes through `esc()` before `innerHTML`.
+- Cast Connect (Kotlin and `castConnect.ts`): the sender's data is checked (kind, positive id, track and audio
+  numbers, subtitle key pattern); a server id only selects among the account's own servers.
+- Relay client: overwrites `X-Forwarded-For` with the address the relay saw, so a visitor cannot pick one.
+- Windows installer: data folder only for SYSTEM, administrators and the installing user; firewall only on
+  private and domain networks; the tray reads only known keys from `vidalune.env`.
+- Migrations: the journals match the files; the data copies in the rebuilds are complete (see B1 for the
+  cascade).
+
+### Scanners
+
+- gitleaks 8.24.3 over all 220 commits: 74 hits, all placeholder keys in test files. No real secrets.
+- osv-scanner 2.0.2 (offline database): no findings except two for `decode-uri-component 0.2.3-vidalune`.
+  That is the project's own replacement in `app/vendor/` (0.20.52), which does not have the slow fallback
+  these advisories are about; a false positive by name and version.
+- semgrep: could not run, its rule registry is not reachable from this environment.
+
+### Still not done
+
+The website and app UI code was not read line by line, nor every backend route; README against the code
+was compared only for the parts touched in 0.20.52; `packaging/apt/` was not read in full.
+
 ## 1. Executive summary
 
 Vidalune is in a good state for a project of this size. The security model is deliberate and mostly
