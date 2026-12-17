@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AudioLines, Play, Radio } from 'lucide-react';
 import { useT } from '../../i18n';
-import { musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicGenreRadio, type RadioSeed } from '../../lib/music';
+import { genreHref, musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicGenre, type MusicGenreRadio, type RadioSeed } from '../../lib/music';
 import { useMusicPlayer } from '../../lib/music-player';
 import { toast } from '../Toast';
 import { Cover } from './Cover';
@@ -144,5 +144,20 @@ export function RadioCard({ artist, genre }: { artist?: MusicArtistCard; genre?:
         <p className="mt-2.5 truncate text-xs text-muted">{label}</p>
       </button>
     </div>
+  );
+}
+
+/** A genre: a cover with a tint and the name over it; opens the genre's own page. */
+export function GenreCard({ genre }: { genre: MusicGenre }) {
+  const { t } = useT();
+  return (
+    <Link to={genreHref(genre.genre)} className="group block rounded-xl p-2 transition-colors hover:bg-raised/60 focus-visible:outline-accent">
+      <div className="relative">
+        <Cover src={genre.cover} title={genre.name} className="shadow-lg transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lift" />
+        <div className="absolute inset-0 rounded-lg bg-gradient-to-t from-black/75 via-black/15 to-transparent" aria-hidden />
+        <span className="absolute inset-x-3 bottom-2.5 truncate font-display text-lg font-semibold text-white drop-shadow">{genre.name}</span>
+      </div>
+      <p className="mt-2.5 truncate text-xs text-muted">{t('music.albumCount', { count: genre.albums })} · {t('music.trackCount', { count: genre.tracks })}</p>
+    </Link>
   );
 }

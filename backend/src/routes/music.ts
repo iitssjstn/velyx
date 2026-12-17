@@ -29,6 +29,8 @@ const listQuery = z
     q: z.string().trim().max(200).optional(),
     sort: z.enum(['title', 'artist', 'year', 'added']).default('title'),
     artistId: z.coerce.number().int().positive().optional(),
+    /** Only albums of this genre (an album has the genres of its own tag and of its tracks). */
+    genre: z.string().trim().min(1).max(100).optional(),
     favorites: z.enum(['1']).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(100),
     offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
@@ -319,6 +321,36 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .map((r) => ({ id: r.id, name: r.name, albums: Number(r.albums), cover: r.coverAlbumId ? `/api/music/albums/${r.coverAlbumId}/cover` : null, favorite: favs.has(r.id) }));
   }
 
+  /**
+   * Every genre in the music this profile may open: per album the genres of its own tag and of its
+   * tracks, per track its own genre (or the album's). Read in one go; a library has a few thousand
+   * tracks at most.
+   */
+  function libraryGenres(request: FastifyRequest) {
+    const rows = db
+      .select({ albumId: musicTracks.albumId, genre: musicTracks.genre, albumGenre: musicAlbums.genre, addedAt: musicAlbums.addedAt, hasCover: sql<number>`(${musicAlbums.coverFile} is not null or ${musicAlbums.coverTrackId} is not null or ${musicAlbums.fetchedCover} is not null)` })
+      .from(musicTracks)
+      .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+      .where(scope(request, musicTracks.libraryId))
+      .all();
+    const albums = new Map<string, Set<number>>();
+    const tracks = new Map<string, number>();
+    const cover = new Map<string, { id: number; addedAt: number }>();
+    for (const r of rows) {
+      const own = genresOf(r.genre ?? r.albumGenre);
+      for (const g of own) tracks.set(g, (tracks.get(g) ?? 0) + 1);
+      for (const g of new Set([...own, ...genresOf(r.albumGenre)])) {
+        const set = albums.get(g) ?? new Set<number>();
+        set.add(r.albumId);
+        albums.set(g, set);
+        // The cover of the newest album of the genre that has one.
+        const best = cover.get(g);
+        if (r.hasCover && (!best || r.addedAt > best.addedAt)) cover.set(g, { id: r.albumId, addedAt: r.addedAt });
+      }
+    }
+    return { albums, tracks, cover };
+  }
+
   // ------------------------------------------------------------------ albums
   app.get('/api/music/albums', { preHandler: requireUser }, async (request) => {
     const q = listQuery.safeParse(request.query);
@@ -327,6 +359,11 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const conditions: (SQL | undefined)[] = [scope(request, musicAlbums.libraryId)];
     if (q.data.q) conditions.push(or(contains(musicAlbums.title, q.data.q), contains(musicArtists.name, q.data.q)));
     if (q.data.artistId) conditions.push(eq(musicAlbums.artistId, q.data.artistId));
+    if (q.data.genre) {
+      const key = genresOf(q.data.genre)[0] ?? '';
+      const ids = [...(libraryGenres(request).albums.get(key) ?? [])];
+      conditions.push(ids.length ? inArray(musicAlbums.id, ids) : sql`0`);
+    }
     if (q.data.favorites) {
       const favs = [...favoriteIds(request, 'album')];
       conditions.push(favs.length ? inArray(musicAlbums.id, favs) : sql`0`);
@@ -483,6 +520,27 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
   });
 
   // ------------------------------------------------------------------ tracks
+  // ------------------------------------------------------------------ genres
+  /** The genres of the music here, most albums first, each with its counts and a cover. */
+  app.get('/api/music/genres', { preHandler: requireUser }, async (request) => {
+    if (Object.keys((request.query ?? {}) as object).length) throw new HttpError(400, 'Invalid request.');
+    const { albums, tracks, cover } = libraryGenres(request);
+    const items = [...albums.entries()]
+      .map(([g, ids]) => ({ genre: g, name: genreName(g), albums: ids.size, tracks: tracks.get(g) ?? 0, cover: cover.has(g) ? `/api/music/albums/${cover.get(g)!.id}/cover` : null }))
+      .sort((a, b) => b.albums - a.albums || b.tracks - a.tracks || a.name.localeCompare(b.name));
+    return { items };
+  });
+
+  /** One genre: its name and counts (its albums come from /api/music/albums?genre=). */
+  app.get<{ Params: { genre: string } }>('/api/music/genres/:genre', { preHandler: requireUser }, async (request) => {
+    const p = z.object({ genre: z.string().trim().min(1).max(100) }).strict().safeParse(request.params);
+    if (!p.success) throw new HttpError(400, 'Invalid request.');
+    const key = genresOf(p.data.genre)[0];
+    const { albums, tracks, cover } = libraryGenres(request);
+    if (!key || !albums.has(key)) throw new HttpError(404, 'Genre not found.');
+    return { genre: key, name: genreName(key), albums: albums.get(key)!.size, tracks: tracks.get(key) ?? 0, cover: cover.has(key) ? `/api/music/albums/${cover.get(key)!.id}/cover` : null };
+  });
+
   app.get('/api/music/tracks', { preHandler: requireUser }, async (request) => {
     const q = simpleQuery.safeParse(request.query);
     if (!q.success) throw new HttpError(400, 'Invalid request.');

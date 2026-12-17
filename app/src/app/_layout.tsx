@@ -79,6 +79,7 @@ export default function RootLayout() {
             <Stack.Screen name="music/index" options={{ title: '' }} />
             <Stack.Screen name="music/album/[id]" options={{ title: '' }} />
             <Stack.Screen name="music/artist/[id]" options={{ title: '' }} />
+            <Stack.Screen name="music/genre/[genre]" options={{ title: '' }} />
             <Stack.Screen name="music/requests" options={{ title: '' }} />
             <Stack.Screen name="music/player" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="admin/requests" options={{ title: '' }} />

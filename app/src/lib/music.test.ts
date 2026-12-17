@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appendRadio, musicGreeting, queuedIds, quickPicks, wantsMore, albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
+import { appendRadio, genreHref, genresIn, musicGreeting, queuedIds, quickPicks, wantsMore, albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
 import { createApi } from './api';
 
 const track = (id: number, extra: Partial<MusicTrack> = {}): MusicTrack => ({
@@ -149,10 +149,16 @@ describe('music in the app', () => {
     await music.albums({ q: 'neon tides', sort: 'added', favorites: true, limit: 50 });
     await music.tracks({ favorites: false });
     await music.favorite('album', 4, false);
+    await music.genres();
+    await music.genre('dream pop');
+    await music.albums({ genre: 'jazz', limit: 500 });
     expect(calls).toEqual([
       'GET https://s.example.com/api/music/albums?q=neon%20tides&sort=added&favorites=1&limit=50',
       'GET https://s.example.com/api/music/tracks',
       'DELETE https://s.example.com/api/music/favorites/album/4',
+      'GET https://s.example.com/api/music/genres',
+      'GET https://s.example.com/api/music/genres/dream%20pop',
+      'GET https://s.example.com/api/music/albums?genre=jazz&limit=500',
     ]);
     const album = albumFrom({ id: 4, title: 'A', artist: 'B', artistId: 1, year: null, compilation: false, tracks: list, cover: null, favorite: false, addedAt: 0, genre: null, durationSec: 800, discs: 1 } as never);
     expect(album.tracks).toBe(4);
@@ -221,5 +227,13 @@ describe('music radio', () => {
     const album = (id: number) => ({ id, title: `A${id}` }) as MusicAlbumCard;
     expect(quickPicks([album(1), album(2)], [album(2), album(3)]).map((a) => a.id)).toEqual([1, 2, 3]);
     expect(quickPicks([], [1, 2, 3, 4, 5, 6, 7].map(album)).map((a) => a.id)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe('genres in a tag', () => {
+  it('reads them as the server does, each once, with a shown name', () => {
+    expect(genresIn('Synthwave; Dream-Pop / synthwave')).toEqual([{ genre: 'synthwave', name: 'Synthwave' }, { genre: 'dream pop', name: 'Dream Pop' }]);
+    expect(genresIn(null)).toEqual([]);
+    expect(genreHref('dream pop')).toBe('/music/genre/dream%20pop');
   });
 });

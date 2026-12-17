@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ListPlus, Play, Radio, Shuffle } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useT } from '../i18n';
-import { musicApi, trackTime } from '../lib/music';
+import { genreHref, genresIn, musicApi, trackTime } from '../lib/music';
 import { useMusicPlayer } from '../lib/music-player';
 import { Button } from '../components/Button';
 import { DetailSkeleton, ErrorState } from '../components/States';
@@ -27,7 +27,6 @@ export function MusicAlbumPage() {
   const facts = [
     data.compilation ? t('music.compilation') : t('music.album'),
     data.year,
-    data.genre,
     t('music.trackCount', { count: data.tracks }),
     trackTime(data.durationSec),
   ].filter(Boolean);
@@ -43,6 +42,13 @@ export function MusicAlbumPage() {
             <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{data.title}</h1>
             {!data.compilation && <Link to={`/music/artists/${data.artistId}`} className="mt-1 inline-block text-lg text-ink/90 hover:text-accent">{data.artist}</Link>}
             <p className="mt-2 text-sm text-muted">{facts.join(' · ')}</p>
+            {genresIn(data.genre).length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {genresIn(data.genre).map((g) => (
+                  <Link key={g.genre} to={genreHref(g.genre)} className="rounded-full border border-line bg-surface/60 px-3 py-1 text-xs text-muted transition-colors hover:border-accent hover:text-ink">{g.name}</Link>
+                ))}
+              </div>
+            )}
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <button type="button" disabled={!playable.length} onClick={() => player.play(playable)} aria-label={t('music.play')} title={t('music.play')} className="grid size-14 shrink-0 place-items-center rounded-full bg-button text-button-ink shadow-glow transition-transform hover:scale-105 hover:bg-button-strong disabled:opacity-40 disabled:hover:scale-100"><Play className="size-6 translate-x-0.5" fill="currentColor" /></button>
               <Button variant="secondary" icon={<Shuffle className="size-4" />} disabled={!playable.length} onClick={() => { if (!player.queue.shuffle) player.toggleShuffle(); player.play(playable); }}>{t('music.shuffle')}</Button>

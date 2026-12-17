@@ -293,6 +293,34 @@ describe('radio', () => {
   });
 });
 
+describe('genres', () => {
+  it('lists the genres here, most albums first, with counts', async () => {
+    const res = await call('GET', '/api/music/genres');
+    expect(res.statusCode).toBe(200);
+    const items = res.json().items as Array<{ genre: string; name: string; albums: number; tracks: number; cover: string | null }>;
+    expect(items.map((g) => g.genre)).toEqual(['synthwave', 'jazz', 'folk']);
+    expect(items[0]).toMatchObject({ name: 'Synthwave', albums: 3, tracks: 4 });
+    expect(items.find((g) => g.genre === 'jazz')).toMatchObject({ albums: 1, tracks: 2 });
+  });
+
+  it('opens one genre and its albums, written any way', async () => {
+    const one = await call('GET', `/api/music/genres/${encodeURIComponent('SynthWave')}`);
+    expect(one.statusCode).toBe(200);
+    expect(one.json()).toMatchObject({ genre: 'synthwave', name: 'Synthwave', albums: 3 });
+    const albums = (await call('GET', '/api/music/albums?genre=synthwave')).json() as { items: Array<{ title: string }>; total: number };
+    expect(albums.total).toBe(3);
+    expect(albums.items.map((a) => a.title).sort()).toEqual(['Neon Tides', 'Tidal', 'Wave']);
+    expect((await call('GET', '/api/music/albums?genre=polka')).json().total).toBe(0);
+  });
+
+  it('checks what it gets', async () => {
+    expect((await call('GET', '/api/music/genres/polka')).statusCode).toBe(404);
+    expect([400, 414]).toContain((await call('GET', `/api/music/genres/${'x'.repeat(101)}`)).statusCode);
+    expect((await call('GET', '/api/music/genres?x=1')).statusCode).toBe(400);
+    expect((await env.app.inject({ method: 'GET', url: '/api/music/genres' })).statusCode).toBe(401);
+  });
+});
+
 describe('ListenBrainz and new music', () => {
   it('is off until an administrator turns it on, after one check', async () => {
     expect((await call('GET', '/api/admin/listenbrainz')).json()).toMatchObject({ enabled: false, discover: 'auto', perWeek: 10 });

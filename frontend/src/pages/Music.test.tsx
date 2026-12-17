@@ -8,6 +8,7 @@ import { MusicBar } from '../components/music/MusicBar';
 import { MusicPage } from './Music';
 import { MusicAlbumPage } from './MusicAlbum';
 import { MusicArtistPage } from './MusicArtist';
+import { MusicGenrePage } from './MusicGenre';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -61,6 +62,8 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
     if (url === '/api/music/plays') return json({ ok: true });
     if (url === '/api/music/radio') return json({ tracks: [track(2, 'Blue Hour'), track(1, 'First Light')] });
     if (url.startsWith('/api/music/favorites/')) return json({ favorite: init.method === 'PUT' });
+    if (url === '/api/music/genres') return json({ items: [{ genre: 'jazz', name: 'Jazz', albums: 1, tracks: 3, cover: '/api/music/albums/1/cover' }] });
+    if (url === '/api/music/genres/jazz') return json({ genre: 'jazz', name: 'Jazz', albums: 1, tracks: 3, cover: '/api/music/albums/1/cover' });
     if (url.startsWith('/api/music/albums?')) return json({ items: [albumCard], total: 1 });
     if (url.startsWith('/api/music/artists?')) return json({ items: [], total: 0 });
     if (url.startsWith('/api/music/tracks?')) return json({ items: [track(2, 'Blue Hour')], total: 1 });
@@ -75,6 +78,7 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
             <Route path="/music" element={<MusicPage />} />
             <Route path="/music/albums/:id" element={<MusicAlbumPage />} />
             <Route path="/music/artists/:id" element={<MusicArtistPage />} />
+            <Route path="/music/genres/:genre" element={<MusicGenrePage />} />
             <Route path="/" element={<p>Home page</p>} />
           </Routes>
           <Link to="/">Go home</Link>
@@ -92,7 +96,8 @@ describe('music', () => {
     const user = userEvent.setup();
     const { audio, calls } = setup('/music/albums/1');
     expect(await screen.findByRole('heading', { name: 'Night Lines' })).toBeTruthy();
-    expect(screen.getByText(/Album · 2021 · Jazz · 3 tracks · 9:00/)).toBeTruthy();
+    expect(screen.getByText(/Album · 2021 · 3 tracks · 9:00/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Jazz' }).getAttribute('href')).toBe('/music/genres/jazz');
     expect(screen.getAllByText('FLAC 24-bit / 96 kHz')[0]).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Music player' })).toBeNull();
 
@@ -206,6 +211,19 @@ describe('music', () => {
     expect(await screen.findByTestId('radio-progress')).toBeTruthy();
     expect(screen.getByTestId('radio-progress').textContent).toContain('So far: 12 tracks, 3 artists');
     expect(screen.queryByRole('button', { name: /Radio based on/ })).toBeNull();
+  });
+
+  it('lists the genres in their own tab and opens one with its albums and radio', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup('/music?tab=genres');
+    const card = await screen.findByRole('link', { name: /Jazz/ });
+    expect(card.textContent).toMatch(/1 album · 3 tracks/);
+    await user.click(card);
+    expect(await screen.findByRole('heading', { name: 'Jazz' })).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/music/albums?') && c.url.includes('genre=jazz'))).toBe(true));
+    expect(await screen.findByText('Night Lines')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Jazz radio' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/music/radio' && JSON.parse(c.body ?? '{}').genre === 'jazz')).toBe(true));
   });
 
   it('starts a genre radio from the overview', async () => {
