@@ -25,6 +25,8 @@ The outstanding list in `AUDIT_PROGRESS.md` was worked through after the fixes. 
 
 ### [MEDIUM] Migrations that rebuild a table delete the rows that point to it (B1)
 
+**Fixed in 0.20.52:** both migrators turn foreign keys off around the migrations and check them afterwards; tests in `cloud/test/migrations.test.ts` and `backend/test/migration-rebuild.test.ts`. No existing migration changed.
+
 - Where: `cloud/src/db/client.ts` and `backend/src/db/client.ts` (both set `PRAGMA foreign_keys = ON` before
   `migrate()`), and `cloud/drizzle/0014_direct_port_8443.sql`.
 - What: Drizzle runs all pending migrations in one transaction. SQLite ignores `PRAGMA foreign_keys=OFF`
@@ -45,6 +47,8 @@ The outstanding list in `AUDIT_PROGRESS.md` was worked through after the fixes. 
 
 ### [LOW] Setup code is skipped behind a reverse proxy that is not trusted (S11)
 
+**Fixed in 0.20.52:** a forwarded request that Fastify did not trust always needs the code (`SetupCode.needed`); test in `auth.test.ts`; README notes it.
+
 - Where: `backend/src/services/setup-code.ts` (`needed(ip)` uses `isHomeAddress`).
 - What: behind a reverse proxy (for example a proxy container in front of Docker) without `TRUST_PROXY`, every
   visitor arrives from the proxy's private address, so an unconfigured server reached through the proxy asks
@@ -53,6 +57,8 @@ The outstanding list in `AUDIT_PROGRESS.md` was worked through after the fixes. 
   in the README that `TRUST_PROXY` matters here.
 
 ### [LOW] The tray program opens an update link on any host, also over http (S12)
+
+**Fixed in 0.20.52:** the server passes only https links to vidalune.com or a subdomain (`trayUpdate`), and the tray program checks the same before opening.
 
 - Where: `packaging/windows/tray/VidaluneTray.cs` (`InstallerUrl`).
 - What: the link is built from the address in the update information (`http` or `https`, any host). It comes

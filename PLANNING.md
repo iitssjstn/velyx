@@ -2497,6 +2497,14 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   build slagen.
 - Versie 0.20.52 in alle `package.json`'s, `app/app.json` (versionCode 20052) en beide lockfiles. Server, website en app
   veranderen. README bijgewerkt (installatiecode, mappen).
+- Tweede ronde van de audit (17 dec), ook in 0.20.52: migraties die een tabel opnieuw opbouwen wisten de rijen die
+  ernaar verwijzen (Drizzle draait alles in één transactie, waar SQLite `foreign_keys=OFF` negeert; gezien met migratie
+  0014 van de accountservice). Nu zetten beide migrators de controle uit vóór de migraties en weer aan erna, met een
+  controle op losse rijen in het logboek; bestaande migraties ongewijzigd. Installatiecode ook als een proxy die niet in
+  `TRUST_PROXY` staat het verzoek doorgeeft. Windows-icoon opent een update-link alleen naar vidalune.com via https.
+  Docker-check op de PR faalde: `@fastify/static` 11 stond in de lockfile onder de workspaces in plaats van bovenaan
+  (de images nemen alleen de bovenste `node_modules`); opnieuw geordend met `npm dedupe`. Server 912, accountservice 254,
+  website 572, app 578 tests; lint 0 fouten.
 
 ## Versie 0.19.11
 

@@ -156,7 +156,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     apiVersion: API_VERSION,
     setupRequired: setupRequired(ctx),
     /** Setting up from here needs the setup code from the server's log (not from the home network). */
-    setupCodeNeeded: setupRequired(ctx) && ctx.setupCode.needed(request.ip),
+    setupCodeNeeded: setupRequired(ctx) && ctx.setupCode.needed(request),
     /** Linked to a Vidalune account: where its users find all their servers. */
     vidalune: ctx.cloud.appUrl() ? { appUrl: ctx.cloud.appUrl() } : null,
   }));
@@ -164,7 +164,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
   app.post('/api/setup', async (request, reply) => {
     if (!setupRequired(ctx)) throw new HttpError(409, 'Vidalune is already set up.');
     const body = setupBody.parse(request.body);
-    if (ctx.setupCode.needed(request.ip)) {
+    if (ctx.setupCode.needed(request)) {
       const where = `setup:${addressKey(request.ip)}`;
       const wait = limiter.retryAfter([where]);
       if (wait > 0) {

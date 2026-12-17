@@ -16,7 +16,17 @@ export interface TrayStatus {
 
 /** The update the tray program should mention, if there is one (needs the update check on). */
 export function trayUpdate(info: { available: boolean; latest: string | null; url: string | null }): TrayStatus['update'] {
-  return info.available && info.latest ? { latest: info.latest, url: info.url } : undefined;
+  return info.available && info.latest ? { latest: info.latest, url: vidaluneUrl(info.url) } : undefined;
+}
+
+/** A link the tray program may open: only vidalune.com over https (anything else: none, it uses its own). */
+function vidaluneUrl(url: string | null): string | null {
+  try {
+    const u = new URL(url ?? '');
+    return u.protocol === 'https:' && !u.port && (u.hostname === 'vidalune.com' || u.hostname.endsWith('.vidalune.com')) ? u.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Writes the status file atomically, so the tray program never reads half of it. */

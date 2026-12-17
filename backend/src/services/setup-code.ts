@@ -42,9 +42,16 @@ export class SetupCode {
     return this.code;
   }
 
-  /** Whether a setup request from this address needs the code. */
-  needed(ip: string): boolean {
-    return !isHomeAddress(ip);
+  /**
+   * Whether a setup request needs the code. A request that a proxy passed on, while that proxy is not
+   * trusted (`TRUST_PROXY`), always does: its address is the proxy's (often a home address), not the
+   * visitor's.
+   */
+  needed(request: { ip: string; ips?: string[]; headers: Record<string, unknown> }): boolean {
+    if (!isHomeAddress(request.ip)) return true;
+    const passedOn = ['x-forwarded-for', 'forwarded', 'x-real-ip'].some((h) => request.headers[h] !== undefined);
+    // Fastify lists the forwarded addresses it believed after the socket's own; only that one = not trusted.
+    return passedOn && (request.ips?.length ?? 1) < 2;
   }
 
   /** Whether the given code is right (case, spaces and a missing dash do not matter). */

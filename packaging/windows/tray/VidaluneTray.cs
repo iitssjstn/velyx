@@ -301,11 +301,12 @@ namespace Vidalune
             icon.ShowBalloonTip(ms, "Vidalune", text, kind);
         }
 
-        /// <summary>The installer for Windows, on the site that told the server about the new version.</summary>
+        /// <summary>The installer for Windows: only ever from vidalune.com, over https.</summary>
         static string InstallerUrl(string url)
         {
             Uri u;
-            if (url != null && Uri.TryCreate(url, UriKind.Absolute, out u) && (u.Scheme == "https" || u.Scheme == "http"))
+            if (url != null && Uri.TryCreate(url, UriKind.Absolute, out u) && u.Scheme == "https" && u.IsDefaultPort
+                && (u.Host == "vidalune.com" || u.Host.EndsWith(".vidalune.com", StringComparison.Ordinal)))
                 return u.GetLeftPart(UriPartial.Authority) + "/download/windows";
             return "https://vidalune.com/download/windows";
         }

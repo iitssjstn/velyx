@@ -52,6 +52,17 @@ describe('first-run setup', () => {
     expect(fs.existsSync(path.join(env.ctx.config.dataDir, 'setup-code.txt'))).toBe(false);
   });
 
+  it('needs the setup code through a proxy that is not trusted', async () => {
+    // A proxy container in front of Vidalune: its own (home) address, the visitor's in a header.
+    const viaProxy = { remoteAddress: '172.18.0.5', headers: { 'x-forwarded-for': '203.0.113.9' } };
+    expect((await env.app.inject({ method: 'GET', url: '/api/server/info', ...viaProxy })).json().setupCodeNeeded).toBe(true);
+    const body = { username: 'admin', password: 'long-enough-pw' };
+    expect((await env.app.inject({ method: 'POST', url: '/api/setup', payload: body, ...viaProxy })).statusCode).toBe(403);
+    // The relay client on this computer is trusted: the visitor's own home address counts.
+    const relayed = { remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '192.168.1.20' } };
+    expect((await env.app.inject({ method: 'GET', url: '/api/server/info', ...relayed })).json().setupCodeNeeded).toBe(false);
+  });
+
   it('stops guessing the setup code', async () => {
     const away = { remoteAddress: '203.0.113.9' };
     const body = { username: 'admin', password: 'long-enough-pw', setupCode: 'AAAA-AAAA' };
