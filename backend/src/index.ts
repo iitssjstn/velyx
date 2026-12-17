@@ -5,6 +5,8 @@ import { loadConfig } from './config.js';
 import { openDatabase } from './db/client.js';
 import { applyPendingRestore } from './services/backup.js';
 import { buildApp, createContext } from './app.js';
+import { setupRequired } from './routes/auth.js';
+import { SETUP_CODE_FILE } from './services/setup-code.js';
 import { pruneOnlineSubtitleFiles } from './routes/online-subtitles.js';
 import { checkBinary } from './services/probe.js';
 import { createLogger } from './logger.js';
@@ -39,6 +41,9 @@ async function main(): Promise<void> {
 
   const app = await buildApp(ctx);
   const directHttps = new DirectHttpsService({ app, cloud: ctx.cloud, dataDir: config.dataDir, port: config.directTlsPort, host: config.host });
+  if (setupRequired(ctx)) {
+    log.info(`Not set up yet. Open Vidalune from your home network to set it up; from anywhere else you also need the setup code ${ctx.setupCode.current()} (also in ${SETUP_CODE_FILE} in the data folder).`);
+  }
   await app.listen({ port: config.port, host: config.host });
   log.info(`Vidalune started on http://${config.host}:${config.port}`);
   if (!config.frontendDir) log.warn('Frontend build not found — only the API is served');

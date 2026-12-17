@@ -88,6 +88,8 @@ export const nl: Record<string, string> = {
   'Username must be 3–32 characters: letters, numbers, dot, dash or underscore.': 'De gebruikersnaam moet 3–32 tekens hebben: letters, cijfers, punt, streepje of liggend streepje.',
   'That username is taken.': 'Die gebruikersnaam is al in gebruik.',
   'Vidalune is already set up.': 'Vidalune is al ingesteld.',
+  'Too many wrong setup codes. Try again in {wait}.': 'Te veel verkeerde installatiecodes. Probeer het over {wait} opnieuw.',
+  'Setting up from outside the home network needs the setup code. It is in the server log and in setup-code.txt in the data folder.': 'Instellen van buiten het thuisnetwerk vraagt de installatiecode. Die staat in het logboek van de server en in setup-code.txt in de datamap.',
   'Vidalune needs at least one active administrator.': 'Vidalune heeft minstens één actieve beheerder nodig.',
   'You cannot delete your own account.': 'Je kunt je eigen account niet verwijderen.',
   'You cannot remove your own administrator access or disable yourself.': 'Je kunt je eigen beheerdersrechten niet intrekken en jezelf niet uitschakelen.',

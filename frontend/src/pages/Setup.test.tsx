@@ -54,4 +54,18 @@ describe('SetupPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create Vidalune' }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'That username is not allowed.');
   });
+
+  it('asks for the setup code when the server refuses without it, and sends it', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'Setting up from outside the home network needs the setup code.' }), { status: 403 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderSetup();
+    const user = await fillForm('correct-horse', 'correct-horse');
+    expect(screen.queryByLabelText('Setup code')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Create Vidalune' }));
+    await user.type(await screen.findByLabelText('Setup code'), 'abcd-efgh');
+    await user.click(screen.getByRole('button', { name: 'Create Vidalune' }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).setupCode).toBe('abcd-efgh');
+  });
 });

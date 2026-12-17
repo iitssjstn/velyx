@@ -45,6 +45,8 @@ export interface ServerInfo {
   tagline: string;
   version: string;
   setupRequired: boolean;
+  /** Setting up from here needs the setup code from the server's log (not from the home network). */
+  setupCodeNeeded?: boolean;
   /** Linked to a Vidalune account: where its users find all their servers. */
   vidalune?: { appUrl: string } | null;
 }

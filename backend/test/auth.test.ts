@@ -1,3 +1,5 @@
+import path from 'node:path';
+import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { APP_VERSION } from '../src/version.js';
 import { createTestEnv, createUser, cookieFrom, setupAdmin, type TestEnv } from './helpers.js';
@@ -30,6 +32,32 @@ describe('first-run setup', () => {
     await setupAdmin(env.app);
     const again = await env.app.inject({ method: 'POST', url: '/api/setup', payload: { username: 'evil', password: 'another-password' } });
     expect(again.statusCode).toBe(409);
+  });
+
+  it('needs the setup code when set up from outside the home network', async () => {
+    const away = { remoteAddress: '203.0.113.9' };
+    const info = await env.app.inject({ method: 'GET', url: '/api/server/info', ...away });
+    expect(info.json().setupCodeNeeded).toBe(true);
+    const home = await env.app.inject({ method: 'GET', url: '/api/server/info', remoteAddress: '192.168.1.20' });
+    expect(home.json().setupCodeNeeded).toBe(false);
+    const code = env.ctx.setupCode.current();
+    expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(fs.readFileSync(path.join(env.ctx.config.dataDir, 'setup-code.txt'), 'utf8').trim()).toBe(code);
+    const body = { username: 'admin', password: 'long-enough-pw' };
+    expect((await env.app.inject({ method: 'POST', url: '/api/setup', payload: body, ...away })).statusCode).toBe(403);
+    expect((await env.app.inject({ method: 'POST', url: '/api/setup', payload: { ...body, setupCode: 'AAAA-AAAA' }, ...away })).statusCode).toBe(403);
+    const ok = await env.app.inject({ method: 'POST', url: '/api/setup', payload: { ...body, setupCode: code.toLowerCase().replace('-', ' ') }, ...away });
+    expect(ok.statusCode).toBe(200);
+    // Done: the code is gone.
+    expect(fs.existsSync(path.join(env.ctx.config.dataDir, 'setup-code.txt'))).toBe(false);
+  });
+
+  it('stops guessing the setup code', async () => {
+    const away = { remoteAddress: '203.0.113.9' };
+    const body = { username: 'admin', password: 'long-enough-pw', setupCode: 'AAAA-AAAA' };
+    let last = 0;
+    for (let i = 0; i < 8; i++) last = (await env.app.inject({ method: 'POST', url: '/api/setup', payload: body, ...away })).statusCode;
+    expect(last).toBe(429);
   });
 
   it('stores the password as an Argon2id hash', async () => {
