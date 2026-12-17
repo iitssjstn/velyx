@@ -2472,6 +2472,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `music.test.ts` (aanroepen, `genresIn`). Frontend 569, app 572 tests; typechecks en lint (0 fouten, 4 bekende
   waarschuwingen) slagen.
 
+## Versie 0.20.51 (welke seizoenen er staan in de melding)
+
+- 0.20.50: PR #239 (met PR #238 en genres voor muziek) gemerged 17 dec door de eigenaar.
+- Eigenaar (17 dec, screenshot van twee keer "The Good Doctor is here now"): "Misschien in de melding zetten welke
+  seizoen beschikbaar is gekomen". De melding aan wie iets aanvroeg (0.20.27) noemt bij een serie nu de seizoenen
+  van die aanvraag: "The Good Doctor seizoen 2 staat er nu", "… seizoen 2 en 3 staan er nu". Onbekende seizoenen
+  of een film: de oude tekst. Server: kolom `user_notices.seasons` (migratie `0045_notice_seasons`), gevuld uit de
+  aanvraag in `RequestDesk.settle`, `seasons` in `/api/notices`. Website (`NoticeBell`), telefoon en tv
+  (`notices.tsx`, `noticeLines`, `seasonListText`). Oude meldingen houden de oude tekst.
+- Tests: backend `requests-vidalune.test.ts` (seizoenen in de melding, in volgorde), website `NoticeBell.test.tsx`,
+  app `notices.test.ts`. Typechecks slagen.
+- Versie 0.20.51 in alle `package.json`'s, `app/app.json` (versionCode 20051) en beide lockfiles. Server, website en
+  app veranderen.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

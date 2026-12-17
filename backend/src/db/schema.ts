@@ -967,6 +967,8 @@ export const userNotices = sqliteTable(
     title: text('title').notNull(),
     posterPath: text('poster_path'),
     reason: text('reason'),
+    /** Of a show that is here now: JSON array of the season numbers that came (null: a movie, or not known). */
+    seasons: text('seasons'),
     createdAt: integer('created_at').notNull().default(now),
     readAt: integer('read_at'),
   },

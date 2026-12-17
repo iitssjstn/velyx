@@ -50,6 +50,18 @@ describe('messages about requests', () => {
     await vi.waitFor(() => expect(calls).toContain('POST /api/notices/read'));
   });
 
+  it('names the seasons of a show that came', async () => {
+    items = [
+      { id: 4, kind: 'requestAvailable', mediaType: 'tv', tmdbId: 71712, title: 'The Good Doctor', posterPath: null, reason: null, seasons: [2], local: { type: 'show', id: 5 }, createdAt: Date.now(), read: false },
+      { id: 3, kind: 'requestAvailable', mediaType: 'tv', tmdbId: 1399, title: 'A Show', posterPath: null, reason: null, seasons: [1, 2, 3], local: null, createdAt: Date.now(), read: false },
+    ];
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Messages (2 new)' }));
+    const dialog = screen.getByRole('dialog', { name: 'Messages' });
+    expect(within(dialog).getByRole('link', { name: /The Good Doctor season 2 is here now/ })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: /A Show seasons 1, 2 and 3 are here now/ })).toBeTruthy();
+  });
+
   it('is not there without any message', async () => {
     items = [];
     unread = 0;
