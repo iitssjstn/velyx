@@ -34,5 +34,6 @@ export const profiles: Messages['profiles'] = {
   saved: 'Profiel opgeslagen.',
   added: 'Profiel toegevoegd.',
   removed: 'Profiel verwijderd.',
+  needPin: 'Een kinderprofiel kan niet overstappen naar een profiel zonder pincode. Geef {names} een pincode, anders kan niemand vanaf het kinderprofiel terug.',
   edit: '{name} wijzigen',
 };

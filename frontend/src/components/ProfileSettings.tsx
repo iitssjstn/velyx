@@ -23,6 +23,7 @@ export function ProfileSettings() {
   if (!data) return null;
   const main = data.profiles.find((p) => p.main);
   const full = data.profiles.length >= data.max;
+  const needPin = data.profiles.filter((p) => data.needPin?.includes(p.id));
   return (
     <section className="panel p-5 sm:p-6">
       <h2 className="font-display text-lg font-semibold">
@@ -34,6 +35,16 @@ export function ProfileSettings() {
       {!data.canManage && (
         <p className="mt-4 rounded-lg bg-raised px-3 py-2 text-sm text-muted">
           {t("profiles.onlyMain", { name: main?.name ?? "" })}
+        </p>
+      )}
+      {needPin.length > 0 && (
+        <p
+          role="status"
+          className="mt-4 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm"
+        >
+          {t("profiles.needPin", {
+            names: needPin.map((p) => p.name).join(", "),
+          })}
         </p>
       )}
       <ul className="mt-5 divide-y divide-line/60">

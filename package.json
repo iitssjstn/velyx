@@ -1,6 +1,6 @@
 {
   "name": "vidalune",
-  "version": "0.20.50",
+  "version": "0.20.52",
   "private": true,
   "type": "module",
   "description": "Vidalune \u2014 Your media. Your server. A lightweight, Docker-first self-hosted media server.",
@@ -28,5 +28,10 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",
     "typescript-eslint": "^8.70.1"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": ">=0.25.0"
+    }
   }
 }

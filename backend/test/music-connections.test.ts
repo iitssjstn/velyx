@@ -8,7 +8,7 @@ import { musicAlbums, musicRequests } from '../src/db/schema.js';
 import { mbidOf, tagsOf } from '../src/services/music-tags.js';
 import { literal, phrase, topGenre } from '../src/services/musicbrainz.js';
 import { LIDARR_UNKNOWN } from '../src/services/lidarr.js';
-import { coverAllowed } from '../src/routes/music-connections.js';
+import { coverAllowed, fetchCover } from '../src/routes/music-connections.js';
 
 const NEON = '11111111-1111-4111-8111-111111111111';
 const LUNAR = '22222222-2222-4222-8222-222222222222';
@@ -132,8 +132,13 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
   if (url.host === 'coverartarchive.org') {
     if (url.pathname === '/release/x/front.jpg') return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
     if (url.pathname === `/release-group/${GLASS}/front-500`) return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    // The archive sends you on to archive.org; a broken or hostile hop may send you anywhere.
+    if (url.pathname === '/release/hop/front.jpg') return new Response(null, { status: 307, headers: { location: 'https://ia800.us.archive.org/x/front.jpg' } });
+    if (url.pathname === '/release/away/front.jpg') return new Response(null, { status: 302, headers: { location: 'http://lidarr.local:8686/api/v1/system/status' } });
+    if (url.pathname === '/release/big/front.jpg') return new Response(new Uint8Array(4 * 1024 * 1024), { status: 200, headers: { 'content-type': 'image/jpeg' } });
     return new Response(null, { status: 404 });
   }
+  if (url.host === 'ia800.us.archive.org') return new Response(JPEG, { status: 200, headers: { 'content-type': 'image/jpeg' } });
   return new Response(null, { status: 404 });
 };
 
@@ -243,6 +248,27 @@ describe('Lidarr and music requests', () => {
     expect((await call('GET', '/api/music/requests/search?q=a')).statusCode).toBe(400);
     expect((await call('POST', '/api/music/requests', { mbid: NEON })).statusCode).toBe(409);
     expect((await call('POST', '/api/music/requests', { mbid: 'nope' })).statusCode).toBe(400);
+  });
+
+  it('follows cover redirects only to picture hosts, and never reads a cover past the limit', async () => {
+    const asked: string[] = [];
+    const watch: typeof fakeFetch = (input, init) => {
+      asked.push(String(input));
+      expect(init?.redirect).toBe('manual');
+      return fakeFetch(input, init);
+    };
+    const get = (raw: string) => fetchCover(watch, raw);
+    expect((await get('https://coverartarchive.org/release/hop/front.jpg'))?.bytes).toEqual(JPEG);
+    expect(asked).toEqual(['https://coverartarchive.org/release/hop/front.jpg', 'https://ia800.us.archive.org/x/front.jpg']);
+    asked.length = 0;
+    // A redirect off the picture hosts is not followed: the server never asks Lidarr.
+    expect(await get('https://coverartarchive.org/release/away/front.jpg')).toBeNull();
+    expect(asked).toEqual(['https://coverartarchive.org/release/away/front.jpg']);
+    expect(await get('https://coverartarchive.org/release/big/front.jpg')).toBeNull();
+    const route = (raw: string) => call('GET', `/api/music/requests/cover?url=${encodeURIComponent(raw)}`);
+    expect((await route('https://coverartarchive.org/release/hop/front.jpg')).statusCode).toBe(200);
+    expect((await route('https://coverartarchive.org/release/away/front.jpg')).statusCode).toBe(502);
+    expect((await route('https://coverartarchive.org/release/big/front.jpg')).statusCode).toBe(502);
   });
 
   it('gives every result a cover over https and says what Lidarr has already', async () => {

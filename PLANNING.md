@@ -2472,6 +2472,55 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `music.test.ts` (aanroepen, `genresIn`). Frontend 569, app 572 tests; typechecks en lint (0 fouten, 4 bekende
   waarschuwingen) slagen.
 
+## Versie 0.20.51 (welke seizoenen er staan in de melding)
+
+- 0.20.50: PR #239 (met PR #238 en genres voor muziek) gemerged 17 dec door de eigenaar.
+- Eigenaar (17 dec, screenshot van twee keer "The Good Doctor is here now"): "Misschien in de melding zetten welke
+  seizoen beschikbaar is gekomen". De melding aan wie iets aanvroeg (0.20.27) noemt bij een serie nu de seizoenen
+  van die aanvraag: "The Good Doctor seizoen 2 staat er nu", "… seizoen 2 en 3 staan er nu". Onbekende seizoenen
+  of een film: de oude tekst. Server: kolom `user_notices.seasons` (migratie `0045_notice_seasons`), gevuld uit de
+  aanvraag in `RequestDesk.settle`, `seasons` in `/api/notices`. Website (`NoticeBell`), telefoon en tv
+  (`notices.tsx`, `noticeLines`, `seasonListText`). Oude meldingen houden de oude tekst.
+- Tests: backend `requests-vidalune.test.ts` (seizoenen in de melding, in volgorde), website `NoticeBell.test.tsx`,
+  app `notices.test.ts`. Typechecks slagen.
+- Versie 0.20.51 in alle `package.json`'s, `app/app.json` (versionCode 20051) en beide lockfiles. Server, website en
+  app veranderen.
+- PR #240 op verzoek van de eigenaar (17 dec: "Doe alle PR's bij elkaar") samengevoegd in PR #241; één release als 0.20.52, een tag `v0.20.51` komt er niet.
+
+## Versie 0.20.52 (fixes uit de audit)
+
+- Eigenaar (17 dec): volledige audit van de repo (alleen lezen) in `AUDIT_REPORT.md`, voortgang in `AUDIT_PROGRESS.md`;
+  daarna "Doe de fixes maar eerst" (middel en laag eerst, de rest van de audit daarna). 0.20.51 is PR #240 (andere thread).
+- **Pakketten**: `npm audit` 0 in server/website/accountservice (`@fastify/static` 11, vite 8.4.4, override voor esbuild
+  onder `@esbuild-kit`) en in de app (vitest 5, minimatch via override, eigen `decode-uri-component` in `app/vendor/`
+  met dezelfde werking maar zonder de trage terugval; getest).
+- **Wachtwoord wijzigen** (`/api/account/password`): fout huidig wachtwoord telt mee in de inloglimiet (per account en
+  adres, en per account), daarna 429; auditlog `password.failed` (website en app tonen het).
+- **Hoezen van muziek** (`/api/music/requests/cover`): doorverwijzingen alleen nog naar toegestane hosts (elke stap
+  gecontroleerd, hooguit 5), en nooit meer dan 3 MB gelezen (`readCapped`). Ook bij MusicBrainz-hoezen en de plaatjescache
+  (25 MB).
+- **Plaatjescache**: hooguit 3000 nieuwe plaatjes per uur per account (`HourlyQuota`); wat al bewaard is telt niet.
+- **Kinderprofiel** (besluit eigenaar 17 dec: "Pincode verplicht"): vanaf een kinderprofiel naar een profiel met minder
+  grenzen (geen leeftijd of een hogere) alleen als dat profiel een pincode heeft; anders 403. `/api/profiles` geeft
+  `needPin`; Account > Profielen (website en app) waarschuwt welke profielen nog een pincode nodig hebben.
+- **Installatiecode**: de eerste installatie van buiten het thuisnetwerk vraagt de code uit het logboek of
+  `setup-code.txt` in de datamap (`SetupCode`); thuis of op de server zelf niet. Limiet op raden; na de installatie weg.
+- **Bibliotheekmappen**: niet in of om de datamap en de programmamap van Vidalune, en niet in systeemmappen (`/etc`,
+  `/usr`, `/var/lib`, `C:\Windows`, …; `protectedFolders`). Een al bestaande bibliotheek op zo'n plek wordt niet
+  aangepast.
+- Tests: backend 909, frontend 572, cloud 253, app 578; typechecks, lint (0 fouten, 4 bekende waarschuwingen) en de
+  build slagen.
+- Versie 0.20.52 in alle `package.json`'s, `app/app.json` (versionCode 20052) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt (installatiecode, mappen).
+- Tweede ronde van de audit (17 dec), ook in 0.20.52: migraties die een tabel opnieuw opbouwen wisten de rijen die
+  ernaar verwijzen (Drizzle draait alles in één transactie, waar SQLite `foreign_keys=OFF` negeert; gezien met migratie
+  0014 van de accountservice). Nu zetten beide migrators de controle uit vóór de migraties en weer aan erna, met een
+  controle op losse rijen in het logboek; bestaande migraties ongewijzigd. Installatiecode ook als een proxy die niet in
+  `TRUST_PROXY` staat het verzoek doorgeeft. Windows-icoon opent een update-link alleen naar vidalune.com via https.
+  Docker-check op de PR faalde: `@fastify/static` 11 stond in de lockfile onder de workspaces in plaats van bovenaan
+  (de images nemen alleen de bovenste `node_modules`); opnieuw geordend met `npm dedupe`. Server 912, accountservice 254,
+  website 572, app 578 tests; lint 0 fouten.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

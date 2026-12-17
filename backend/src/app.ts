@@ -1,3 +1,4 @@
+import { SetupCode } from './services/setup-code.js';
 import os from 'node:os';
 import { eq } from 'drizzle-orm';
 import fs from 'node:fs';
@@ -97,6 +98,8 @@ export interface AppContext {
   db: DB;
   settings: SettingsService;
   sessions: SessionService;
+  /** First-run setup from outside the home network needs this code (in the log and the data folder). */
+  setupCode: SetupCode;
   tmdb: TmdbClient;
   people: PeopleLookup;
   images: ImageCache;
@@ -362,7 +365,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     void musicbrainz.run();
   };
   discover.states = requests;
-  return { config, db, settings, sessions, tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, lidarr, musicRequests, musicbrainz, listenbrainz, musicDiscovery, fetchImpl: opts.fetchImpl, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, setupCode: new SetupCode(config.dataDir), tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, lidarr, musicRequests, musicbrainz, listenbrainz, musicDiscovery, fetchImpl: opts.fetchImpl, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

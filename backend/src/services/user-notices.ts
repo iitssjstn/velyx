@@ -15,6 +15,8 @@ export interface NoticeInput {
   title: string;
   posterPath: string | null;
   reason?: string | null;
+  /** Of a show that is here now: which seasons came. */
+  seasons?: number[] | null;
 }
 
 export interface NoticeView {
@@ -25,10 +27,27 @@ export interface NoticeView {
   title: string;
   posterPath: string | null;
   reason: string | null;
+  /** Of a show that is here now: which seasons came, in order (null: a movie, or not known). */
+  seasons: number[] | null;
   /** Its page on this server, once it is here (null: not, or not any more). */
   local: { type: 'movie' | 'show'; id: number } | null;
   createdAt: number;
   read: boolean;
+}
+
+function cleanSeasons(v: number[] | null | undefined): string | null {
+  const out = [...new Set((v ?? []).filter((n) => Number.isInteger(n) && n > 0 && n <= 1000))].sort((a, b) => a - b);
+  return out.length ? JSON.stringify(out) : null;
+}
+
+function seasonList(raw: string | null): number[] | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) && v.length && v.every((n) => Number.isInteger(n) && n > 0) ? (v as number[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -41,7 +60,7 @@ export class UserNotices {
   add(n: NoticeInput): void {
     this.db
       .insert(userNotices)
-      .values({ userId: n.userId, kind: n.kind, mediaType: n.mediaType, tmdbId: n.tmdbId, title: n.title.slice(0, 300), posterPath: n.posterPath, reason: n.reason ? n.reason.slice(0, 300) : null })
+      .values({ userId: n.userId, kind: n.kind, mediaType: n.mediaType, tmdbId: n.tmdbId, title: n.title.slice(0, 300), posterPath: n.posterPath, reason: n.reason ? n.reason.slice(0, 300) : null, seasons: cleanSeasons(n.seasons) })
       .run();
     this.db.delete(userNotices).where(lt(userNotices.createdAt, Date.now() - KEEP_MS)).run();
   }
@@ -57,6 +76,7 @@ export class UserNotices {
       title: r.title,
       posterPath: r.posterPath,
       reason: r.reason,
+      seasons: seasonList(r.seasons),
       local: local.get(`${r.mediaType}:${r.tmdbId}`) ?? null,
       createdAt: r.createdAt,
       read: r.readAt !== null,

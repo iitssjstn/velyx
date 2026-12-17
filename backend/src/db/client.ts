@@ -59,6 +59,22 @@ export interface OpenDbOptions {
   migrationsFolder?: string;
 }
 
+/**
+ * Applies the migrations with foreign keys off. Drizzle runs them in one transaction, and SQLite ignores
+ * `PRAGMA foreign_keys=OFF` inside one: a migration that rebuilds a table (drop and rename) would
+ * otherwise delete every row that points to it (ON DELETE cascade). Afterwards the keys are checked.
+ */
+export function migrateKeepingRows(sqlite: Database.Database, db: BetterSQLite3Database<typeof schema>, migrationsFolder: string): void {
+  sqlite.pragma('foreign_keys = OFF');
+  try {
+    migrate(db, { migrationsFolder });
+    const broken = sqlite.pragma('foreign_key_check') as { table: string }[];
+    if (broken.length) log.warn(`Database: ${broken.length} row(s) point to rows that do not exist (${[...new Set(broken.map((b) => b.table))].join(', ')}).`);
+  } finally {
+    sqlite.pragma('foreign_keys = ON');
+  }
+}
+
 export function openDatabase(file: string, opts: OpenDbOptions = {}): DB {
   const isNew = file === ':memory:' || !fs.existsSync(file);
   const sqlite = new Database(file);
@@ -91,7 +107,7 @@ export function openDatabase(file: string, opts: OpenDbOptions = {}): DB {
   const db = drizzle(sqlite, { schema }) as DB;
   try {
     // Drizzle applies all pending migrations in one transaction: on error nothing is changed.
-    migrate(db, { migrationsFolder: folder });
+    migrateKeepingRows(sqlite, db, folder);
   } catch (err) {
     sqlite.close();
     throw new MigrationError(

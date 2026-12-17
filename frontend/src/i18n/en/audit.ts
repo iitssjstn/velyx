@@ -3,6 +3,7 @@ export const audit = {
     loginSuccess: 'Signed in',
     loginFailed: 'Failed sign-in',
     loginBlocked: 'Sign-in throttled',
+    passwordFailed: 'Wrong current password when changing it',
     logout: 'Signed out',
     setupCompleted: 'Completed setup',
     userCreated: 'Created user',

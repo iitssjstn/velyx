@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createProfileGate, pinInput, profileBody, profileColor, profileFacts, profileInitial, validPin } from './profiles';
+import { createProfileGate, needPinNames, pinInput, profileBody, profileColor, profileFacts, profileInitial, validPin } from './profiles';
 
 describe('profiles', () => {
   it('asks who is watching once per start, only with more than one profile', () => {
@@ -32,5 +32,14 @@ describe('profiles', () => {
     expect(profileBody({ name: ' Sam ', color: 'blue', maxAge: 6, pin: '1234', removePin: false }, false)).toEqual({ name: 'Sam', color: 'blue', maxAge: 6, pin: '1234' });
     expect(profileBody({ name: 'Me', color: 'violet', maxAge: 6, pin: '', removePin: true }, true)).toEqual({ name: 'Me', color: 'violet', pin: null });
     expect(profileBody({ name: 'Me', color: 'violet', maxAge: null, pin: '', removePin: false }, false)).toEqual({ name: 'Me', color: 'violet', maxAge: null });
+  });
+});
+
+describe('needPinNames', () => {
+  it('names the profiles a kids profile could switch to without a PIN', () => {
+    const profiles = [{ id: 1, name: 'Justin' }, { id: 2, name: 'Sam' }, { id: 3, name: 'Noor' }];
+    expect(needPinNames({ profiles, needPin: [1, 2] })).toEqual(['Justin', 'Sam']);
+    expect(needPinNames({ profiles, needPin: [] })).toEqual([]);
+    expect(needPinNames({ profiles })).toEqual([]);
   });
 });

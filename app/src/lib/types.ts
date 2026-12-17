@@ -34,6 +34,8 @@ export interface ProfileList {
   colors: string[];
   ages: number[];
   profiles: Profile[];
+  /** Profiles a kids profile could switch to (fewer limits, no PIN). */
+  needPin?: number[];
 }
 
 export interface Progress {

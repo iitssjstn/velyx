@@ -33,5 +33,6 @@ export const profiles = {
   saved: 'Profile saved.',
   added: 'Profile added.',
   removed: 'Profile removed.',
+  needPin: 'A kids profile cannot switch to a profile without a PIN. Give {names} a PIN, otherwise nobody can switch back from the kids profile.',
   edit: 'Edit {name}',
 };

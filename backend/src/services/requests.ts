@@ -86,7 +86,7 @@ export class RequestDesk {
     }
     if (tell) {
       row.toldAt = at;
-      this.notices.add({ userId: row.userId, kind: 'requestAvailable', mediaType: row.mediaType, tmdbId: row.tmdbId, title: row.title, posterPath: row.posterPath });
+      this.notices.add({ userId: row.userId, kind: 'requestAvailable', mediaType: row.mediaType, tmdbId: row.tmdbId, title: row.title, posterPath: row.posterPath, seasons: row.mediaType === 'tv' ? seasonsOf(row) : null });
     }
   }
 

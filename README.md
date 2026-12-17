@@ -216,7 +216,7 @@ All settings below are optional environment variables for the `environment:` sec
 | `SCAN_CONCURRENCY` | `1` | FFprobe processes at once (1–4), for scans and on-demand analysis. Keep 1 on dual-core machines. |
 | `LOW_DISK_GB` / `CRITICAL_DISK_GB` | `10` / `2` | Free space on the data volume below which admins are warned, and below which scans and scheduled backups pause. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `MEDIA_ROOTS` | `/media` | Comma-separated folders (inside the container) that libraries may use. Libraries outside these are refused. |
+| `MEDIA_ROOTS` | `/media` | Comma-separated folders (inside the container) that libraries may use. Libraries outside these are refused, and so are Vidalune's own data and program folders and system folders (`/etc`, `/usr`, `/var/lib`, `C:\Windows`, …). |
 | `DATA_DIR` | `/data` | Data folder inside the container. |
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listening address inside the container. |
 | `FFPROBE_PATH` / `FFMPEG_PATH` | `ffprobe` / `ffmpeg` | Binaries (bundled in the image). |
@@ -304,7 +304,7 @@ Supported audio files include `.flac`, `.mp3`, `.m4a`, `.aac`, `.ogg`, `.opus`, 
 
 ## First-run setup
 
-The first visit opens a setup wizard where you create the administrator account, and name the server. The wizard can only run once — as soon as an administrator exists it is closed. Next, add your libraries: **Admin → Libraries → Add library**, choose Movies or TV Shows and pick the folder with **Browse** (only folders inside `MEDIA_ROOTS` are shown; with Docker these are the folders inside the container, for example `/media/movies`) or type its path. When Vidalune may not read a folder, it says so; with the Debian package it also shows the command that gives access. The first scan starts immediately.
+The first visit opens a setup wizard where you create the administrator account, and name the server. The wizard can only run once — as soon as an administrator exists it is closed. From your home network (or the server itself) that is all; from anywhere else the wizard also asks for the **setup code**, which the server prints in its log (`docker logs velyx`, `journalctl -u vidalune`) and keeps in `setup-code.txt` in the data folder until setup is done, so nobody who finds an open port can set up your server first. Behind a reverse proxy that `TRUST_PROXY` does not name, the wizard always asks for the code (the server cannot tell where the visitor is). Next, add your libraries: **Admin → Libraries → Add library**, choose Movies or TV Shows and pick the folder with **Browse** (only folders inside `MEDIA_ROOTS` are shown; with Docker these are the folders inside the container, for example `/media/movies`) or type its path. When Vidalune may not read a folder, it says so; with the Debian package it also shows the command that gives access. The first scan starts immediately.
 
 ## TMDB metadata
 

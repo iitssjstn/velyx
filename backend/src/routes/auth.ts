@@ -78,6 +78,8 @@ const setupBody = z.object({
   tmdbApiKey: z.string().trim().max(512).optional(),
   /** The browser's language, as the administrator's first interface language. */
   language: languageSchema.optional(),
+  /** Only needed when setting up from outside the home network: the code in the server's log. */
+  setupCode: z.string().trim().max(32).optional(),
 });
 const profileBody = z.object({ displayName: z.string().trim().max(64).nullable() });
 const passwordBody = z.object({
@@ -145,7 +147,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     }
   });
 
-  app.get('/api/server/info', async () => ({
+  app.get('/api/server/info', async (request) => ({
     name: ctx.settings.serverName(),
     product: APP_NAME,
     tagline: APP_TAGLINE,
@@ -153,6 +155,8 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     /** Raised when the API changes in a way the Vidalune app has to know about. */
     apiVersion: API_VERSION,
     setupRequired: setupRequired(ctx),
+    /** Setting up from here needs the setup code from the server's log (not from the home network). */
+    setupCodeNeeded: setupRequired(ctx) && ctx.setupCode.needed(request),
     /** Linked to a Vidalune account: where its users find all their servers. */
     vidalune: ctx.cloud.appUrl() ? { appUrl: ctx.cloud.appUrl() } : null,
   }));
@@ -160,6 +164,19 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
   app.post('/api/setup', async (request, reply) => {
     if (!setupRequired(ctx)) throw new HttpError(409, 'Vidalune is already set up.');
     const body = setupBody.parse(request.body);
+    if (ctx.setupCode.needed(request)) {
+      const where = `setup:${addressKey(request.ip)}`;
+      const wait = limiter.retryAfter([where]);
+      if (wait > 0) {
+        reply.header('Retry-After', String(Math.ceil(wait / 1000)));
+        throw new HttpError(429, 'Too many wrong setup codes. Try again in {wait}.', { wait: (lang) => waitMessage(wait, lang) });
+      }
+      if (!ctx.setupCode.matches(body.setupCode)) {
+        limiter.fail([where]);
+        log.warn(`Setup attempt with a wrong or missing setup code from ${request.ip}`);
+        throw new HttpError(403, 'Setting up from outside the home network needs the setup code. It is in the server log and in setup-code.txt in the data folder.');
+      }
+    }
     const uErr = validateUsername(body.username);
     if (uErr) throw new HttpError(400, uErr);
     const pErr = validatePassword(body.password);
@@ -186,6 +203,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     });
     const { token } = ctx.sessions.create(user.id, request.headers['user-agent'], request.ip);
     setSessionCookie(ctx, request, reply, token);
+    ctx.setupCode.forget();
     log.info(`Administrator "${user.username}" created during first-run setup`);
     ctx.audit.record('setup.completed', { actor: user, ip: request.ip });
     return { user: publicUser(user) };
@@ -331,11 +349,27 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     return { user: publicUser(row) };
   });
 
-  app.post('/api/account/password', { preHandler: requireUser }, async (request) => {
+  app.post('/api/account/password', { preHandler: requireUser }, async (request, reply) => {
     const body = passwordBody.parse(request.body);
     // The password belongs to the account, also when a profile of it is watching.
     const user = ctx.db.select().from(users).where(eq(users.id, accountOf(request.user!))).get()!;
-    if (!(await verifyPassword(user.passwordHash, body.currentPassword))) throw new HttpError(400, 'Current password is incorrect.');
+    // Someone with a session (a borrowed device, a stolen cookie) may not guess the password here
+    // faster than at sign-in: the same limit per account, and per account from this address.
+    const keys = [`password:${user.id}|${addressKey(request.ip)}`];
+    const account = [`password:${user.id}`];
+    const wait = Math.max(limiter.retryAfter(keys), accountLimiter.retryAfter(account));
+    if (wait > 0) {
+      reply.header('Retry-After', String(Math.ceil(wait / 1000)));
+      throw new HttpError(429, 'Too many wrong passwords. Try again in {wait}.', { wait: (lang) => waitMessage(wait, lang) });
+    }
+    if (!(await verifyPassword(user.passwordHash, body.currentPassword))) {
+      limiter.fail(keys);
+      accountLimiter.fail(account);
+      ctx.audit.record('password.failed', { actor: request.user!, ip: request.ip });
+      throw new HttpError(400, 'Current password is incorrect.');
+    }
+    limiter.reset(keys);
+    accountLimiter.reset(account);
     const pErr = validatePassword(body.newPassword);
     if (pErr) throw new HttpError(400, pErr);
     ctx.db

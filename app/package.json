@@ -1,10 +1,11 @@
 {
   "name": "vidalune-app",
-  "version": "0.20.50",
+  "version": "0.20.52",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@tanstack/react-query": "^5.104.0",
+    "decode-uri-component": "file:vendor/decode-uri-component",
     "expo": "~57.0.25",
     "expo-audio": "~57.0.5",
     "expo-build-properties": "~57.0.22",
@@ -33,7 +34,7 @@
   "devDependencies": {
     "@types/react": "~19.2.2",
     "typescript": "~6.0.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",
@@ -44,5 +45,11 @@
     "lint": "expo lint"
   },
   "private": true,
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "overrides": {
+    "decode-uri-component": "$decode-uri-component",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.13"
+    }
+  }
 }

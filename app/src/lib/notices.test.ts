@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noticeLines, noticeTarget } from './notices';
+import { noticeLines, noticeTarget, seasonListText } from './notices';
 
 describe('messages about requests', () => {
   it('leads to the title here, else to its request screen', () => {
@@ -9,8 +9,12 @@ describe('messages about requests', () => {
   });
 
   it('says what came of it, and why only for a declined request', () => {
-    expect(noticeLines({ kind: 'requestAvailable', title: 'X', reason: 'ignored' })).toEqual({ key: 'notices.available', why: null });
-    expect(noticeLines({ kind: 'requestDeclined', title: 'X', reason: 'Not out yet' })).toEqual({ key: 'notices.declined', why: 'Not out yet' });
+    expect(noticeLines({ kind: 'requestAvailable', title: 'X', reason: 'ignored' })).toEqual({ key: 'notices.available', seasons: [], why: null });
+    expect(noticeLines({ kind: 'requestAvailable', title: 'X', reason: null, seasons: [2] })).toMatchObject({ key: 'notices.availableSeason', seasons: [2] });
+    expect(noticeLines({ kind: 'requestAvailable', title: 'X', reason: null, seasons: [2, 3] })).toMatchObject({ key: 'notices.availableSeasons', seasons: [2, 3] });
+    expect(seasonListText([2], 'en')).toBe('2');
+    expect(seasonListText([1, 2, 3], 'and')).toBe('1, 2 and 3');
+    expect(noticeLines({ kind: 'requestDeclined', title: 'X', reason: 'Not out yet' })).toEqual({ key: 'notices.declined', seasons: [], why: 'Not out yet' });
     expect(noticeLines({ kind: 'requestDeclined', title: 'X', reason: null }).why).toBeNull();
   });
 });

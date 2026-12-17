@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** True when `target` is `root` itself or lives underneath it (after resolution). */
 export function isInside(root: string, target: string): boolean {
@@ -36,11 +37,29 @@ export interface LibraryPathCheck {
   resolved?: string;
 }
 
+/** Folders of the operating system that never hold media (Linux and macOS). */
+const SYSTEM_FOLDERS = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/libx32', '/proc', '/root', '/run', '/sbin', '/sys', '/usr', '/var/lib', '/var/log', '/var/cache', '/var/spool', '/System', '/Library', '/private/etc', '/private/var/db'];
+
+/** Where Vidalune itself is installed (the folder above backend/). */
+export const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+/**
+ * Folders a library may never use: Vidalune's own data and program folders (a library there, or
+ * around them, would scan and serve the database, keys and the program), and system folders.
+ */
+export function protectedFolders(dataDir: string, appDir = APP_DIR): { own: string[]; system: string[] } {
+  const system =
+    process.platform === 'win32'
+      ? [process.env.SystemRoot ?? 'C:\\Windows', process.env.ProgramFiles ?? 'C:\\Program Files', process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)']
+      : SYSTEM_FOLDERS;
+  return { own: [dataDir, appDir], system };
+}
+
 /**
  * Validates a library path supplied by an administrator. It must be absolute, exist, be a directory,
  * and live inside one of the configured MEDIA_ROOTS so the HTTP API can never expose e.g. /etc.
  */
-export function validateLibraryPath(input: string, mediaRoots: string[]): LibraryPathCheck {
+export function validateLibraryPath(input: string, mediaRoots: string[], blocked?: { own: string[]; system: string[] }): LibraryPathCheck {
   if (typeof input !== 'string' || !input.trim()) return { ok: false, error: 'Path is required.' };
   if (input.includes('\0')) return { ok: false, error: 'Invalid path.' };
   if (!path.isAbsolute(input)) return { ok: false, error: 'Use an absolute path inside the container, e.g. /media/movies.' };
@@ -57,6 +76,14 @@ export function validateLibraryPath(input: string, mediaRoots: string[]): Librar
   const roots = mediaRoots.map((r) => realpathOrNull(r) ?? path.resolve(r));
   if (!roots.some((root) => isInside(root, real))) {
     return { ok: false, error: 'Libraries must be inside {roots} (MEDIA_ROOTS).', params: { roots: mediaRoots.join(', ') } };
+  }
+  if (blocked) {
+    const resolve = (p: string) => realpathOrNull(p) ?? path.resolve(p);
+    // Its own folders: not inside them, and not around them either.
+    const own = blocked.own.map(resolve).find((dir) => isInside(dir, real) || isInside(real, dir));
+    if (own) return { ok: false, error: 'A library cannot use {path}: Vidalune keeps its own data or program there.', params: { path: normalized } };
+    const system = blocked.system.map(resolve).find((dir) => isInside(dir, real));
+    if (system) return { ok: false, error: 'A library cannot use the system folder {path}.', params: { path: normalized } };
   }
   if (!canRead(real)) return noAccess(normalized, normalized);
   return { ok: true, resolved: normalized };

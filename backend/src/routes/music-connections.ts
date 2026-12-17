@@ -10,6 +10,8 @@ import { normalizeArrUrl } from '../services/arr.js';
 import { isMbid, LIDARR_UNKNOWN, type LidarrState } from '../services/lidarr.js';
 import type { MusicRequestRow } from '../services/music-requests.js';
 import { MUSICBRAINZ_URL } from '../services/settings.js';
+import { readCapped } from '../services/read-capped.js';
+import type { FetchLike } from '../services/tmdb.js';
 import { sameOrigin } from './arr.js';
 
 const lidarrBody = z
@@ -63,6 +65,48 @@ export function coverAllowed(raw: string | null | undefined): boolean {
     return false;
   }
 }
+
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const COVER_REDIRECTS = 5;
+
+/**
+ * Fetches a cover from a picture host. Redirects are followed by hand, and every hop must be a
+ * picture host too, so a redirect never makes this server ask anything else (the Cover Art Archive
+ * sends you on to archive.org). The body is read up to COVER_MAX_BYTES and no further.
+ */
+export async function fetchCover(fetchImpl: FetchLike, url: string): Promise<{ type: string; bytes: Buffer } | null> {
+  const signal = AbortSignal.timeout(15_000);
+  let at = url;
+  try {
+    for (let hop = 0; hop <= COVER_REDIRECTS; hop++) {
+      if (!coverAllowed(at)) return null;
+      const response = await fetchImpl(at, { signal, redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) {
+        const next = response.headers.get('location');
+        await response.body?.cancel().catch(() => undefined);
+        if (!next) return null;
+        at = new URL(next, at).toString();
+        continue;
+      }
+      const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (!response.ok || !COVER_TYPES.includes(type)) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const length = Number(response.headers.get('content-length'));
+      if (Number.isFinite(length) && length > COVER_MAX_BYTES) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const bytes = await readCapped(response, COVER_MAX_BYTES);
+      return bytes ? { type, bytes } : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 
 /** The page asks this server for a cover (the browser only loads pictures from this server). */
 export function coverPath(raw: string | null | undefined): string | null {
@@ -293,17 +337,9 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
   app.get('/api/music/requests/cover', { preHandler: requireUser }, async (request, reply) => {
     const q = z.object({ url: z.string().max(1000).refine(coverAllowed, 'Not a cover address.') }).strict().safeParse(request.query);
     if (!q.success) throw new HttpError(400, 'Not a cover address.');
-    let response: Response;
-    try {
-      response = await (ctx.fetchImpl ?? fetch)(q.data.url, { signal: AbortSignal.timeout(15_000) });
-    } catch {
-      throw new HttpError(502, 'The cover could not be fetched.');
-    }
-    const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-    // A redirect may only end on a picture host too.
-    if (!response.ok || !coverAllowed(response.url || q.data.url) || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new HttpError(502, 'The cover could not be fetched.');
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > COVER_MAX_BYTES) throw new HttpError(502, 'The cover could not be fetched.');
+    const cover = await fetchCover(ctx.fetchImpl ?? fetch, q.data.url);
+    if (!cover) throw new HttpError(502, 'The cover could not be fetched.');
+    const { type, bytes } = cover;
     return reply.header('Content-Type', type).header('Cache-Control', 'private, max-age=86400').header('X-Content-Type-Options', 'nosniff').send(bytes);
   });
 

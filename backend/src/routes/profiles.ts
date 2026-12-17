@@ -57,6 +57,25 @@ export function profileView(row: UserRow, accountId: number) {
   };
 }
 
+/** The age limit of a profile; the main profile never has one. */
+function limitOf(row: UserRow, accountId: number): number | null {
+  return row.id === accountId ? null : row.maxAge;
+}
+
+/** Whether moving from one profile to another shows more: from a kids profile to none or a higher age. */
+export function opensUp(from: UserRow, to: UserRow, accountId: number): boolean {
+  const a = limitOf(from, accountId);
+  if (a === null) return false;
+  const b = limitOf(to, accountId);
+  return b === null || b > a;
+}
+
+/** Ids of the profiles without a PIN that a kids profile of this account could open up to. */
+export function unlockedFromKids(rows: UserRow[], accountId: number): number[] {
+  const kids = rows.filter((r) => limitOf(r, accountId) !== null);
+  return rows.filter((r) => !r.pinHash && kids.some((k) => k.id !== r.id && opensUp(k, r, accountId))).map((r) => r.id);
+}
+
 /**
  * Profiles: several people watching on one account, each with their own progress, lists and
  * preferences. The account owner adds and changes them (from the main profile); switching to a
@@ -90,6 +109,8 @@ export async function profileRoutes(app: FastifyInstance, ctx: AppContext): Prom
       colors: PROFILE_COLORS,
       ages: PROFILE_AGES,
       profiles: profilesOf(account).map((p) => profileView(p, account)),
+      // Profiles a kids profile cannot switch to until they have a PIN (shown as a warning).
+      needPin: unlockedFromKids(profilesOf(account), account),
     };
   };
 
@@ -101,6 +122,12 @@ export async function profileRoutes(app: FastifyInstance, ctx: AppContext): Prom
     if (!request.sessionToken) throw new HttpError(400, 'Sign in to continue.');
     const account = accountOf(request.user!);
     const target = profileOr404(account, body.id);
+    // A kids profile is only a lock when the way out is locked too: it can only move to a profile
+    // with fewer limits when that profile has a PIN.
+    const current = profileOr404(account, request.user!.id);
+    if (target.id !== current.id && !target.pinHash && opensUp(current, target, account)) {
+      throw new HttpError(403, 'A kids profile can only switch to a profile with a PIN. Set a PIN on {name} from the main profile.', { name: profileView(target, account).name });
+    }
     if (target.id !== request.user!.id && target.pinHash) {
       const key = [`pin:${account}`];
       const wait = pinTries.retryAfter(key);

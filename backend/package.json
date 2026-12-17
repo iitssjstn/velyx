@@ -1,6 +1,6 @@
 {
   "name": "@vidalune/backend",
-  "version": "0.20.50",
+  "version": "0.20.52",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -17,7 +17,7 @@
     "@fastify/compress": "^9.2.0",
     "@fastify/cookie": "^11.1.2",
     "@fastify/helmet": "^13.1.1",
-    "@fastify/static": "^10.1.4",
+    "@fastify/static": "^11.0.0",
     "@node-rs/argon2": "^2.2.1",
     "acme-client": "^5.4.0",
     "better-sqlite3": "^13.0.3",

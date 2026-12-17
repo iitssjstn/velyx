@@ -35,6 +35,8 @@ export interface ProfileList {
   colors: string[];
   ages: number[];
   profiles: Profile[];
+  /** Profiles a kids profile could switch to (fewer limits, no PIN). */
+  needPin?: number[];
 }
 
 export interface ServerInfo {
@@ -43,6 +45,8 @@ export interface ServerInfo {
   tagline: string;
   version: string;
   setupRequired: boolean;
+  /** Setting up from here needs the setup code from the server's log (not from the home network). */
+  setupCodeNeeded?: boolean;
   /** Linked to a Vidalune account: where its users find all their servers. */
   vidalune?: { appUrl: string } | null;
 }

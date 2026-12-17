@@ -43,6 +43,16 @@ describe('Windows tray program', () => {
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).update).toEqual({ latest: '9.9.9', url: 'https://vidalune.com/install' });
   });
 
+  it('only passes on a link to vidalune.com over https', () => {
+    const url = (u: string) => trayUpdate({ available: true, latest: '9.9.9', url: u })?.url;
+    expect(url('https://vidalune.com/install')).toBe('https://vidalune.com/install');
+    expect(url('https://www.vidalune.com/install')).toBe('https://www.vidalune.com/install');
+    expect(url('http://vidalune.com/install')).toBeNull();
+    expect(url('https://evil.example/install')).toBeNull();
+    expect(url('https://vidalune.com.evil.example/')).toBeNull();
+    expect(url('https://vidalune.com:8443/')).toBeNull();
+  });
+
   it('only mentions an update that is really newer', () => {
     expect(trayUpdate({ available: false, latest: '0.1.0', url: null })).toBeUndefined();
     expect(trayUpdate({ available: true, latest: null, url: null })).toBeUndefined();

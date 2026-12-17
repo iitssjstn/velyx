@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hashPassword } from '../src/auth/password.js';
 import { movies, shows, users } from '../src/db/schema.js';
 import { addLibrary, createTestEnv, createUser, setupAdmin, touch, type TestEnv } from './helpers.js';
 
@@ -151,6 +152,8 @@ describe('kids profiles', () => {
   }
 
   it('only shows titles rated for the age, also when searching or opening them', async () => {
+    const mainId = (await call('GET', '/api/profiles', admin)).json().profiles[0].id;
+    expect((await call('PATCH', `/api/profiles/${mainId}`, admin, { pin: '1234' })).statusCode).toBe(200);
     await kids(9);
     const list = (await call('GET', '/api/movies', admin)).json();
     expect(list.items.map((m: { id: number }) => m.id)).toEqual([frozen]);
@@ -160,7 +163,7 @@ describe('kids profiles', () => {
     expect((await call('GET', `/api/movies/${frozen}`, admin)).statusCode).toBe(200);
     expect((await call('GET', '/api/search?q=heat', admin)).json().movies).toHaveLength(0);
     const heatFile = (await (async () => {
-      await select(admin, (await call('GET', '/api/profiles', admin)).json().profiles[0].id);
+      expect((await select(admin, mainId, '1234')).statusCode).toBe(200);
       return (await call('GET', `/api/movies/${heat}`, admin)).json().files[0].id;
     })()) as number;
     const kid = (await call('GET', '/api/profiles', admin)).json().profiles[1].id;
@@ -174,6 +177,31 @@ describe('kids profiles', () => {
     expect((await call('GET', '/api/users', admin)).statusCode).toBe(403);
     expect((await call('GET', '/api/seerr', admin)).json().enabled).toBe(false);
     expect((await call('GET', '/api/seerr/requests', admin)).statusCode).toBe(403);
+  });
+
+  it('can only move to a profile with fewer limits when that profile has a PIN', async () => {
+    const mainId = (await call('GET', '/api/profiles', admin)).json().profiles[0].id;
+    const sam = await addProfile(admin, { name: 'Sam' });
+    const teen = await addProfile(admin, { name: 'Teen', maxAge: 16 });
+    const small = await addProfile(admin, { name: 'Small', maxAge: 6 });
+    // The warning lists every profile a kids profile could open up to without a PIN.
+    expect((await call('GET', '/api/profiles', admin)).json().needPin.sort()).toEqual([mainId, sam.id, teen.id].sort());
+    expect((await select(admin, small.id)).statusCode).toBe(200);
+    const out = await select(admin, mainId);
+    expect(out.statusCode).toBe(403);
+    expect(out.json().error).toContain('admin');
+    expect((await select(admin, sam.id)).statusCode).toBe(403);
+    expect((await select(admin, teen.id)).statusCode).toBe(403);
+    // Still on the kids profile.
+    expect((await call('GET', '/api/movies', admin)).json().items.map((m: { id: number }) => m.id)).toEqual([frozen]);
+    // From the main profile (reached here with a fresh sign-in) a PIN opens the way.
+    env.ctx.db.update(users).set({ pinHash: await hashPassword('4321') }).where(eq(users.id, mainId)).run();
+    expect((await select(admin, mainId)).statusCode).toBe(403);
+    expect((await select(admin, mainId, '4321')).statusCode).toBe(200);
+    expect((await call('GET', '/api/profiles', admin)).json().needPin.sort()).toEqual([sam.id, teen.id].sort());
+    // Moving to a stricter profile needs nothing.
+    expect((await select(admin, teen.id)).statusCode).toBe(200);
+    expect((await select(admin, small.id)).statusCode).toBe(200);
   });
 
   it('sees more with a higher age', async () => {

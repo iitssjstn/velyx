@@ -1,0 +1,1 @@
+ALTER TABLE `user_notices` ADD `seasons` text;

@@ -25,13 +25,14 @@ const list = {
   ],
 };
 
+let listed: typeof list & { needPin?: number[] } = list;
 let calls: Array<{ url: string; method: string; body: unknown }> = [];
 function setup(ui: React.ReactNode) {
   calls = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s });
-    if (url === '/api/profiles' && (init?.method ?? 'GET') === 'GET') return json(list);
+    if (url === '/api/profiles' && (init?.method ?? 'GET') === 'GET') return json(listed);
     if (url === '/api/profiles') return json({ ...list.profiles[1], id: 8, name: 'Sam', maxAge: 6, hasPin: false });
     return json({}, 404);
   }));
@@ -63,6 +64,19 @@ describe('who is watching', () => {
 });
 
 describe('profile settings', () => {
+  it('warns when a kids profile could switch to a profile without a PIN', async () => {
+    listed = { ...list, needPin: [1] };
+    setup(<ProfileSettings />);
+    expect((await screen.findByRole('status')).textContent).toContain('Give justin a PIN');
+  });
+
+  it('shows no warning when every way out has a PIN', async () => {
+    listed = list;
+    setup(<ProfileSettings />);
+    await screen.findByRole('button', { name: 'Add a profile' });
+    expect(screen.queryByText(/without a PIN/)).toBeNull();
+  });
+
   it('adds a kids profile with a PIN', async () => {
     setup(<ProfileSettings />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }));

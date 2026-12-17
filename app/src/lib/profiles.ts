@@ -66,3 +66,8 @@ export function profileBody(form: { name: string; color: string; maxAge: number 
   else if (form.removePin) body.pin = null;
   return body;
 }
+
+/** Names of the profiles a kids profile could switch to because they have no PIN (empty: nothing to warn about). */
+export function needPinNames(list: { profiles: Array<Pick<Profile, 'id' | 'name'>>; needPin?: number[] }): string[] {
+  return list.profiles.filter((p) => list.needPin?.includes(p.id)).map((p) => p.name);
+}

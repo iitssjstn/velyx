@@ -6,7 +6,7 @@ import { AdminScreen, Card } from '../components/Admin';
 import { Artwork } from '../components/media';
 import { useNotices } from '../components/useNotices';
 import { ErrorState, FocusPressable, Loading, styles } from '../components/ui';
-import { noticeLines, noticeTarget } from '../lib/notices';
+import { noticeLines, noticeTarget, seasonListText } from '../lib/notices';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 
@@ -38,7 +38,7 @@ export default function Notices() {
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <Artwork path={n.posterPath} size="w185" label={n.title} style={{ width: 44, height: 66, borderRadius: radius.sm }} />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.body, { fontWeight: '600', color: n.read ? colors.ink : colors.accent }]}>{t(line.key, { title: n.title })}</Text>
+                  <Text style={[styles.body, { fontWeight: '600', color: n.read ? colors.ink : colors.accent }]}>{t(line.key, { title: n.title, seasons: seasonListText(line.seasons, t('notices.and')) })}</Text>
                   {line.why ? <Text style={styles.muted}>{t('notices.why', { reason: line.why })}</Text> : null}
                   <Text style={[styles.muted, { fontSize: 12 }]}>{new Date(n.createdAt).toLocaleDateString()}</Text>
                 </View>
