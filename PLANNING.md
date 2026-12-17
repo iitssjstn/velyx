@@ -2472,6 +2472,32 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `music.test.ts` (aanroepen, `genresIn`). Frontend 569, app 572 tests; typechecks en lint (0 fouten, 4 bekende
   waarschuwingen) slagen.
 
+## Versie 0.20.52 (fixes uit de audit)
+
+- Eigenaar (17 dec): volledige audit van de repo (alleen lezen) in `AUDIT_REPORT.md`, voortgang in `AUDIT_PROGRESS.md`;
+  daarna "Doe de fixes maar eerst" (middel en laag eerst, de rest van de audit daarna). 0.20.51 is PR #240 (andere thread).
+- **Pakketten**: `npm audit` 0 in server/website/accountservice (`@fastify/static` 11, vite 8.4.4, override voor esbuild
+  onder `@esbuild-kit`) en in de app (vitest 5, minimatch via override, eigen `decode-uri-component` in `app/vendor/`
+  met dezelfde werking maar zonder de trage terugval; getest).
+- **Wachtwoord wijzigen** (`/api/account/password`): fout huidig wachtwoord telt mee in de inloglimiet (per account en
+  adres, en per account), daarna 429; auditlog `password.failed` (website en app tonen het).
+- **Hoezen van muziek** (`/api/music/requests/cover`): doorverwijzingen alleen nog naar toegestane hosts (elke stap
+  gecontroleerd, hooguit 5), en nooit meer dan 3 MB gelezen (`readCapped`). Ook bij MusicBrainz-hoezen en de plaatjescache
+  (25 MB).
+- **Plaatjescache**: hooguit 3000 nieuwe plaatjes per uur per account (`HourlyQuota`); wat al bewaard is telt niet.
+- **Kinderprofiel** (besluit eigenaar 17 dec: "Pincode verplicht"): vanaf een kinderprofiel naar een profiel met minder
+  grenzen (geen leeftijd of een hogere) alleen als dat profiel een pincode heeft; anders 403. `/api/profiles` geeft
+  `needPin`; Account > Profielen (website en app) waarschuwt welke profielen nog een pincode nodig hebben.
+- **Installatiecode**: de eerste installatie van buiten het thuisnetwerk vraagt de code uit het logboek of
+  `setup-code.txt` in de datamap (`SetupCode`); thuis of op de server zelf niet. Limiet op raden; na de installatie weg.
+- **Bibliotheekmappen**: niet in of om de datamap en de programmamap van Vidalune, en niet in systeemmappen (`/etc`,
+  `/usr`, `/var/lib`, `C:\Windows`, …; `protectedFolders`). Een al bestaande bibliotheek op zo'n plek wordt niet
+  aangepast.
+- Tests: backend 909, frontend 572, cloud 253, app 578; typechecks, lint (0 fouten, 4 bekende waarschuwingen) en de
+  build slagen.
+- Versie 0.20.52 in alle `package.json`'s, `app/app.json` (versionCode 20052) en beide lockfiles. Server, website en app
+  veranderen. README bijgewerkt (installatiecode, mappen).
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

@@ -11,6 +11,14 @@
   scanned for risky patterns. **This audit is therefore not complete**, and the findings below are not a
   guarantee that no other problems exist.
 
+## Fix status (0.20.52)
+
+Fixed in 0.20.52: D1 and D2 (`npm audit` 0 everywhere), S1 and the cover size bug, S2, S3 (the owner chose: a PIN is
+required to leave a kids profile), S4 (setup code from outside the home network), S5 (libraries refused in Vidalune's
+own folders and in system folders; `MEDIA_ROOTS=/` stays for the `.deb`), S6 (3000 new images per hour per account, and a
+25 MB cap). Left as they are: S7 (rate-limited already), S8, S9 and S10 (INFO; S10 is solved by mail verification once mail
+is set up). The rest of the audit (see `AUDIT_PROGRESS.md`) still has to be done.
+
 ## 1. Executive summary
 
 Vidalune is in a good state for a project of this size. The security model is deliberate and mostly
