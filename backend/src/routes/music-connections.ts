@@ -157,7 +157,7 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
   // ------------------------------------------------------------------ ListenBrainz and library growth (administrators)
   const listenbrainzView = () => ({
     ...ctx.settings.get().listenbrainz,
-    status: { ...ctx.listenbrainz.status(), error: ctx.listenbrainz.error(), sentThisWeek: ctx.musicDiscovery.sentThisWeek(), lidarr: ctx.lidarr.ready() },
+    status: { ...ctx.listenbrainz.status(), error: ctx.listenbrainz.error(), sentThisWeek: ctx.musicDiscovery.sentThisWeek(), lidarr: ctx.lidarr.ready(), lastRound: ctx.musicDiscovery.lastRound() },
   });
 
   app.get('/api/admin/listenbrainz', { preHandler: requireAdmin }, async () => listenbrainzView());
@@ -196,6 +196,7 @@ export async function musicConnectionRoutes(app: FastifyInstance, ctx: AppContex
     discover: ctx.settings.get().listenbrainz.discover,
     perWeek: ctx.settings.get().listenbrainz.perWeek,
     sentThisWeek: ctx.musicDiscovery.sentThisWeek(),
+    lastRound: ctx.musicDiscovery.lastRound(),
     items: (await ctx.musicDiscovery.list()).map(discoveryView),
   }));
 

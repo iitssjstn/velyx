@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
 import { addLibrary, createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
-import { musicAlbums, musicArtists, musicDiscoveries } from '../src/db/schema.js';
+import { musicAlbums, musicArtists, musicDiscoveries, musicPlays, musicTracks } from '../src/db/schema.js';
+import { RADIO_MIN_ARTISTS, RADIO_MIN_PLAYS } from '../src/routes/music.js';
 import { genreOverlap, genresOf, radioPick, radioScore, type RadioCandidate, type RadioSeed } from '../src/services/music-radio.js';
 import { similarFrom } from '../src/services/listenbrainz.js';
 import { pickAlbum } from '../src/services/music-discovery.js';
@@ -17,6 +18,9 @@ const IN_LIDARR = '88888888-8888-4888-8888-888888888883';
 const NEW_ALBUM = '99999999-9999-4999-8999-999999999991';
 const OLD_ALBUM = '99999999-9999-4999-8999-999999999992';
 const OTHER_ALBUM = '99999999-9999-4999-8999-999999999993';
+const RETRO = '55555555-5555-4555-8555-555555555555';
+const GHOST = '88888888-8888-4888-8888-888888888884';
+const GHOST_ALBUM = '99999999-9999-4999-8999-999999999994';
 const KEY = 'lidarr-api-key-1234567890';
 
 describe('radio helpers (pure)', () => {
@@ -101,6 +105,7 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
         { artist_mbid: IN_LIDARR, name: 'Already There', score: 85 },
       ]);
     if (id === MIRA) return json([{ artist_mbid: OTHER_NEW, name: 'Glass Echo', score: 70 }]);
+    if (id === RETRO) return json([{ artist_mbid: GHOST, name: 'Neon Ghost', score: 60 }]);
     return json([{ artist_mbid: LUNAR, name: 'Lunar Avenue', score: 10 }]);
   }
   if (url.host === 'lidarr.local:8686') {
@@ -110,10 +115,15 @@ const fakeFetch = async (input: string, init?: RequestInit) => {
     if (p === 'metadataprofile') return json([{ id: 2, name: 'Standard' }]);
     if (p === 'rootfolder') return json([{ path: '/music', freeSpace: 1e12 }]);
     if (p === 'artist') return json([{ id: 5, foreignArtistId: IN_LIDARR }]);
+    if (p === 'artist/lookup') {
+      const term = url.searchParams.get('term') ?? '';
+      return json(term === 'Retro' ? [{ foreignArtistId: 'retro-imposter', artistName: 'Retro Kids' }, { foreignArtistId: RETRO, artistName: 'Retro' }] : []);
+    }
     if (p === 'album/lookup') {
       const term = url.searchParams.get('term') ?? '';
       if (/static bloom/i.test(term)) return json([album(OLD_ALBUM, NEW_ARTIST, 'Static Bloom', 'First', 2010), album(NEW_ALBUM, NEW_ARTIST, 'Static Bloom', 'Midnight Static', 2022)]);
       if (term === `lidarr:${NEW_ALBUM}`) return json([album(NEW_ALBUM, NEW_ARTIST, 'Static Bloom', 'Midnight Static', 2022)]);
+      if (/neon ghost/i.test(term)) return json([album(GHOST_ALBUM, GHOST, 'Neon Ghost', 'Haunt', 2021)]);
       if (/glass echo/i.test(term)) return json([album(OTHER_ALBUM, OTHER_NEW, 'Glass Echo', 'Mirrors', 2019)]);
       if (term === `lidarr:${OTHER_ALBUM}`) return json([album(OTHER_ALBUM, OTHER_NEW, 'Glass Echo', 'Mirrors', 2019)]);
       return json([]);
@@ -192,30 +202,82 @@ describe('radio', () => {
     expect(['Afterglow', 'Night Drive', 'Undertow']).toContain(fromArtist[0].title);
   });
 
-  it('offers artists to start a radio from on the overview, most played first', async () => {
-    const before = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string }>;
-    // Every artist with an album here (four), even before anything was played.
-    expect(before.map((a) => a.name).sort()).toEqual(['Folk', 'Lunar Avenue', 'Mira K', 'Retro']);
+  it('offers no radios until this profile listened enough, and says how far along it is', async () => {
     const pine = await trackId('Pine');
     expect((await call('POST', '/api/music/plays', { trackId: pine })).statusCode).toBe(200);
-    const after = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string; cover: string | null }>;
-    expect(after[0].name).toBe('Folk');
-    expect(after).toHaveLength(4);
+    const overview = (await call('GET', '/api/music')).json();
+    // A bit of everything is not a radio for you: nothing until 50 tracks of 8 artists.
+    expect(overview.radio).toEqual({ ready: false, plays: 1, artists: 1, needPlays: RADIO_MIN_PLAYS, needArtists: RADIO_MIN_ARTISTS });
+    expect(overview.radioArtists).toEqual([]);
+    expect(overview.radioGenres).toEqual([]);
+    // Starting a radio yourself from a track, album or artist still works.
+    expect((await call('POST', '/api/music/radio', { kind: 'track', id: pine, count: 2 })).json().tracks).toHaveLength(2);
   });
 
-  it('gives every radio artist the cover and album count of their own albums', async () => {
-    // Each album its own cover: the overview and the artist list must not hand all artists the same one.
+  it('after enough listening: radios for the genres and artists played most, with their own covers', async () => {
+    const { db } = env.ctx;
+    const lib = db.select().from(musicAlbums).get()!.libraryId;
+    // Six more artists with Synthwave tracks (so the genre has enough tracks here), each played.
+    const extra: number[] = [];
+    const fakeTracks: number[] = [];
+    for (let i = 1; i <= 6; i++) {
+      const artist = db.insert(musicArtists).values({ libraryId: lib, key: `wave ${i}`, name: `Wave ${i}`, sortName: `wave ${i}` }).returning().get();
+      extra.push(artist.id);
+      const albumRow = db.insert(musicAlbums).values({ libraryId: lib, artistId: artist.id, key: `wave ${i}`, title: `Waves ${i}`, sortTitle: `waves ${i}`, genre: 'Synthwave', fetchedCover: `wave-${i}.jpg` }).returning().get();
+      for (let n = 1; n <= 2; n++) {
+        const track = db
+          .insert(musicTracks)
+          .values({ libraryId: lib, albumId: albumRow.id, artistId: artist.id, artistName: artist.name, title: `Wave ${i}.${n}`, path: `/nowhere/wave-${i}-${n}.flac`, size: 1, mtimeMs: 1 })
+          .returning()
+          .get();
+        fakeTracks.push(track.id);
+      }
+    }
+    try {
+      const now = Date.now();
+      for (const [i, id] of fakeTracks.entries()) db.insert(musicPlays).values({ userId: 1, trackId: id, count: i < 2 ? 10 : 4, playedAt: now }).onConflictDoNothing().run();
+      for (const title of ['Afterglow', 'Glass']) db.insert(musicPlays).values({ userId: 1, trackId: await trackId(title), count: 3, playedAt: now }).onConflictDoNothing().run();
+      const overview = (await call('GET', '/api/music')).json();
+      expect(overview.radio).toMatchObject({ ready: true });
+      expect(overview.radio.artists).toBeGreaterThanOrEqual(RADIO_MIN_ARTISTS);
+      expect(overview.radio.plays).toBeGreaterThanOrEqual(RADIO_MIN_PLAYS);
+      // Synthwave is what is played most (and has enough tracks); Jazz and Folk have too few tracks here.
+      expect(overview.radioGenres.map((g: { genre: string }) => g.genre)).toEqual(['synthwave']);
+      expect(overview.radioGenres[0]).toMatchObject({ name: 'Synthwave', tracks: 16, cover: expect.stringContaining('/api/music/albums/') });
+      // Only artists that were played, most played first, each with a cover of their own.
+      const radio = overview.radioArtists as Array<{ name: string; cover: string | null }>;
+      expect(radio[0].name).toBe('Wave 1');
+      expect(radio.map((a) => a.name)).not.toContain('Retro');
+      const covers = radio.map((a) => a.cover).filter(Boolean);
+      expect(covers.length).toBeGreaterThanOrEqual(6);
+      expect(new Set(covers).size).toBe(covers.length);
+
+      // The genre radio plays that genre first.
+      const res = await call('POST', '/api/music/radio', { kind: 'genre', genre: 'Synthwave', count: 6 });
+      expect(res.statusCode).toBe(200);
+      const tracks = res.json().tracks as Array<{ id: number }>;
+      expect(tracks).toHaveLength(6);
+      const synth = new Set([...fakeTracks, await trackId('Afterglow'), await trackId('Night Drive'), await trackId('Undertow'), await trackId('Pulse')]);
+      expect(synth.has(tracks[0].id)).toBe(true);
+      expect((await call('POST', '/api/music/radio', { kind: 'genre', genre: 'Polka' })).statusCode).toBe(404);
+      expect((await call('POST', '/api/music/radio', { kind: 'genre', genre: '' })).statusCode).toBe(400);
+      expect((await call('POST', '/api/music/radio', { kind: 'genre', id: 1 })).statusCode).toBe(400);
+    } finally {
+      db.delete(musicPlays).where(inArray(musicPlays.trackId, fakeTracks)).run();
+      db.delete(musicTracks).where(inArray(musicTracks.id, fakeTracks)).run();
+      db.delete(musicAlbums).where(inArray(musicAlbums.artistId, extra)).run();
+      db.delete(musicArtists).where(inArray(musicArtists.id, extra)).run();
+    }
+  });
+
+  it('gives every artist the cover and album count of their own albums', async () => {
+    // Each album its own cover: the artist list must not hand all artists the same one.
     for (const album of env.ctx.db.select().from(musicAlbums).all()) {
       env.ctx.db.update(musicAlbums).set({ fetchedCover: `cover-${album.id}.jpg` }).where(eq(musicAlbums.id, album.id)).run();
     }
     const albums = env.ctx.db.select().from(musicAlbums).all();
     const own = (artistId: number) => albums.filter((a) => a.artistId === artistId).map((a) => `/api/music/albums/${a.id}/cover`);
-    const artists = env.ctx.db.select().from(musicArtists).all();
-    const byName = new Map(artists.map((a) => [a.name, a.id]));
-    const radio = (await call('GET', '/api/music')).json().radioArtists as Array<{ name: string; cover: string | null; albums: number }>;
-    expect(new Set(radio.map((a) => a.cover)).size).toBe(radio.length);
-    for (const a of radio) expect(own(byName.get(a.name)!)).toContain(a.cover);
-    expect(radio.find((a) => a.name === 'Lunar Avenue')!.albums).toBe(2);
+    const byName = new Map(env.ctx.db.select().from(musicArtists).all().map((a) => [a.name, a.id]));
     const list = (await call('GET', '/api/music/artists')).json().items as Array<{ name: string; cover: string | null; albums: number }>;
     expect(list.map((a) => a.name).sort()).toEqual(['Folk', 'Lunar Avenue', 'Mira K', 'Retro']);
     for (const a of list) expect(own(byName.get(a.name)!)).toContain(a.cover);
@@ -265,11 +327,12 @@ describe('ListenBrainz and new music', () => {
   it('suggests artists like the ones here that are not here yet, with an album', async () => {
     await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686', apiKey: KEY });
     await call('PUT', '/api/admin/lidarr', { url: 'http://lidarr.local:8686', qualityProfileId: 1, metadataProfileId: 2, rootFolder: '/music' });
-    await call('POST', '/api/music/plays', { trackId: await trackId('Afterglow') });
     added = [];
-    const run = await call('POST', '/api/admin/music/discoveries/run');
-    expect(run.json()).toEqual({ found: 2 });
+    // Listening starts a round by itself (not only every 6 hours).
+    await call('POST', '/api/music/plays', { trackId: await trackId('Afterglow') });
+    await vi.waitFor(() => expect(env.ctx.musicDiscovery.lastRound()).toMatchObject({ found: 2, note: null }));
     const list = (await call('GET', '/api/admin/music/discoveries')).json();
+    expect(list.lastRound).toMatchObject({ found: 2, sent: 0 });
     expect(list).toMatchObject({ active: true, discover: 'suggest', perWeek: 2, sentThisWeek: 0 });
     const bloom = list.items.find((i: { artist: string }) => i.artist === 'Static Bloom');
     // The newest studio album; the artist already in Lidarr and the ones here are left out.
@@ -278,8 +341,14 @@ describe('ListenBrainz and new music', () => {
     expect(list.items.map((i: { artist: string }) => i.artist).sort()).toEqual(['Glass Echo', 'Static Bloom']);
     // Suggest only: nothing went to Lidarr.
     expect(added).toEqual([]);
-    // A second round finds nothing new.
+    // A second round finds nothing new, and says so.
     expect((await call('POST', '/api/admin/music/discoveries/run')).json()).toEqual({ found: 0 });
+    expect(env.ctx.musicDiscovery.lastRound()).toMatchObject({ found: 0, note: 'nothing-new' });
+    // Another track right after: no new round (at most one every half hour while listening).
+    calls = [];
+    await call('POST', '/api/music/plays', { trackId: await trackId('Afterglow') });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.filter((c) => c.includes('lidarr'))).toEqual([]);
   });
 
   it('lets an administrator send or dismiss a suggestion', async () => {
@@ -312,8 +381,22 @@ describe('ListenBrainz and new music', () => {
     expect(rows.filter((r) => r.state === 'suggested')).toHaveLength(1);
     await env.ctx.musicDiscovery.run();
     expect(added).toHaveLength(1);
+    // The week is full: the administrator sees why nothing went.
+    expect(env.ctx.musicDiscovery.lastRound()).toMatchObject({ sent: 0, note: 'week-limit' });
+    expect((await call('GET', '/api/admin/listenbrainz')).json().status.lastRound).toMatchObject({ note: 'week-limit' });
     // Off: no more rounds.
     await call('PUT', '/api/admin/listenbrainz', { enabled: true, discover: 'off', perWeek: 1 });
     expect(env.ctx.musicDiscovery.active()).toBe(false);
+  });
+  it('finds the MusicBrainz id of a played artist without one in Lidarr, so their listening counts too', async () => {
+    const { db } = env.ctx;
+    await call('PUT', '/api/admin/listenbrainz', { enabled: true, discover: 'suggest', perWeek: 10 });
+    expect(db.select().from(musicArtists).where(eq(musicArtists.name, 'Retro')).get()!.mbid).toBeNull();
+    db.insert(musicPlays).values({ userId: 1, trackId: await trackId('Pulse'), count: 5, playedAt: Date.now() }).onConflictDoNothing().run();
+    await env.ctx.musicDiscovery.run();
+    // Only the exact name counts ("Retro Kids" is someone else).
+    expect(db.select().from(musicArtists).where(eq(musicArtists.name, 'Retro')).get()!.mbid).toBe(RETRO);
+    const ghost = db.select().from(musicDiscoveries).where(eq(musicDiscoveries.artistMbid, GHOST)).get();
+    expect(ghost).toMatchObject({ state: 'suggested', albumMbid: GHOST_ALBUM, because: 'Retro' });
   });
 });

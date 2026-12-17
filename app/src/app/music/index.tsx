@@ -100,12 +100,21 @@ export default function Music() {
           <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 20 }}>
             <Text style={{ color: colors.ink, fontSize: 24, fontWeight: '800', paddingHorizontal: 16 }}>{t(musicGreeting(new Date().getHours()))}</Text>
             <QuickPicks albums={quickPicks(overview.data.recentlyPlayed, overview.data.recentlyAdded)} width={width} />
-            {overview.data.radioArtists?.length ? (
+            {overview.data.radio && !overview.data.radio.ready ? (
+              <View style={{ gap: 4, paddingHorizontal: 16 }}>
+                <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700' }}>{t('music.radioForYou')}</Text>
+                <Text style={styles.muted}>{t('music.radioNotYet', { plays: overview.data.radio.plays, artists: overview.data.radio.artists, needPlays: overview.data.radio.needPlays, needArtists: overview.data.radio.needArtists })}</Text>
+              </View>
+            ) : null}
+            {overview.data.radioArtists?.length || overview.data.radioGenres?.length ? (
               <View style={{ gap: 4 }}>
                 <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 }}>{t('music.radioForYou')}</Text>
                 <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 6 }]}>{t('music.radioForYouHint')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
-                  {overview.data.radioArtists.map((a) => (
+                  {(overview.data.radioGenres ?? []).map((g) => (
+                    <RadioTile key={`g-${g.genre}`} genre={g} width={grid.shelfWidth} />
+                  ))}
+                  {(overview.data.radioArtists ?? []).map((a) => (
                     <RadioTile key={a.id} artist={a} width={grid.shelfWidth} />
                   ))}
                 </ScrollView>

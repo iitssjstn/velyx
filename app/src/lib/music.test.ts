@@ -208,9 +208,11 @@ describe('music radio', () => {
     const music = musicApi(createApi({ baseUrl: 'https://s.example.com', token: 't', userAgent: 'x', fetchImpl }));
     await music.radio({ kind: 'artist', id: 3 });
     await music.radio({ kind: 'track', id: 7 }, [1, 2]);
+    await music.radio({ kind: 'genre', genre: 'synthwave' });
     expect(calls).toEqual([
       { url: 'https://s.example.com/api/music/radio', body: { kind: 'artist', id: 3, count: 20 } },
       { url: 'https://s.example.com/api/music/radio', body: { kind: 'track', id: 7, count: 20, exclude: [1, 2] } },
+      { url: 'https://s.example.com/api/music/radio', body: { kind: 'genre', genre: 'synthwave', count: 20 } },
     ]);
   });
 

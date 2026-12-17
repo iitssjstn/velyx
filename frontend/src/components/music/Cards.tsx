@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AudioLines, Play, Radio } from 'lucide-react';
 import { useT } from '../../i18n';
-import { musicApi, type MusicAlbumCard, type MusicArtistCard } from '../../lib/music';
+import { musicApi, type MusicAlbumCard, type MusicArtistCard, type MusicGenreRadio, type RadioSeed } from '../../lib/music';
 import { useMusicPlayer } from '../../lib/music-player';
 import { toast } from '../Toast';
 import { Cover } from './Cover';
@@ -118,27 +118,30 @@ export function QuickPick({ album }: { album: MusicAlbumCard }) {
   );
 }
 
-/** A radio from an artist: their picture with a tint and the radio mark; the button starts it. */
-export function RadioCard({ artist }: { artist: MusicArtistCard }) {
+/** A radio from an artist or a genre: a picture with a tint and the radio mark; the button starts it. */
+export function RadioCard({ artist, genre }: { artist?: MusicArtistCard; genre?: MusicGenreRadio }) {
   const { t } = useT();
   const player = useMusicPlayer();
-  const start = () => void player.startRadio({ kind: 'artist', id: artist.id }).catch((err) => toast.error(err));
+  const seed: RadioSeed = genre ? { kind: 'genre', genre: genre.genre } : { kind: 'artist', id: artist!.id };
+  const item = genre ? { name: genre.name, cover: genre.cover } : { name: artist!.name, cover: artist!.cover };
+  const label = genre ? t('music.radioGenre', { name: item.name }) : t('music.radioOf', { name: item.name });
+  const start = () => void player.startRadio(seed).catch((err) => toast.error(err));
   return (
     <div className="group relative w-40 shrink-0 snap-start rounded-xl p-2 transition-colors hover:bg-raised/60 sm:w-48">
-      <button type="button" onClick={start} aria-label={t('music.radioOf', { name: artist.name })} className="block w-full rounded-lg text-left focus-visible:outline-accent">
+      <button type="button" onClick={start} aria-label={label} className="block w-full rounded-lg text-left focus-visible:outline-accent">
         <div className="relative">
-          <Cover src={artist.cover} title={artist.name} className="shadow-lg" />
+          <Cover src={item.cover} title={item.name} className="shadow-lg" />
           <div className="absolute inset-0 rounded-lg bg-gradient-to-t from-accent/70 via-accent/15 to-transparent mix-blend-multiply" aria-hidden />
           <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-bg/70 px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide text-ink uppercase backdrop-blur">
             <Radio className="size-3" aria-hidden />
             {t('music.radio')}
           </span>
-          <span className="absolute inset-x-2 bottom-2 truncate font-display text-lg font-semibold text-white drop-shadow">{artist.name}</span>
+          <span className="absolute inset-x-2 bottom-2 truncate font-display text-lg font-semibold text-white drop-shadow">{item.name}</span>
           <span className={`${playRound} absolute right-2 bottom-10 size-11 translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100`} aria-hidden>
             <Play className="size-5 translate-x-px" fill="currentColor" />
           </span>
         </div>
-        <p className="mt-2.5 truncate text-xs text-muted">{t('music.radioOf', { name: artist.name })}</p>
+        <p className="mt-2.5 truncate text-xs text-muted">{label}</p>
       </button>
     </div>
   );

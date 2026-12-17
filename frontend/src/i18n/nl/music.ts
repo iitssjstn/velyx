@@ -67,6 +67,8 @@ export const music: Messages['music'] = {
   greetNight: 'Nog wakker?',
   radioForYou: 'Radio voor jou',
   radioForYouHint: 'Eindeloos muziek die erbij past, uit je bibliotheek',
+  radioGenre: 'Radio {name}',
+  radioNotYet: 'Je radio\'s komen zodra je {needPlays} nummers van {needArtists} verschillende artiesten hebt geluisterd, zodat ze passen bij wat je mooi vindt. Tot nu toe: {plays} nummers, {artists} artiesten.',
   radioOf: 'Radio op basis van {name}',
   openNowPlaying: 'Speler openen',
   closeNowPlaying: 'Speler sluiten',

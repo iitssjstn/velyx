@@ -101,12 +101,29 @@ export interface MusicDiscovery {
   sentAt: number | null;
   createdAt: number;
 }
+/** What the last round of looking for new music did, and why it found or sent nothing. */
+export interface DiscoveryRound {
+  at: number;
+  seeds: number;
+  found: number;
+  sent: number;
+  note: 'no-seeds' | 'full' | 'week-limit' | 'nothing-new' | 'lidarr' | null;
+}
 export interface MusicDiscoveries {
   active: boolean;
   discover: 'off' | 'suggest' | 'auto';
   perWeek: number;
   sentThisWeek: number;
+  lastRound?: DiscoveryRound | null;
   items: MusicDiscovery[];
+}
+
+/** The line under "New music": what the last round did (key and values for the text), or null before the first. */
+export function roundLine(round: DiscoveryRound | null | undefined): { key: string; vars: Record<string, string | number> } | null {
+  if (!round) return null;
+  const time = new Date(round.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (round.note) return { key: `musicConnections.round.${round.note}`, vars: { time } };
+  return { key: 'musicConnections.round.done', vars: { time, found: round.found, sent: round.sent } };
 }
 export interface ListenBrainzConfig {
   enabled: boolean;

@@ -2417,6 +2417,28 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.49 in alle `package.json`'s, `app/app.json` (versionCode 20049) en beide lockfiles. De app verandert, dus
   de release bouwt de APK en het `.aab`.
 
+### Ook in 0.20.49: radio pas met genoeg luisterdata, Lidarr zoekt door tijdens het luisteren
+
+- Eigenaar (17 dec): "ik wil dat de radio pas gemaakt wordt als er genoeg data is wat de persoon luistert en dat je dan
+  bijvoorbeeld een specifieke genre komt met een radio of soortgelijke muziek, en de lidarr zoekt niet verder terwijl ik
+  het wel goed ingesteld hebt". Keuze op de vraagkaart: **50 nummers van 8 verschillende artiesten** (laatste 90 dagen).
+- **Radio voor jou** (website en app): pas als het profiel genoeg geluisterd heeft (`RADIO_MIN_PLAYS`/`RADIO_MIN_ARTISTS`
+  in `routes/music.ts`, `radio` in `GET /api/music`); tot dan "Tot nu toe: N nummers, N artiesten". Daarna radio's per
+  genre die het meest geluisterd worden (minstens 10 nummers in de bibliotheek, hooguit 6, hoes van het meest
+  geluisterde album; `radioGenres`) en van de meest geluisterde artiesten (geen willekeurige opvulling meer).
+  `POST /api/music/radio` kent `kind: 'genre'` (Zod, eerste nummer uit de 10 meest geluisterde van dat genre).
+- **Lidarr zoekt niet verder**, oorzaken: de ronde liep alleen elke 6 uur (luisteren deed niets), artiesten zonder
+  MusicBrainz-id in de tags telden niet mee, en één mislukte zoekvraag aan Lidarr stopte de hele ronde. Nu: na een
+  luisterbeurt hooguit elke 30 minuten een ronde (`afterPlay`), het id van een artiest wordt in Lidarr opgezocht
+  (`LidarrService.artistMbid`, alleen exact dezelfde naam, hooguit 5 per ronde, een week onthouden als niets gevonden),
+  pas na 3 mislukte zoekvragen stoppen. Beheer (Muziek > Aanvragen > Nieuwe muziek, website en app) toont wat de laatste
+  ronde deed en waarom er niets kwam (`lastRound`: niets geluisterd, 20 voorstellen wachten, weeklimiet, niets nieuws,
+  Lidarr antwoordt niet).
+- Tests: backend `music-radio.test.ts` (geen radio's te vroeg, genre-radio na genoeg luisteren en de endpoint, ronde na
+  luisteren, id via Lidarr, reden in de laatste ronde), website `Music.test.tsx` en `musicRequests.test.ts`, app
+  `music.test.ts` en `musicRequests.test.ts`. Backend 896, frontend 567, app 571 tests; typechecks en lint (0 fouten, 4
+  bekende waarschuwingen) slagen. Niet tegen een echte Lidarr of ListenBrainz getest.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

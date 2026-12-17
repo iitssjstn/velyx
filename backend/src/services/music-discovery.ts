@@ -22,7 +22,26 @@ const SEEDS_FAVORITE = 4;
 const SEEDS_ANY = 6;
 /** New artists found per round, and suggestions open at the same time at most. */
 const NEW_PER_ROUND = 5;
-const MAX_OPEN = 20;
+export const MAX_OPEN = 20;
+/** While music plays, a round starts at most this often (besides the round every 6 hours). */
+export const AFTER_PLAY_GAP_MS = 30 * 60_000;
+/** Played artists without a MusicBrainz id looked up in Lidarr per round; a name not found is tried again after a week. */
+const LOOKUPS_PER_ROUND = 5;
+const LOOKUP_AGAIN_MS = WEEK_MS;
+/** Lidarr searches that may fail in one round before the round stops. */
+const SEARCH_FAILURES = 3;
+
+/** Why the last round found or sent nothing (shown to the administrator). */
+export type RoundNote = 'no-seeds' | 'full' | 'week-limit' | 'nothing-new' | 'lidarr' | null;
+
+export interface RoundReport {
+  at: number;
+  /** Artists here the suggestions started from. */
+  seeds: number;
+  found: number;
+  sent: number;
+  note: RoundNote;
+}
 
 /** The album Lidarr is asked for: the artist's newest studio album, else the newest of anything. */
 export function pickAlbum(albums: LidarrAlbum[], artistMbid: string): LidarrAlbum | null {
@@ -46,6 +65,10 @@ export interface DiscoveryView extends DiscoveryRow {
 export class MusicDiscovery {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<number> | null = null;
+  private lastStart = 0;
+  private report: RoundReport | null = null;
+  /** Artist names looked up in Lidarr without a hit, with when. */
+  private notFound = new Map<string, number>();
 
   constructor(
     private readonly deps: {
@@ -80,6 +103,20 @@ export class MusicDiscovery {
   active(): boolean {
     const lb = this.deps.settings.get().listenbrainz;
     return lb.enabled && lb.discover !== 'off' && this.deps.lidarr.ready();
+  }
+
+  /** What the last round did, or null before the first. */
+  lastRound(): RoundReport | null {
+    return this.report;
+  }
+
+  /**
+   * A track was played: listening is what the suggestions start from, so a round starts now when the
+   * last one is half an hour ago or more (Lidarr gets new music while someone listens, not only every 6 hours).
+   */
+  afterPlay(): void {
+    if (!this.active() || this.running || this.now() - this.lastStart < AFTER_PLAY_GAP_MS) return;
+    void this.run().catch((err) => log.warn(`Music discovery: ${(err as Error).message}`));
   }
 
   /** Albums sent to Lidarr in the last 7 days (also by hand). */
@@ -127,18 +164,40 @@ export class MusicDiscovery {
 
   private async round(): Promise<number> {
     if (!this.active()) return 0;
-    const found = await this.discover();
-    const lb = this.deps.settings.get().listenbrainz;
-    if (lb.discover === 'auto') await this.sendSome(lb.perWeek);
-    return found;
+    this.lastStart = this.now();
+    const report: RoundReport = { at: this.now(), seeds: 0, found: 0, sent: 0, note: null };
+    try {
+      report.found = await this.discover(report);
+      const lb = this.deps.settings.get().listenbrainz;
+      if (lb.discover === 'auto') {
+        report.sent = await this.sendSome(lb.perWeek);
+        if (!report.sent && this.sentThisWeek() >= lb.perWeek && this.openCount() > 0) report.note = 'week-limit';
+      }
+      if (!report.found && !report.sent && !report.note) report.note = 'nothing-new';
+      if (report.found || report.sent) report.note = null;
+    } finally {
+      this.report = report;
+    }
+    return report.found;
   }
 
-  private async discover(): Promise<number> {
+  private openCount(): number {
+    return this.deps.db.select({ id: musicDiscoveries.id }).from(musicDiscoveries).where(eq(musicDiscoveries.state, 'suggested')).all().length;
+  }
+
+  private async discover(report: RoundReport): Promise<number> {
     const { db } = this.deps;
-    const open = db.select({ id: musicDiscoveries.id }).from(musicDiscoveries).where(eq(musicDiscoveries.state, 'suggested')).all().length;
-    if (open >= MAX_OPEN) return 0;
-    const seeds = this.seeds();
-    if (!seeds.length) return 0;
+    const open = this.openCount();
+    if (open >= MAX_OPEN) {
+      report.note = 'full';
+      return 0;
+    }
+    const seeds = await this.seeds();
+    report.seeds = seeds.length;
+    if (!seeds.length) {
+      report.note = 'no-seeds';
+      return 0;
+    }
     const here = new Set(
       db
         .select({ mbid: musicArtists.mbid })
@@ -163,13 +222,19 @@ export class MusicDiscovery {
     }
     const best = [...scores.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, Math.min(NEW_PER_ROUND, MAX_OPEN - open));
     let added = 0;
+    let failures = 0;
     for (const [mbid, entry] of best) {
       let album: LidarrAlbum | null;
       try {
         album = pickAlbum(await this.deps.lidarr.search(entry.name), mbid);
       } catch (err) {
         log.warn(`Lidarr search for ${entry.name}: ${(err as Error).message}`);
-        break;
+        // One artist Lidarr chokes on does not stop the others; Lidarr itself away does.
+        if (++failures >= SEARCH_FAILURES) {
+          if (!added) report.note = 'lidarr';
+          break;
+        }
+        continue;
       }
       const at = this.now();
       db.insert(musicDiscoveries)
@@ -194,22 +259,52 @@ export class MusicDiscovery {
     return added;
   }
 
+  /**
+   * The MusicBrainz id of an artist here: the one from the tags or MusicBrainz, else looked up in Lidarr
+   * by name (and kept). Without one, ListenBrainz cannot say who is alike, so a played artist without
+   * tags would never count.
+   */
+  private async mbidOf(artist: { id: number; mbid: string | null; name: string }, budget: { left: number }): Promise<string | null> {
+    if (artist.mbid) return artist.mbid.toLowerCase();
+    const key = artist.name.toLowerCase();
+    const missed = this.notFound.get(key);
+    if (budget.left <= 0 || (missed != null && this.now() - missed < LOOKUP_AGAIN_MS)) return null;
+    budget.left -= 1;
+    try {
+      const mbid = await this.deps.lidarr.artistMbid(artist.name);
+      if (!mbid) {
+        this.notFound.set(key, this.now());
+        return null;
+      }
+      this.deps.db.update(musicArtists).set({ mbid }).where(eq(musicArtists.id, artist.id)).run();
+      return mbid;
+    } catch (err) {
+      log.warn(`Lidarr artist lookup for ${artist.name}: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
   /** The artists here that the suggestions start from, with a weight. */
-  private seeds(): { mbid: string; name: string; weight: number }[] {
+  private async seeds(): Promise<{ mbid: string; name: string; weight: number }[]> {
     const { db } = this.deps;
     const out = new Map<string, { mbid: string; name: string; weight: number }>();
     const since = this.now() - SEED_WINDOW_MS;
     const played = db
-      .select({ mbid: musicArtists.mbid, name: musicArtists.name, plays: sql<number>`sum(${musicPlays.count})` })
+      .select({ id: musicArtists.id, mbid: musicArtists.mbid, name: musicArtists.name, plays: sql<number>`sum(${musicPlays.count})` })
       .from(musicPlays)
       .innerJoin(musicTracks, eq(musicTracks.id, musicPlays.trackId))
       .innerJoin(musicArtists, eq(musicArtists.id, musicTracks.artistId))
-      .where(and(isNotNull(musicArtists.mbid), gte(musicPlays.playedAt, since)))
-      .groupBy(musicArtists.mbid)
+      .where(gte(musicPlays.playedAt, since))
+      .groupBy(musicArtists.id)
       .orderBy(desc(sql`sum(${musicPlays.count})`))
-      .limit(SEEDS_PLAYED)
+      .limit(SEEDS_PLAYED * 2)
       .all();
-    for (const p of played) out.set(p.mbid!.toLowerCase(), { mbid: p.mbid!.toLowerCase(), name: p.name, weight: 1 });
+    const budget = { left: LOOKUPS_PER_ROUND };
+    for (const p of played) {
+      if (out.size >= SEEDS_PLAYED) break;
+      const mbid = await this.mbidOf(p, budget);
+      if (mbid && !out.has(mbid)) out.set(mbid, { mbid, name: p.name, weight: 1 });
+    }
     const favs = db
       .select({ mbid: musicArtists.mbid, name: musicArtists.name })
       .from(musicFavorites)
@@ -240,9 +335,10 @@ export class MusicDiscovery {
     return [...out.values()];
   }
 
-  private async sendSome(perWeek: number): Promise<void> {
+  /** Sends the best suggestions up to the week's limit; returns how many Lidarr took. */
+  private async sendSome(perWeek: number): Promise<number> {
     let room = perWeek - this.sentThisWeek();
-    if (room <= 0) return;
+    if (room <= 0) return 0;
     const rows = this.deps.db
       .select()
       .from(musicDiscoveries)
@@ -250,10 +346,12 @@ export class MusicDiscovery {
       .orderBy(desc(musicDiscoveries.score))
       .limit(room)
       .all();
+    let sent = 0;
     for (const row of rows) {
       if (room-- <= 0) break;
-      await this.push(row);
+      if ((await this.push(row)).state === 'sent') sent += 1;
     }
+    return sent;
   }
 
   private async push(row: DiscoveryRow): Promise<DiscoveryRow> {

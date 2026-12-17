@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Api } from './api';
 import { MESSAGES } from './i18n';
 import { createApi } from './api';
-import { discoveryApi, discoveryTitle, perWeekChoices, PER_WEEK_CHOICES, notOnServer, albumLine, canAsk, contactOk, markAsked, resultMark, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
+import { discoveryApi, discoveryTitle, perWeekChoices, PER_WEEK_CHOICES, notOnServer, albumLine, canAsk, contactOk, markAsked, resultMark, roundLine, lidarrChoices, musicRequestsApi, requestTone, stateKey, stillOpen, type MusicRequest, type MusicRequestResult, type MusicRequestState } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
@@ -109,5 +109,17 @@ describe('new music from ListenBrainz', () => {
       'POST https://s.example.com/api/admin/music/discoveries/4/dismiss {}',
       'PUT https://s.example.com/api/admin/listenbrainz {"enabled":true,"discover":"suggest","perWeek":5}',
     ]);
+  });
+
+  it('describes the last round of new music, in both languages', () => {
+    expect(roundLine(undefined)).toBeNull();
+    const at = new Date(2026, 11, 17, 14, 5).getTime();
+    expect(roundLine({ at, seeds: 4, found: 3, sent: 1, note: null })).toMatchObject({ key: 'musicDiscover.round.done', vars: { found: 3, sent: 1 } });
+    for (const note of ['no-seeds', 'full', 'week-limit', 'nothing-new', 'lidarr'] as const) {
+      const line = roundLine({ at, seeds: 0, found: 0, sent: 0, note })!;
+      expect(line.key).toBe(`musicDiscover.round.${note}`);
+      expect(MESSAGES.en[line.key]).toBeTruthy();
+      expect(MESSAGES.nl[line.key]).toBeTruthy();
+    }
   });
 });

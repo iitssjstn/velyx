@@ -224,6 +224,8 @@ function Overview({ data }: { data: MusicOverview }) {
   const { t } = useT();
   const picks = quickPicks(data.recentlyPlayed, data.recentlyAdded);
   const radios = data.radioArtists ?? [];
+  const genres = data.radioGenres ?? [];
+  const progress = data.radio;
   return (
     <>
       {picks.length > 0 && (
@@ -235,10 +237,17 @@ function Overview({ data }: { data: MusicOverview }) {
           </div>
         </section>
       )}
-      {radios.length > 0 && (
+      {(genres.length > 0 || radios.length > 0) && (
         <Shelf title={t('music.radioForYou')}>
+          {genres.map((genre) => <RadioCard key={`g-${genre.genre}`} genre={genre} />)}
           {radios.map((artist) => <RadioCard key={artist.id} artist={artist} />)}
         </Shelf>
+      )}
+      {progress && !progress.ready && (
+        <section className="mb-10 px-4 sm:px-8">
+          <h2 className="font-display text-xl font-semibold">{t('music.radioForYou')}</h2>
+          <p className="mt-1 text-sm text-muted" data-testid="radio-progress">{t('music.radioNotYet', { plays: progress.plays, artists: progress.artists, needPlays: progress.needPlays, needArtists: progress.needArtists })}</p>
+        </section>
       )}
       {data.recentlyPlayed.length > 0 && <Shelf title={t('music.recentlyPlayed')}>{data.recentlyPlayed.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}
       {data.recentlyAdded.length > 0 && <Shelf title={t('music.recentlyAdded')} moreHref="/music?tab=albums&sort=added">{data.recentlyAdded.map((album) => <AlbumCard key={album.id} album={album} />)}</Shelf>}

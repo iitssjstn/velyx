@@ -48,7 +48,7 @@ const track = (id: number, title: string, extra: Record<string, unknown> = {}) =
 const albumCard = { id: 1, title: 'Night Lines', artist: 'Nina Low', artistId: 3, year: 2021, compilation: false, tracks: 3, cover: '/api/music/albums/1/cover', favorite: false, addedAt: 1 };
 const album = { ...albumCard, genre: 'Jazz', durationSec: 540, discs: 1, tracks: [track(1, 'First Light'), track(2, 'Blue Hour'), track(3, 'Broken', { playable: false })] };
 
-function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [] as unknown[] } } = {}) {
+function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [] as unknown[] } as Record<string, unknown> } = {}) {
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined });
@@ -199,6 +199,21 @@ describe('music', () => {
     await user.click(screen.getByRole('button', { name: 'Radio based on Nina Low' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/music/radio' && c.method === 'POST' && JSON.parse(c.body ?? '{}').kind === 'artist' && JSON.parse(c.body ?? '{}').id === 3)).toBe(true));
     await waitFor(() => expect(audio.src).toContain('/api/music/tracks/2/stream'));
+  });
+
+  it('says how much listening is still needed before radios appear', async () => {
+    setup('/music', { overview: { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [], radioGenres: [], radio: { ready: false, plays: 12, artists: 3, needPlays: 50, needArtists: 8 } } });
+    expect(await screen.findByTestId('radio-progress')).toBeTruthy();
+    expect(screen.getByTestId('radio-progress').textContent).toContain('So far: 12 tracks, 3 artists');
+    expect(screen.queryByRole('button', { name: /Radio based on/ })).toBeNull();
+  });
+
+  it('starts a genre radio from the overview', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup('/music', { overview: { enabled: true, albums: 1, artists: 1, tracks: 3, recentlyAdded: [albumCard], recentlyPlayed: [], radioArtists: [], radioGenres: [{ genre: 'synthwave', name: 'Synthwave', tracks: 16, cover: null }], radio: { ready: true, plays: 60, artists: 9, needPlays: 50, needArtists: 8 } } });
+    await user.click(await screen.findByRole('button', { name: /Synthwave radio/ }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/music/radio' && JSON.parse(c.body ?? '{}').kind === 'genre' && JSON.parse(c.body ?? '{}').genre === 'synthwave')).toBe(true));
+    expect(screen.queryByTestId('radio-progress')).toBeNull();
   });
 
   it('the cover in the bar opens the full player, which shows what comes next and closes again', async () => {
