@@ -75,12 +75,28 @@ export interface MusicOverview {
   recentlyPlayed: MusicAlbumCard[];
   /** Artists to start a radio from: the ones this profile plays most, then others. */
   radioArtists?: MusicArtistCard[];
+  radioGenres?: MusicGenreRadio[];
+  radio?: RadioProgress;
 }
 
-/** What a radio starts from: a track, an album or an artist. */
-export interface RadioSeed {
-  kind: 'track' | 'album' | 'artist';
-  id: number;
+/** What a radio starts from: a track, an album, an artist or a genre. */
+export type RadioSeed = { kind: 'track' | 'album' | 'artist'; id: number } | { kind: 'genre'; genre: string };
+
+/** How far the listener is towards their own radios (they come after enough listening). */
+export interface RadioProgress {
+  ready: boolean;
+  plays: number;
+  artists: number;
+  needPlays: number;
+  needArtists: number;
+}
+
+/** A radio for a genre the listener plays a lot. */
+export interface MusicGenreRadio {
+  genre: string;
+  name: string;
+  tracks: number;
+  cover: string | null;
 }
 /** Tracks the radio is told it played already (the most recent ones). */
 export const RADIO_EXCLUDE = 500;
@@ -120,7 +136,7 @@ export function musicApi(api: Api) {
     tracks: (params: { q?: string; favorites?: boolean; limit?: number; offset?: number }) => api.get<Page<MusicTrack>>(`/api/music/tracks${query(params)}`),
     playback: (id: number) => api.get<MusicPlayback>(`/api/music/tracks/${id}/playback`),
     radio: (seed: RadioSeed, exclude: number[] = [], count = 20) =>
-      api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { kind: seed.kind, id: seed.id, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
+      api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { ...seed, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
     played: (trackId: number) => api.post<{ ok: true }>('/api/music/plays', { trackId }),
     favorite: (kind: 'track' | 'album' | 'artist', id: number, on: boolean) =>
       on ? api.put<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`) : api.del<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`),

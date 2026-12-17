@@ -65,8 +65,27 @@ export interface MusicOverview {
   tracks: number;
   recentlyAdded: MusicAlbumCard[];
   recentlyPlayed: MusicAlbumCard[];
-  /** Artists to start a radio from: the ones this profile plays most, then others. */
+  /** How far this profile is towards radios of its own (none until it listened enough). */
+  radio?: RadioProgress;
+  /** Artists to start a radio from: the ones this profile plays most (once it listened enough). */
   radioArtists: MusicArtistCard[];
+  /** Radios for the genres this profile listens to most (once it listened enough). */
+  radioGenres?: MusicGenreRadio[];
+}
+export interface RadioProgress {
+  ready: boolean;
+  plays: number;
+  artists: number;
+  needPlays: number;
+  needArtists: number;
+}
+export interface MusicGenreRadio {
+  /** As the server matches it ("indie rock"). */
+  genre: string;
+  /** As shown ("Indie Rock"). */
+  name: string;
+  tracks: number;
+  cover: string | null;
 }
 
 /** The greeting at the top of Music, by the hour of the day. */
@@ -119,7 +138,7 @@ export const musicApi = {
   playback: (id: number) => api.get<MusicPlayback>(`/api/music/tracks/${id}/playback`),
   played: (trackId: number) => api.post<{ ok: true }>('/api/music/plays', { trackId }),
   radio: (seed: RadioSeed, exclude: number[] = [], count = 20) =>
-    api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { kind: seed.kind, id: seed.id, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
+    api.post<{ tracks: MusicTrack[] }>('/api/music/radio', { ...seed, count, ...(exclude.length ? { exclude: exclude.slice(-RADIO_EXCLUDE) } : {}) }),
   favorite: (kind: 'track' | 'album' | 'artist', id: number, on: boolean) =>
     on ? api.put<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`) : api.del<{ favorite: boolean }>(`/api/music/favorites/${kind}/${id}`),
 };
@@ -170,10 +189,7 @@ export async function musicSource(info: MusicPlayback, pageOrigin: string, fetch
 export type Repeat = 'off' | 'all' | 'one';
 
 /** What a radio starts from: a track, an album or an artist. */
-export interface RadioSeed {
-  kind: 'track' | 'album' | 'artist';
-  id: number;
-}
+export type RadioSeed = { kind: 'track' | 'album' | 'artist'; id: number } | { kind: 'genre'; genre: string };
 /** Tracks the radio is told it played already (the most recent ones). */
 export const RADIO_EXCLUDE = 500;
 /** More tracks are fetched when fewer than this many are left after the one playing. */

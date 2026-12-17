@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { dialog } from '../lib/dialog';
-import type { MusicAlbumCard, MusicArtistCard, MusicTrack } from '../lib/music';
+import type { MusicAlbumCard, MusicArtistCard, MusicGenreRadio, MusicTrack, RadioSeed } from '../lib/music';
 import { trackTime } from '../lib/music';
 import { GLOW } from '../lib/palette';
 import { useSession } from '../lib/session';
@@ -60,25 +61,29 @@ export function QuickPick({ album, width }: { album: MusicAlbumCard; width: numb
   );
 }
 
-/** A radio to start from an artist: the cover with a "Radio" label; tapping plays music like theirs. */
-export function RadioTile({ artist, width }: { artist: MusicArtistCard; width: number }) {
+/** A radio to start from an artist or a genre: the cover with a "Radio" label; tapping plays music like it. */
+export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; genre?: MusicGenreRadio; width: number }) {
   const { t } = useSession();
   const controls = useMusicControls();
+  const seed: RadioSeed | null = genre ? { kind: 'genre', genre: genre.genre } : artist ? { kind: 'artist', id: artist.id } : null;
+  if (!seed) return null;
+  const name = genre ? genre.name : artist!.name;
+  const label = genre ? t('music.radioGenre', { name }) : t('music.radioOf', { name });
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('music.radioOf', { name: artist.name })}
-      onPress={() => void controls.startRadio({ kind: 'artist', id: artist.id }).catch(() => undefined)}
+      accessibilityLabel={label}
+      onPress={() => void controls.startRadio(seed).catch(() => undefined)}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
       <View style={{ borderRadius: radius.md, overflow: 'hidden', boxShadow: GLOW.button }}>
-        <Cover path={artist.cover} size={width} />
+        <Cover path={genre ? genre.cover : artist!.cover} size={width} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.button }}>
           <Feather name="radio" size={11} color={colors.buttonInk} />
           <Text style={{ color: colors.buttonInk, fontSize: 11, fontWeight: '700' }}>{t('music.radio')}</Text>
         </View>
       </View>
-      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{artist.name}</Text>
+      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{genre ? label : name}</Text>
     </Pressable>
   );
 }
@@ -157,7 +162,9 @@ export function RoundButton({ icon, label, onPress, size = 40, filled, active, d
 }
 
 const SLIDE_MS = 340;
-const BAR_SPACE = 72;
+/** Height of the bar itself plus the gap above it; the gap below is added to the device's safe area. */
+const BAR_SPACE = 76;
+const BAR_GAP = 12;
 
 /**
  * While music plays, a bar at the foot of the music screens (not elsewhere in the app): cover, title
@@ -168,6 +175,8 @@ export function MusicMiniBar() {
   const { current, playing, loading, problem } = useMusic();
   const { position, duration } = useMusicTime();
   const controls = useMusicControls();
+  // Stay clear of the gesture or button bar of the phone, with a gap of our own on top of it.
+  const bottom = useSafeAreaInsets().bottom + BAR_GAP;
   const [shown, setShown] = useState<MusicTrack | null>(current);
   const slide = useRef(new Animated.Value(current ? 1 : 0)).current;
   useEffect(() => {
@@ -184,7 +193,7 @@ export function MusicMiniBar() {
   return (
     <Animated.View
       pointerEvents={current ? 'auto' : 'none'}
-      style={{ height: slide.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_SPACE] }), overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.bg, paddingHorizontal: 8, paddingBottom: 8, opacity: slide }}
+      style={{ height: slide.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_SPACE + bottom] }), overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.bg, paddingHorizontal: 12, paddingBottom: bottom, opacity: slide }}
     >
       <Pressable
         accessibilityRole="button"

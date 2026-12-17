@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Disc3, Download, RefreshCw, X } from 'lucide-react';
 import { DOWNLOAD_POLL_MS } from '../../lib/download';
-import { discoveryApi, type MusicDiscovery } from '../../lib/musicRequests';
+import { discoveryApi, roundLine, type MusicDiscovery } from '../../lib/musicRequests';
 import { Button } from '../Button';
 import { DownloadBar } from '../Discover';
 import { ErrorState } from '../States';
 import { toast } from '../Toast';
-import { useT } from '../../i18n';
+import { useT, type MessageKey } from '../../i18n';
 
 const TONE = { suggested: 'text-muted', sent: 'text-muted', available: 'text-ok', failed: 'text-warn' } as const;
 
@@ -53,6 +53,7 @@ export function MusicDiscoveries() {
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   const data = list.data;
   if (!data.active && !data.items.length) return null;
+  const round = roundLine(data.lastRound);
 
   return (
     <section className="space-y-3 px-4 sm:px-8" aria-labelledby="music-discoveries">
@@ -61,6 +62,7 @@ export function MusicDiscoveries() {
         {data.active && <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={run.isPending} onClick={() => run.mutate()}>{t('musicConnections.discoverRun')}</Button>}
       </div>
       <p className="text-xs text-faint">{data.discover === 'auto' ? t('musicConnections.discoverAuto', { perWeek: data.perWeek, sent: data.sentThisWeek }) : t('musicConnections.discoverSuggest')}</p>
+      {round && <p className="text-xs text-muted" data-testid="discovery-round">{t(round.key as MessageKey, round.vars)}</p>}
       {data.items.length === 0 ? (
         <p className="text-sm text-muted">{t('musicConnections.discoverNone')}</p>
       ) : (

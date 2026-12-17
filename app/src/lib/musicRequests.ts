@@ -139,6 +139,24 @@ export interface MusicDiscoveries {
   perWeek: number;
   sentThisWeek: number;
   items: MusicDiscovery[];
+  lastRound?: DiscoveryRound | null;
+}
+
+/** What the last round of looking for new music did, and why it did nothing (if so). */
+export interface DiscoveryRound {
+  at: number;
+  seeds: number;
+  found: number;
+  sent: number;
+  note: 'no-seeds' | 'full' | 'week-limit' | 'nothing-new' | 'lidarr' | null;
+}
+
+/** The line under New music about the last round. */
+export function roundLine(round: DiscoveryRound | null | undefined): { key: `musicDiscover.round.${NonNullable<DiscoveryRound['note']> | 'done'}`; vars: Record<string, string | number> } | null {
+  if (!round) return null;
+  const time = new Date(round.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (round.note) return { key: `musicDiscover.round.${round.note}`, vars: { time } };
+  return { key: 'musicDiscover.round.done', vars: { time, found: round.found, sent: round.sent } };
 }
 export interface ListenBrainzConfig {
   enabled: boolean;

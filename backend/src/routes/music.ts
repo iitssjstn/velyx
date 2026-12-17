@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { and, asc, count, desc, eq, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { requireUser } from '../app.js';
@@ -53,15 +53,26 @@ const streamQuery = z
   .strict();
 const favoriteParams = z.object({ kind: z.enum(['track', 'album', 'artist']), id: z.coerce.number().int().positive() }).strict();
 const playBody = z.object({ trackId: z.number().int().positive() }).strict();
-const radioBody = z
-  .object({
-    kind: z.enum(['track', 'album', 'artist']),
-    id: z.number().int().positive(),
-    /** Tracks already in the queue: not picked again. */
-    exclude: z.array(z.number().int().positive()).max(500).optional(),
-    count: z.number().int().min(1).max(50).default(20),
-  })
-  .strict();
+const radioCommon = {
+  /** Tracks already in the queue: not picked again. */
+  exclude: z.array(z.number().int().positive()).max(500).optional(),
+  count: z.number().int().min(1).max(50).default(20),
+};
+const radioBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.enum(['track', 'album', 'artist']), id: z.number().int().positive(), ...radioCommon }).strict(),
+  z.object({ kind: z.literal('genre'), genre: z.string().trim().min(1).max(100), ...radioCommon }).strict(),
+]);
+
+/** Radios for you show once this profile played this many tracks, of this many artists, in this window. */
+export const RADIO_MIN_PLAYS = 50;
+export const RADIO_MIN_ARTISTS = 8;
+const RADIO_WINDOW_MS = 90 * 86_400_000;
+/** A genre gets a radio when the library has at least this many tracks of it. */
+const GENRE_RADIO_TRACKS = 10;
+const GENRE_RADIOS = 6;
+
+/** "indie rock" → "Indie Rock". */
+const genreName = (g: string) => g.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
 
 /** `like` with the user's text taken literally. */
 function contains(column: SQLWrapper, text: string): SQL {
@@ -175,7 +186,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const albums = db.select({ n: count() }).from(musicAlbums).where(where).get()!.n;
     const artists = db.select({ n: count() }).from(musicArtists).where(scope(request, musicArtists.libraryId)).get()!.n;
     const tracks = db.select({ n: count() }).from(musicTracks).where(scope(request, musicTracks.libraryId)).get()!.n;
-    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [], radioArtists: [] };
+    if (!albums) return { enabled: false, albums: 0, artists: 0, tracks: 0, recentlyAdded: [], recentlyPlayed: [], radio: radioProgress(request), radioArtists: [], radioGenres: [] };
     const recentlyAdded = albumCards(request, where, [desc(musicAlbums.addedAt), desc(musicAlbums.id)], 20, 0);
     // The albums this profile played last, newest first.
     const played = db
@@ -191,13 +202,89 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const recentlyPlayed = played.length
       ? albumCards(request, inArray(musicAlbums.id, [...order.keys()]), [asc(musicAlbums.id)], 12, 0).sort((a, b) => order.get(a.id)! - order.get(b.id)!)
       : [];
-    return { enabled: true, albums, artists, tracks, recentlyAdded, recentlyPlayed, radioArtists: radioArtists(request) };
+    const radio = radioProgress(request);
+    return {
+      enabled: true,
+      albums,
+      artists,
+      tracks,
+      recentlyAdded,
+      recentlyPlayed,
+      radio,
+      radioArtists: radio.ready ? radioArtists(request) : [],
+      radioGenres: radio.ready ? radioGenres(request) : [],
+    };
   });
 
   /**
-   * Artists to start a radio from on the overview: the ones this profile plays most, filled up with
-   * others that have albums here (a new profile still gets a row), at most eight.
+   * Whether this profile listened enough for radios of its own: until then the overview says how far
+   * along it is, instead of radios that are a bit of everything.
    */
+  function radioProgress(request: FastifyRequest) {
+    const row = db
+      .select({ plays: sql<number>`coalesce(sum(${musicPlays.count}), 0)`, artists: sql<number>`count(distinct ${musicTracks.artistId})` })
+      .from(musicPlays)
+      .innerJoin(musicTracks, eq(musicTracks.id, musicPlays.trackId))
+      .where(and(eq(musicPlays.userId, request.user!.id), gte(musicPlays.playedAt, Date.now() - RADIO_WINDOW_MS), scope(request, musicTracks.libraryId)))
+      .get();
+    const plays = Number(row?.plays ?? 0);
+    const artists = Number(row?.artists ?? 0);
+    return { ready: plays >= RADIO_MIN_PLAYS && artists >= RADIO_MIN_ARTISTS, plays, artists, needPlays: RADIO_MIN_PLAYS, needArtists: RADIO_MIN_ARTISTS };
+  }
+
+  /**
+   * Genre radios: the genres this profile listens to most (weighted by plays), each with enough tracks
+   * here, with the cover of the album of that genre played most.
+   */
+  function radioGenres(request: FastifyRequest) {
+    const played = db
+      .select({ genre: musicTracks.genre, albumGenre: musicAlbums.genre, albumId: musicTracks.albumId, plays: musicPlays.count })
+      .from(musicPlays)
+      .innerJoin(musicTracks, eq(musicTracks.id, musicPlays.trackId))
+      .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+      .where(and(eq(musicPlays.userId, request.user!.id), gte(musicPlays.playedAt, Date.now() - RADIO_WINDOW_MS), scope(request, musicTracks.libraryId)))
+      .all();
+    const weight = new Map<string, number>();
+    const albumPlays = new Map<string, Map<number, number>>();
+    for (const p of played) {
+      for (const g of genresOf(p.genre ?? p.albumGenre)) {
+        weight.set(g, (weight.get(g) ?? 0) + p.plays);
+        const per = albumPlays.get(g) ?? new Map<number, number>();
+        per.set(p.albumId, (per.get(p.albumId) ?? 0) + p.plays);
+        albumPlays.set(g, per);
+      }
+    }
+    if (!weight.size) return [];
+    const inLibrary = new Map<string, number>();
+    const all = db
+      .select({ genre: musicTracks.genre, albumGenre: musicAlbums.genre })
+      .from(musicTracks)
+      .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+      .where(and(sql`${musicTracks.probeError} is null`, scope(request, musicTracks.libraryId)))
+      .all();
+    for (const t of all) for (const g of genresOf(t.genre ?? t.albumGenre)) if (weight.has(g)) inLibrary.set(g, (inLibrary.get(g) ?? 0) + 1);
+    const top = [...weight.entries()]
+      .filter(([g]) => (inLibrary.get(g) ?? 0) >= GENRE_RADIO_TRACKS)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, GENRE_RADIOS);
+    const albumIds = top.map(([g]) => [...albumPlays.get(g)!.entries()].sort((a, b) => b[1] - a[1])[0]![0]);
+    const covers = new Map(
+      db
+        .select({ id: musicAlbums.id, hasCover: sql<number>`(${musicAlbums.coverFile} is not null or ${musicAlbums.coverTrackId} is not null or ${musicAlbums.fetchedCover} is not null)` })
+        .from(musicAlbums)
+        .where(inArray(musicAlbums.id, albumIds.length ? albumIds : [-1]))
+        .all()
+        .map((a) => [a.id, Boolean(a.hasCover)]),
+    );
+    return top.map(([g], i) => ({
+      genre: g,
+      name: genreName(g),
+      tracks: inLibrary.get(g) ?? 0,
+      cover: covers.get(albumIds[i]!) ? `/api/music/albums/${albumIds[i]}/cover` : null,
+    }));
+  }
+
+  /** Artists to start a radio from on the overview: the ones this profile plays most, at most eight. */
   function radioArtists(request: FastifyRequest) {
     const userId = request.user!.id;
     const own = sql`exists (select 1 from music_albums a where a.artist_id = music_artists.id)`;
@@ -214,16 +301,6 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
     const ids = played.length
       ? db.select({ id: musicArtists.id }).from(musicArtists).where(and(inArray(musicArtists.id, played), own)).all().map((r) => r.id).sort((a, b) => played.indexOf(a) - played.indexOf(b)).slice(0, 8)
       : [];
-    if (ids.length < 8) {
-      const more = db
-        .select({ id: musicArtists.id })
-        .from(musicArtists)
-        .where(and(scope(request, musicArtists.libraryId), own, ids.length ? sql`${musicArtists.id} not in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : undefined))
-        .orderBy(sql`random()`)
-        .limit(8 - ids.length)
-        .all();
-      ids.push(...more.map((r) => r.id));
-    }
     if (!ids.length) return [];
     const favs = favoriteIds(request, 'artist');
     const rows = db
@@ -508,6 +585,8 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       .values({ userId: request.user!.id, trackId: body.data.trackId, count: 1, playedAt: at })
       .onConflictDoUpdate({ target: [musicPlays.userId, musicPlays.trackId], set: { count: sql`${musicPlays.count} + 1`, playedAt: at } })
       .run();
+    // Listening is what new music is found from: let Lidarr get something new while someone listens.
+    ctx.musicDiscovery.afterPlay();
     return { ok: true };
   });
 
@@ -565,14 +644,31 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.post('/api/music/radio', { preHandler: requireUser }, async (request) => {
     const body = radioBody.safeParse(request.body);
     if (!body.success) throw new HttpError(400, 'Invalid request.');
-    const { kind, id, count } = body.data;
+    const { count } = body.data;
     const exclude = new Set(body.data.exclude ?? []);
     const userId = request.user!.id;
 
     let seed: RadioSeed;
     let mbids: string[];
     let first: number | null = null;
-    if (kind === 'track') {
+    if (body.data.kind === 'genre') {
+      // A genre radio: tracks of that genre (and nearby ones), starting with one this profile likes.
+      const genre = genresOf(body.data.genre)[0] ?? body.data.genre.toLowerCase();
+      seed = { artistIds: [], genres: [genre], year: null, similar: new Map() };
+      mbids = [];
+      const rows = db
+        .select({ id: musicTracks.id, genre: musicTracks.genre, albumGenre: musicAlbums.genre, plays: musicPlays.count })
+        .from(musicTracks)
+        .innerJoin(musicAlbums, eq(musicAlbums.id, musicTracks.albumId))
+        .leftJoin(musicPlays, and(eq(musicPlays.trackId, musicTracks.id), eq(musicPlays.userId, userId)))
+        .where(and(sql`${musicTracks.probeError} is null`, scope(request, musicTracks.libraryId)))
+        .all()
+        .filter((r) => genresOf(r.genre ?? r.albumGenre).includes(genre) && !exclude.has(r.id));
+      if (!rows.length && !exclude.size) throw notFound('Genre');
+      const pool = [...rows].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0)).slice(0, 10);
+      if (pool.length) first = pool[Math.floor(Math.random() * pool.length)]!.id;
+    } else if (body.data.kind === 'track') {
+      const { id } = body.data;
       const row = db
         .select({ track: musicTracks, albumGenre: musicAlbums.genre, albumYear: musicAlbums.year, mbid: musicArtists.mbid })
         .from(musicTracks)
@@ -585,6 +681,7 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       mbids = row.mbid ? [row.mbid] : [];
       first = row.track.probeError ? null : row.track.id;
     } else {
+      const { kind, id } = body.data;
       const where =
         kind === 'album'
           ? and(eq(musicTracks.albumId, id), scope(request, musicTracks.libraryId))

@@ -42,6 +42,7 @@ export const nl: Record<string, string> = {
   'Item not found.': 'Item niet gevonden.',
   'Track not found.': 'Nummer niet gevonden.',
   'Album not found.': 'Album niet gevonden.',
+  'Genre not found.': 'Genre niet gevonden.',
   'Artist not found.': 'Artiest niet gevonden.',
   'Cover not found.': 'Hoes niet gevonden.',
   'Backup not found.': 'Back-up niet gevonden.',

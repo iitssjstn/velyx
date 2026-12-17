@@ -7,7 +7,7 @@ import { Cover } from './Music';
 import { Loading, styles } from './ui';
 import { dialog } from '../lib/dialog';
 import { DOWNLOAD_POLL_MS } from '../lib/download';
-import { albumLine, discoveryApi, discoveryTitle, type DiscoveryState, type MusicDiscovery } from '../lib/musicRequests';
+import { albumLine, discoveryApi, discoveryTitle, roundLine, type DiscoveryState, type MusicDiscovery } from '../lib/musicRequests';
 import { errorMessage } from '../lib/connection';
 import { useSession } from '../lib/session';
 import { colors } from '../lib/theme';
@@ -55,6 +55,10 @@ export function MusicDiscoveries() {
     <View style={{ gap: 10 }}>
       <Text style={styles.title} accessibilityRole="header">{t('musicDiscover.title')}</Text>
       <Text style={[styles.muted, { fontSize: 13 }]}>{data.discover === 'auto' ? t('musicDiscover.auto', { perWeek: data.perWeek, sent: data.sentThisWeek }) : t('musicDiscover.suggest')}</Text>
+      {(() => {
+        const line = roundLine(data.lastRound);
+        return line ? <Text style={[styles.muted, { fontSize: 13 }]}>{t(line.key, line.vars)}</Text> : null;
+      })()}
       {data.active ? (
         <View style={{ alignSelf: 'flex-start' }}>
           <SmallButton label={t('musicDiscover.run')} busy={run.isPending} onPress={() => run.mutate()} />

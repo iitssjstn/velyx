@@ -66,6 +66,8 @@ export const music = {
   greetNight: 'Still up?',
   radioForYou: 'Radio for you',
   radioForYouHint: 'Endless music that fits, from your library',
+  radioGenre: '{name} radio',
+  radioNotYet: 'Your radios come once you listened to {needPlays} tracks by {needArtists} different artists, so they fit what you like. So far: {plays} tracks, {artists} artists.',
   radioOf: 'Radio based on {name}',
   openNowPlaying: 'Open the player',
   closeNowPlaying: 'Close the player',

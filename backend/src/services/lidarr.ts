@@ -248,6 +248,15 @@ export class LidarrService {
     this.forget();
   }
 
+  /** The MusicBrainz id of an artist by name, as Lidarr's metadata server knows it (an exact name match only). */
+  async artistMbid(name: string): Promise<string | null> {
+    const parsed = z.array(lookupArtistSchema).max(500).safeParse(await this.saved(`artist/lookup?term=${encodeURIComponent(name)}`));
+    if (!parsed.success) throw new HttpError(502, 'Lidarr returned an unexpected artist response.');
+    const key = (v: string) => v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const hit = parsed.data.find((a) => key(a.artistName) === key(name) && MBID.test(a.foreignArtistId));
+    return hit ? hit.foreignArtistId.toLowerCase() : null;
+  }
+
   /** MusicBrainz ids of every artist Lidarr already has (lowercase). */
   async artistMbids(): Promise<Set<string>> {
     const parsed = artistsSchema.safeParse(await this.saved('artist'));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notOnServer, canAsk, markAsked, requestTone, resultMark, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
+import { notOnServer, canAsk, markAsked, requestTone, resultMark, roundLine, stillOpen, type MusicRequest, type MusicRequestResult } from './musicRequests';
 
 const result = (extra: Partial<MusicRequestResult>): MusicRequestResult => ({ mbid: 'm', artistMbid: 'a', title: 'T', artist: 'A', year: null, type: null, cover: null, here: false, requested: null, ...extra });
 
@@ -44,5 +44,13 @@ describe('music requests', () => {
     expect(requestTone('failed')).toBe('bad');
     expect(requestTone('waiting')).toBe('wait');
     expect(requestTone('declined')).toBe('bad');
+  });
+
+  it('describes the last round of new music', () => {
+    expect(roundLine(null)).toBeNull();
+    const at = new Date(2026, 11, 17, 14, 5).getTime();
+    expect(roundLine({ at, seeds: 4, found: 3, sent: 1, note: null })).toMatchObject({ key: 'musicConnections.round.done', vars: { found: 3, sent: 1 } });
+    expect(roundLine({ at, seeds: 0, found: 0, sent: 0, note: 'no-seeds' })?.key).toBe('musicConnections.round.no-seeds');
+    expect(roundLine({ at, seeds: 4, found: 0, sent: 0, note: 'week-limit' })?.key).toBe('musicConnections.round.week-limit');
   });
 });
