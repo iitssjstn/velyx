@@ -538,3 +538,24 @@ describe('playing at home over the home network', () => {
     }
   });
 });
+
+describe('music on the cast player', () => {
+  it('knows a music track from its customData, and nothing else', async () => {
+    const { musicOf, musicWords, nextLine } = await import('../web/cast/music.js');
+    const music = musicOf({ vidalune: { kind: 'music', title: 'Neon Tides', artist: 'Lunar Avenue', album: 'Neon Tides', cover: 'https://x.media.vidalune.com/api/music/albums/1/cover?cast=t', next: { title: 'Paper Satellites', artist: 'Lunar Avenue' } } });
+    expect(music).toMatchObject({ title: 'Neon Tides', artist: 'Lunar Avenue', cover: expect.stringMatching(/^https:/) });
+    expect(nextLine(music, musicWords('nl-NL'))).toBe('Volgende: Paper Satellites · Lunar Avenue');
+    expect(musicWords('en').nowPlaying).toBe('Now playing');
+    expect(musicOf({ vidalune: { fileId: 3 } })).toBeNull();
+    expect(musicOf(null)).toBeNull();
+    // Only an https cover is shown.
+    expect(musicOf({ vidalune: { kind: 'music', title: 'x', cover: 'javascript:alert(1)' } })?.cover).toBe('');
+  });
+
+  it('has its own screen on the page and the receiver uses it', () => {
+    const page = fs.readFileSync(new URL('../web/cast/index.html', import.meta.url), 'utf8');
+    const receiver = fs.readFileSync(new URL('../web/cast/receiver.js', import.meta.url), 'utf8');
+    for (const id of ['music', 'music-cover', 'music-title', 'music-artist', 'music-played', 'music-next']) expect(page).toContain(`id="${id}"`);
+    expect(receiver).toContain("from './music.js'");
+  });
+});

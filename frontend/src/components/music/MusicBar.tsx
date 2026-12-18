@@ -6,6 +6,7 @@ import { trackTime } from '../../lib/music';
 import { inMusicSection, useOptionalMusicPlayer, type MusicPlayer } from '../../lib/music-player';
 import { Cover } from './Cover';
 import { NowPlaying } from './NowPlaying';
+import { DeviceButton, PlayingOn } from './Devices';
 
 const round = 'grid place-items-center rounded-full transition-colors disabled:opacity-40';
 
@@ -92,6 +93,7 @@ function Bar({ player }: { player: MusicPlayer }) {
               {' · '}
               <Link to={`/music/albums/${track.albumId}`} className="hover:text-ink hover:underline">{track.album}</Link>
             </p>
+            <PlayingOn player={player} />
             {player.error && <p role="alert" className="truncate text-xs text-danger">{player.error}</p>}
           </div>
 
@@ -112,6 +114,7 @@ function Bar({ player }: { player: MusicPlayer }) {
               {player.muted || player.volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             </button>
             <input type="range" min={0} max={1} step={0.05} value={player.muted ? 0 : player.volume} onChange={(event) => player.setVolume(Number(event.target.value))} aria-label={t('music.volume')} className="hidden w-24 accent-[var(--color-accent)] md:block" />
+            <DeviceButton player={player} />
             <button type="button" onClick={() => setQueueOpen((open) => !open)} aria-pressed={queueOpen} aria-label={t('music.queue')} title={t('music.queue')} className={`${round} size-9 ${queueOpen ? 'text-accent' : 'text-muted hover:text-ink'}`}><ListMusic className="size-[1.1rem]" /></button>
             <button type="button" onClick={() => { setQueueOpen(false); player.stop(); }} aria-label={t('music.stop')} title={t('music.stop')} className={`${round} hidden size-9 text-muted hover:text-ink sm:grid`}><X className="size-4" /></button>
           </div>

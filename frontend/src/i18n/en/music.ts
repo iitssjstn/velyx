@@ -82,4 +82,16 @@ export const music = {
   radioEmpty: 'There is no other music in the library to play yet.',
   autoplayOn: 'Keep playing similar music: on',
   autoplayOff: 'Keep playing similar music: off',
+  remote: {
+    devices: 'Play on',
+    thisDevice: 'This browser',
+    playingOn: 'Playing on {name}',
+    controlling: 'Controlling {name}',
+    browserOn: '{browser} on {os}',
+    tapToPlay: 'Music was sent here. Press play to start it.',
+    chromecast: 'Cast to a Chromecast',
+    castStop: 'Tap to play in this browser again',
+    noOthers: 'Open Vidalune on your phone, TV or another computer to play there.',
+    idle: 'Nothing playing',
+  },
 };

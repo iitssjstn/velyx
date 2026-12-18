@@ -132,6 +132,7 @@ export interface MusicPlayback {
   direct: boolean;
   streamUrl: string;
   durationSec: number | null;
+  serverId?: string | null;
   directPlayback?: { endpoints: Array<{ type: 'lan' | 'public'; url: string }>; atHome: boolean; token: string };
 }
 

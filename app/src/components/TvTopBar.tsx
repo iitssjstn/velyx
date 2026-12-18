@@ -8,7 +8,7 @@ import { colors, radius } from '../lib/theme';
 import { hiddenTab, overHero } from '../lib/tvHome';
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
-const ICONS: Record<string, IconName> = { home: 'home', movies: 'film', shows: 'tv', genres: 'tag', search: 'search', account: 'user' };
+const ICONS: Record<string, IconName> = { home: 'home', movies: 'film', shows: 'tv', genres: 'tag', tvmusic: 'music', search: 'search', account: 'user' };
 
 function Item({ label, active, onPress, children }: { label: string; active: boolean; onPress: () => void; children: (color: string) => ReactNode }) {
   const [focused, setFocused] = useState(false);

@@ -192,5 +192,9 @@ describe('the address a browser uses for Sonarr or Radarr', () => {
     expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' })).toBe('https://sonarr.example.com');
     expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: '' })).toBe('http://sonarr:8989');
     expect(arrOpensAt({ url: 'http://sonarr:8989' })).toBe('http://sonarr:8989');
+    // What the server says wins; null (a container name it cannot turn into an address): no button.
+    expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: '', opensAt: 'http://192.168.1.10:8989' })).toBe('http://192.168.1.10:8989');
+    expect(arrOpensAt({ url: 'http://sonarr:8989', webUrl: '', opensAt: null })).toBeNull();
+    expect(arrOpensAt({ url: '' })).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ export const arr: Messages['arr'] = {
   webUrl: 'Adres in de browser (optioneel)',
   webUrlPlaceholder: 'https://sonarr.voorbeeld.nl',
   webUrlHint: "Alleen nodig als je browser hem op een ander adres bereikt dan Vidalune, bijvoorbeeld als Vidalune een containernaam gebruikt. Wordt gebruikt voor de knoppen Openen en de link op de pagina van een titel.",
+  webUrlNeeded: 'Vidalune bereikt {name} via een naam die je browser niet kent (een containernaam). Vul hierboven het adres in de browser in, bijvoorbeeld http://192.168.1.10:8989, zodat Openen en de link op de pagina van een titel werken.',
   apiKey: 'API-sleutel',
   keyKept: 'Opgeslagen; laat leeg om hem te behouden',
   keyPrivacy: 'De API-sleutel wordt op deze server bewaard en nooit teruggestuurd naar de browser.',

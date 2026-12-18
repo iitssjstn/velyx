@@ -83,4 +83,16 @@ export const music: Messages['music'] = {
   radioEmpty: 'Er staat nog geen andere muziek in de bibliotheek om te spelen.',
   autoplayOn: 'Vergelijkbare muziek blijven spelen: aan',
   autoplayOff: 'Vergelijkbare muziek blijven spelen: uit',
+  remote: {
+    devices: 'Afspelen op',
+    thisDevice: 'Deze browser',
+    playingOn: 'Speelt op {name}',
+    controlling: 'Je bestuurt {name}',
+    browserOn: '{browser} op {os}',
+    tapToPlay: 'De muziek is hierheen gestuurd. Druk op afspelen om te beginnen.',
+    chromecast: 'Casten naar een Chromecast',
+    castStop: 'Tik om weer in deze browser af te spelen',
+    noOthers: 'Open Vidalune op je telefoon, tv of een andere computer om daar te spelen.',
+    idle: 'Speelt niets',
+  },
 };

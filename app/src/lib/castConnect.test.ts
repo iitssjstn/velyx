@@ -62,4 +62,16 @@ describe('casting into the Vidalune app on a Google TV (Cast Connect)', () => {
     expect(castGiven({ sub: '-' })).toEqual({ subtitleKey: null, offset: 0 });
     expect(castGiven({ audio: 'x', o: 'y' })).toEqual({ offset: 0 });
   });
+
+  it('asks the phone or browser that cast music for its queue, on this server or after opening the other', () => {
+    const load = (vidalune: object) => ({ customData: JSON.stringify({ vidalune }), currentTime: 0, activeTrackIds: [] });
+    expect(castConnectRoute(load({ kind: 'music', serverId: 's1', device: 'abcdefgh1234' }), 's1')).toBe('/music/player?from=abcdefgh1234');
+    const other = castConnectRoute(load({ kind: 'music', serverId: 's2', device: 'abcdefgh1234' }), 's1')!;
+    expect(other).toBe(`/cloud?server=s2&then=${encodeURIComponent('/music/player?from=abcdefgh1234')}`);
+    expect(castThen('/music/player?from=abcdefgh1234')).toBe('/music/player?from=abcdefgh1234');
+    expect(castThen('/music/player?from=a/../b')).toBeNull();
+    expect(castConnectRoute(load({ kind: 'music', serverId: 's1', device: 'x y' }), 's1')).toBeNull();
+    expect(castConnectRoute(load({ kind: 'music', device: 'abcdefgh1234' }), 's1')).toBeNull();
+  });
 });
+

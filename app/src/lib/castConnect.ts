@@ -19,9 +19,13 @@ interface Sent {
   offset?: unknown;
   audioIndex?: unknown;
   subtitleKey?: unknown;
+  kind?: unknown;
+  /** Music: the sender's own id in the list of devices (it hands its queue over to this TV). */
+  device?: unknown;
 }
 
 const PLAY = /^\/play\/(movie|episode)\/\d+(\?[\w=&.-]*)?$/;
+const MUSIC = /^\/music\/player\?from=[A-Za-z0-9_-]{8,64}$/;
 
 /**
  * Where the app goes for a cast: the player on the title (at the sender's position, with its
@@ -34,6 +38,15 @@ export function castConnectRoute(load: CastConnectLoad, serverId: string | null,
     sent = (JSON.parse(load.customData ?? 'null') as { vidalune?: Sent } | null)?.vidalune;
   } catch {
     return null;
+  }
+  // Music from a phone or browser: this TV asks that device for its queue (the list of devices),
+  // and plays on from there in its own music player.
+  if (sent?.kind === 'music') {
+    const device = typeof sent.device === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(sent.device) ? sent.device : null;
+    const server = typeof sent.serverId === 'string' && sent.serverId ? sent.serverId : null;
+    if (!device || !server) return null;
+    const music = `/music/player?from=${device}`;
+    return server === serverId ? music : `/cloud?server=${encodeURIComponent(server)}&then=${encodeURIComponent(music)}`;
   }
   const kind = sent?.title?.kind;
   const id = sent?.title?.id;
@@ -57,7 +70,7 @@ export function castConnectRoute(load: CastConnectLoad, serverId: string | null,
 
 /** The player route to go to after opening a server for a cast; null for anything else. */
 export function castThen(then: string | undefined): string | null {
-  return then && PLAY.test(then) ? then : null;
+  return then && (PLAY.test(then) || MUSIC.test(then)) ? then : null;
 }
 
 /** The subtitles a cast numbers (track i + 1 is subtitle i): text subtitles of the file, as the server lists them for casting. */

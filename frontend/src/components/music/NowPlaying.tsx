@@ -4,6 +4,7 @@ import { ChevronDown, Infinity as KeepPlaying, LoaderCircle, Pause, Play, Radio,
 import { useT } from '../../i18n';
 import { trackTime } from '../../lib/music';
 import type { MusicPlayer } from '../../lib/music-player';
+import { DeviceButton, PlayingOn } from './Devices';
 import { Cover } from './Cover';
 import { FavoriteToggle } from './FavoriteToggle';
 
@@ -67,10 +68,14 @@ export function NowPlaying({ player, onClose }: { player: MusicPlayer; onClose: 
           <div className="min-w-0 text-center">
             <p className="text-[0.7rem] font-semibold tracking-widest text-muted uppercase">{player.radio ? t('music.radio') : t('music.nowPlaying')}</p>
             <Link to={`/music/albums/${track.albumId}`} onClick={close} className="block truncate text-sm font-semibold hover:underline">{track.album}</Link>
+            <PlayingOn player={player} className="justify-center" />
           </div>
+          <div className="flex items-center gap-1">
+          <DeviceButton player={player} size="size-10" up={false} />
           <button type="button" onClick={() => { player.stop(); close(); }} aria-label={t('music.stop')} title={t('music.stop')} className={`${round} size-10 text-muted hover:bg-raised/70 hover:text-ink`}>
             <X className="size-5" />
           </button>
+          </div>
         </header>
 
         <div className="mt-6 grid min-h-0 flex-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
