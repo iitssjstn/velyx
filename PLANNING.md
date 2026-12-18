@@ -2608,6 +2608,19 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Versie 0.20.54 in alle `package.json`'s, `app/app.json` (versionCode 20054) en beide lockfiles. Alleen de app
   verandert, dus de release bouwt de APK en het `.aab`.
 
+## Versie 0.20.55 (muziekoverzicht op de tv: nette focusrand, rij in het midden)
+
+- 0.20.54: PR #245 gemerged 18 dec door de eigenaar; release `v0.20.54` compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`).
+- **Focusrand en schuiven op het muziekoverzicht van de tv** (eigenaar 18 dec, twee foto's: "De paarse ring erom heen is
+  niet heel netjes en als je naar beneden gaat doet hij niet die rij netjes in het midden zetten"). Rand: hoes, rand en
+  optillen hadden verschillende hoeken (hoes klein, rand bij de radio groot) en de hoes werd op Android niet mee afgerond;
+  nu één hoek voor hoes, rand en optillen (`TILE_CORNER`, ook op het plaatje zelf), en de radiotegels zonder tweede
+  schaduw. Schuiven: Vidalune schuift het overzicht zelf zodat de rij met de focus (met kop) in het midden staat
+  (`rowScroll`, `scrollsChildToFocus` uit, zoals de persoonspagina); rijen met ruimte boven en onder voor het optillen en
+  de gloed. Op de tv te bekijken.
+- Versie 0.20.55 in alle `package.json`'s, `app/app.json` (versionCode 20055) en beide lockfiles. Alleen de app verandert,
+  dus de release bouwt de APK en het `.aab`.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

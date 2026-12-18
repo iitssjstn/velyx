@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, router, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -11,6 +11,7 @@ import { albumGrid, musicApi, musicGreeting, quickPicks, tvMusicLayout, type Mus
 import { RequestResults } from '../../components/RequestResults';
 import { useSession } from '../../lib/session';
 import { musicRequestsApi } from '../../lib/musicRequests';
+import { rowScroll } from '../../lib/tvHome';
 import { colors, radius } from '../../lib/theme';
 
 type Tab = 'overview' | 'albums' | 'artists' | 'genres' | 'tracks' | 'favorites' | 'requests';
@@ -34,6 +35,29 @@ export default function Music() {
   const grid = albumGrid(width);
   const tv = Platform.isTV ? tvMusicLayout(width) : null;
   const shelf = tv ? tv.shelf : grid.shelfWidth;
+  // TV: Vidalune scrolls the overview itself, so the row with the focus (with its heading) sits in the
+  // middle of the screen in one move, instead of Android nudging it just into view at the bottom.
+  const scroll = useRef<ScrollView>(null);
+  const visible = useRef(0);
+  const rows = useRef(new Map<string, { y: number; h: number }>());
+  const active = useRef<string | null>(null);
+  const place = (key: string) => {
+    const r = rows.current.get(key);
+    if (r) scroll.current?.scrollTo({ y: rowScroll(r.y, r.h, visible.current), animated: true });
+  };
+  const row = (key: string): RowPlace =>
+    tv
+      ? {
+          onLayout: (y: number, h: number) => {
+            rows.current.set(key, { y, h });
+            if (active.current === key) place(key);
+          },
+          onFocus: () => {
+            active.current = key;
+            place(key);
+          },
+        }
+      : {};
 
   return (
     <View style={styles.screen}>
@@ -100,9 +124,14 @@ export default function Music() {
         ) : q ? (
           <SearchResults q={q} grid={grid} canRequest={canRequest} />
         ) : tab === 'overview' ? (
-          <ScrollView contentContainerStyle={{ paddingVertical: 12, gap: 20 }}>
+          <ScrollView
+            ref={scroll}
+            scrollsChildToFocus={tv ? false : undefined}
+            onLayout={(e) => (visible.current = e.nativeEvent.layout.height)}
+            contentContainerStyle={{ paddingVertical: 12, paddingBottom: tv ? 120 : 12, gap: 20 }}
+          >
             <Text style={{ color: colors.ink, fontSize: 24, fontWeight: '800', paddingHorizontal: 16 }}>{t(musicGreeting(new Date().getHours()))}</Text>
-            <QuickPicks albums={quickPicks(overview.data.recentlyPlayed, overview.data.recentlyAdded)} width={width} tile={tv?.pick} />
+            <QuickPicks albums={quickPicks(overview.data.recentlyPlayed, overview.data.recentlyAdded)} width={width} tile={tv?.pick} {...row('picks')} />
             {overview.data.radio && !overview.data.radio.ready ? (
               <View style={{ gap: 4, paddingHorizontal: 16 }}>
                 <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700' }}>{t('music.radioForYou')}</Text>
@@ -110,21 +139,21 @@ export default function Music() {
               </View>
             ) : null}
             {overview.data.radioArtists?.length || overview.data.radioGenres?.length ? (
-              <View style={{ gap: 4 }}>
+              <View style={{ gap: 4 }} onLayout={(e) => row('radio').onLayout?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
                 <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 }}>{t('music.radioForYou')}</Text>
                 <Text style={[styles.muted, { paddingHorizontal: 16, marginBottom: 6 }]}>{t('music.radioForYouHint')}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: tv ? TV_ROW_TOP : 0, paddingBottom: tv ? TV_ROW_BOTTOM : 0, gap: tv ? 20 : 12 }}>
                   {(overview.data.radioGenres ?? []).map((g) => (
-                    <RadioTile key={`g-${g.genre}`} genre={g} width={shelf} />
+                    <RadioTile key={`g-${g.genre}`} genre={g} width={shelf} onFocus={row('radio').onFocus} />
                   ))}
                   {(overview.data.radioArtists ?? []).map((a) => (
-                    <RadioTile key={a.id} artist={a} width={shelf} />
+                    <RadioTile key={a.id} artist={a} width={shelf} onFocus={row('radio').onFocus} />
                   ))}
                 </ScrollView>
               </View>
             ) : null}
-            <AlbumShelf title={t('music.recentlyPlayed')} albums={overview.data.recentlyPlayed} width={shelf} />
-            <AlbumShelf title={t('music.recentlyAdded')} albums={overview.data.recentlyAdded} width={shelf} />
+            <AlbumShelf title={t('music.recentlyPlayed')} albums={overview.data.recentlyPlayed} width={shelf} {...row('played')} />
+            <AlbumShelf title={t('music.recentlyAdded')} albums={overview.data.recentlyAdded} width={shelf} {...row('added')} />
           </ScrollView>
         ) : tab === 'albums' ? (
           <AlbumList key={sort} grid={grid} queryKey={['albums', sort]} load={(offset) => music.albums({ sort, limit: PAGE, offset })} />
@@ -247,13 +276,18 @@ function TrackList({ queryKey, load }: { queryKey: unknown[]; load: (offset: num
  * The quick picks: two columns of wide tiles (what was played last, then what came in). On a TV one row of
  * large covers instead, with room below for the glow of the cover that has the focus.
  */
-function QuickPicks({ albums, width, tile: tvTile }: { albums: MusicAlbumCard[]; width: number; tile?: number }) {
+function QuickPicks({ albums, width, tile: tvTile, onLayout, onFocus }: { albums: MusicAlbumCard[]; width: number; tile?: number } & RowPlace) {
   if (!albums.length) return null;
   if (tvTile) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 20 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onLayout={(e) => onLayout?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: TV_ROW_TOP, paddingBottom: TV_ROW_BOTTOM, gap: 20 }}
+      >
         {albums.map((a) => (
-          <AlbumTile key={a.id} album={a} width={tvTile} />
+          <AlbumTile key={a.id} album={a} width={tvTile} onFocus={onFocus} />
         ))}
       </ScrollView>
     );
@@ -268,14 +302,21 @@ function QuickPicks({ albums, width, tile: tvTile }: { albums: MusicAlbumCard[];
   );
 }
 
-function AlbumShelf({ title, albums, width }: { title: string; albums: MusicAlbumCard[]; width: number }) {
+/** TV: room above a row for the cover that rises, and below it for its glow. */
+const TV_ROW_TOP = 12;
+const TV_ROW_BOTTOM = 24;
+
+/** Where a row sits in the overview, and its focus, so the TV can centre it. */
+type RowPlace = { onLayout?: (y: number, h: number) => void; onFocus?: () => void };
+
+function AlbumShelf({ title, albums, width, onLayout, onFocus }: { title: string; albums: MusicAlbumCard[]; width: number } & RowPlace) {
   if (!albums.length) return null;
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 10 }} onLayout={(e) => onLayout?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
       <Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 }}>{title}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Platform.isTV ? 12 : 0, gap: Platform.isTV ? 20 : 12 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: Platform.isTV ? TV_ROW_TOP : 0, paddingBottom: Platform.isTV ? TV_ROW_BOTTOM : 0, gap: Platform.isTV ? 20 : 12 }}>
         {albums.map((a) => (
-          <AlbumTile key={a.id} album={a} width={width} />
+          <AlbumTile key={a.id} album={a} width={width} onFocus={onFocus} />
         ))}
       </ScrollView>
     </View>
