@@ -9,6 +9,7 @@ export const arr = {
   webUrl: 'Address in the browser (optional)',
   webUrlPlaceholder: 'https://sonarr.example.com',
   webUrlHint: "Only needed when your browser reaches it at another address than Vidalune does, for example when Vidalune uses a container name. Used for the Open buttons and the link on a title's page.",
+  webUrlNeeded: "Vidalune reaches {name} by a name your browser does not know (a container name). Enter the address in the browser above, for example http://192.168.1.10:8989, so Open and the link on a title's page work.",
   apiKey: 'API key',
   keyKept: 'Saved; leave empty to keep it',
   keyPrivacy: 'The API key is stored on this server and is never returned to the browser.',

@@ -13,9 +13,9 @@ const linkParams = z.object({ type: z.enum(['movie', 'show']), id: z.string() })
 const removeQuery = z.object({ deleteFiles: z.enum(['true', 'false']).default('false') });
 
 export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
-  app.get('/api/admin/arr', { preHandler: requireAdmin }, async () => ({
-    sonarr: ctx.arr.safeConfig('sonarr'),
-    radarr: ctx.arr.safeConfig('radarr'),
+  app.get('/api/admin/arr', { preHandler: requireAdmin }, async (request) => ({
+    sonarr: ctx.arr.safeConfig('sonarr', request.hostname),
+    radarr: ctx.arr.safeConfig('radarr', request.hostname),
   }));
 
   app.put<{ Params: { service: string } }>('/api/admin/arr/:service', { preHandler: requireAdmin }, async (request) => {
@@ -37,13 +37,13 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     const { version } = await ctx.arr.test(service, url, apiKey);
     save(service, url, apiKey, webUrl);
     ctx.audit.record('settings.updated', { actor: request.user, ip: request.ip, detail: `${service} connected at ${url}${webUrl ? `, opened at ${webUrl}` : ''}` });
-    return { url, hasKey: true, webUrl, version };
+    return { url, hasKey: true, webUrl, opensAt: ctx.arr.browserUrl(service, request.hostname), version };
   });
 
   app.post<{ Params: { service: string } }>('/api/admin/arr/:service/test', { preHandler: requireAdmin }, async (request) => {
     const service = serviceParam.parse(request.params.service) as ArrServiceName;
     const { version } = await ctx.arr.testSaved(service);
-    return { ...ctx.arr.safeConfig(service), version, connected: true };
+    return { ...ctx.arr.safeConfig(service, request.hostname), version, connected: true };
   });
 
   /**
@@ -61,7 +61,7 @@ export async function arrRoutes(app: FastifyInstance, ctx: AppContext): Promise<
     if (!ids) throw new HttpError(404, params.type === 'movie' ? 'Movie not found.' : 'Show not found.');
     if (!ctx.arr.configured(service)) return { service, url: null };
     try {
-      return { service, url: await ctx.arr.pageOf(service, ids) };
+      return { service, url: await ctx.arr.pageOf(service, ids, request.hostname) };
     } catch {
       return { service, url: null };
     }

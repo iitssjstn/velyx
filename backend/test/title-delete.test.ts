@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addLibrary, createTestEnv, createUser, setupAdmin, touch, type TestEnv } from './helpers.js';
 import { episodes, mediaFiles, movies, seerrRequests, shows, users } from '../src/db/schema.js';
+import { browserBase, isContainerHost } from '../src/services/arr.js';
 
 const KEY = 'arr-api-key-1234567890';
 let env: TestEnv;
@@ -24,7 +25,7 @@ const fakeArr = async (input: string, init?: RequestInit) => {
     if (url.pathname === '/api/v1/movie/949') return Response.json({ id: 949, title: 'Heat', mediaInfo: { id: 77, status: 5, requests: [{ id: 12, status: 2 }] } });
     return new Response(null, { status: method === 'DELETE' ? 204 : 404 });
   }
-  if (url.host !== 'arr.local:8989') throw new Error('network disabled in tests');
+  if (url.host !== 'arr.local:8989' && url.host !== 'sonarr:8989') throw new Error('network disabled in tests');
   calls.push({ method, path: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
   if (url.pathname.endsWith('/system/status')) return Response.json({ version: '4.0.0' });
   if (arrDown) return new Response(null, { status: 500 });
@@ -213,6 +214,32 @@ describe('the page of a title in Sonarr or Radarr', () => {
     expect((await link('show', reacher().id)).json().url).toBe('http://arr.local:8989/sonarr/series/reacher');
     const bad = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr', webUrl: 'javascript:alert(1)' } });
     expect(bad.statusCode).toBe(400);
+  });
+
+  it('never links to a container name: uses the host the browser reached Vidalune at, or gives no link', async () => {
+    const saved = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin, host: '192.168.1.10:32400' }, payload: { url: 'http://sonarr:8989', apiKey: KEY } });
+    expect(saved.json()).toMatchObject({ url: 'http://sonarr:8989', opensAt: 'http://192.168.1.10:8989' });
+    const at = (host: string) => env.app.inject({ url: `/api/admin/arr/link/show/${reacher().id}`, headers: { cookie: admin, host } });
+    expect((await at('192.168.1.10:32400')).json().url).toBe('http://192.168.1.10:8989/series/reacher');
+    expect((await at('nas:32400')).json().url).toBe('http://nas:8989/series/reacher');
+    // Through vidalune.com the host says nothing about the home network: no link instead of a broken one.
+    expect((await at('app.vidalune.com')).json().url).toBeNull();
+    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin, host: 'app.vidalune.com' } })).json().sonarr.opensAt).toBeNull();
+    // An address for the browser always wins.
+    await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' } });
+    expect((await at('app.vidalune.com')).json().url).toBe('https://sonarr.example.com/series/reacher');
+  });
+
+  it('knows a container name from an address a browser can open', () => {
+    expect(isContainerHost('sonarr')).toBe(true);
+    for (const host of ['localhost', 'arr.local', '192.168.1.10', '[::1]', 'sonarr.example.com']) expect(isContainerHost(host)).toBe(false);
+    expect(browserBase({ url: 'http://arr.local:8989' }, 'app.vidalune.com')).toBe('http://arr.local:8989');
+    expect(browserBase({ url: 'http://radarr:7878/radarr' }, '10.0.0.5')).toBe('http://10.0.0.5:7878/radarr');
+    expect(browserBase({ url: 'http://sonarr:8989' }, '[fd00::1]')).toBe('http://[fd00::1]:8989');
+    expect(browserBase({ url: 'http://sonarr:8989' }, 'x.media.vidalune.com')).toBeNull();
+    expect(browserBase({ url: 'http://sonarr:8989' }, null)).toBeNull();
+    expect(browserBase({ url: 'http://sonarr:8989' }, 'bad host/')).toBeNull();
+    expect(browserBase({ url: '' }, '10.0.0.5')).toBeNull();
   });
 
   it('gives no link without Sonarr, for a title Sonarr does not have, or when Sonarr does not answer', async () => {

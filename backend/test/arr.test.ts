@@ -46,12 +46,12 @@ describe('Sonarr and Radarr integration', () => {
     expect((await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: viewer.cookie }, payload: { url: 'http://arr.local:8989/sonarr', apiKey: SONARR_KEY } })).statusCode).toBe(403);
     const wrong = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr', apiKey: RADARR_KEY } });
     expect(wrong.statusCode).toBe(502);
-    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr).toEqual({ url: '', hasKey: false, webUrl: '' });
+    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr).toEqual({ url: '', hasKey: false, webUrl: '', opensAt: null });
 
     const saved = await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: 'http://arr.local:8989/sonarr/', apiKey: SONARR_KEY } });
-    expect(saved.json()).toEqual({ url: 'http://arr.local:8989/sonarr', hasKey: true, webUrl: '', version: '4.0.0' });
+    expect(saved.json()).toEqual({ url: 'http://arr.local:8989/sonarr', hasKey: true, webUrl: '', opensAt: 'http://arr.local:8989/sonarr', version: '4.0.0' });
     const shown = await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } });
-    expect(shown.json().sonarr).toEqual({ url: 'http://arr.local:8989/sonarr', hasKey: true, webUrl: '' });
+    expect(shown.json().sonarr).toEqual({ url: 'http://arr.local:8989/sonarr', hasKey: true, webUrl: '', opensAt: 'http://arr.local:8989/sonarr' });
     expect(shown.body).not.toContain(SONARR_KEY);
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/sonarr/api/v3/system/status', key: RADARR_KEY });
     // Without a key, the saved one only goes to the same address.
@@ -90,6 +90,6 @@ describe('Sonarr and Radarr integration', () => {
     await env.app.inject({ method: 'PUT', url: '/api/admin/arr/sonarr', headers: { cookie: admin }, payload: { url: '' } });
     expect((await env.app.inject({ url: '/api/admin/arr/sonarr/items', headers: { cookie: admin } })).statusCode).toBe(409);
     expect((await env.app.inject({ method: 'DELETE', url: '/api/admin/arr/sonarr/items/4', headers: { cookie: admin } })).statusCode).toBe(409);
-    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr).toEqual({ url: '', hasKey: false, webUrl: '' });
+    expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr).toEqual({ url: '', hasKey: false, webUrl: '', opensAt: null });
   });
 });

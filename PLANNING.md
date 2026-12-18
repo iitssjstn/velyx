@@ -2558,11 +2558,29 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `serverId` mee in `/api/music/tracks/:id/playback`.
 - Tests: backend `music-remote.test.ts` (8), website `musicRemote.test.ts`, `musicCastMedia.test.ts`,
   `Devices.test.tsx`, app `musicRemote.test.ts`, `musicCastMedia.test.ts`, `castConnect.test.ts`, cloud
-  `cast-player.test.ts` (muziekscherm). Backend 921, frontend 593, cloud 256, app 594 tests; typechecks en lint (0 fouten, 4 bekende
+  `cast-player.test.ts` (muziekscherm). Backend 921 (923 met PR #243), frontend 593, cloud 256, app 594 tests; typechecks en lint (0 fouten, 4 bekende
   waarschuwingen) slagen. Niet op een echte tv, Chromecast of tweede apparaat getest: op website, telefoon en tv te
   bekijken (muziek verplaatsen, besturen, casten, tab Muziek).
 - Versie 0.20.53 in alle `package.json`'s, `app/app.json` (versionCode 20053) en beide lockfiles. Server, website, app en
   accountservice (tv-speler) veranderen. Na de release: server, accountservice en app bijwerken.
+- Eigenaar (18 dec): "Voeg de 2 PR's bij elkaar": PR #243 (Sonarr-/Radarr-link, andere thread) samengevoegd in PR #242;
+  één release 0.20.53. PR #243 gesloten.
+
+### Ook in 0.20.53: Sonarr- en Radarr-link nooit naar een containernaam (PR #243, samengevoegd in PR #242)
+
+- Eigenaar (18 dec, screenshot van het ⋯-menu van The Good Doctor): "Openen in Sonarr" ging naar
+  `http://sonarr:8989/series/the-good-doctor`, het adres waarmee Vidalune Sonarr in Docker bereikt; een browser kent
+  die containernaam niet. Het veld "Adres in de browser" (0.20.47) was leeg.
+- Nu (`browserBase` in `backend/src/services/arr.ts`): is "Adres in de browser" leeg en is het adres van Sonarr/Radarr
+  een kale naam zonder punt (`isContainerHost`), dan gebruiken de link en de knop Openen het adres waarmee de browser
+  Vidalune zelf opende, met de poort van Sonarr/Radarr (thuis `http://192.168.1.10:32400` → `http://192.168.1.10:8989`).
+  Via vidalune.com (relay, app.vidalune.com) zegt dat niets over het thuisnetwerk: dan geen link in plaats van een
+  kapotte. Een ingevuld "Adres in de browser" gaat altijd voor. `/api/admin/arr` geeft `opensAt` mee; Beheer >
+  Koppelingen (website en app) verbergt dan Openen en vraagt om het adres in de browser.
+- Tests: backend (`title-delete.test.ts`: link via het adres van de browser, niets via vidalune.com, ingevuld adres
+  wint; `isContainerHost`/`browserBase`), `arr.test.ts` (`opensAt`), website `ArrSettings.test.tsx`, app
+  `adminSettings.test.ts`. App 578, frontend 573 tests; typechecks slagen.
+
 
 ## Versie 0.19.11
 

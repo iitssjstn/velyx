@@ -43,6 +43,8 @@ export interface ServiceConfig {
   version?: string | null;
   /** Sonarr and Radarr: where a browser reaches it, when that differs from `url`. */
   webUrl?: string;
+  /** Sonarr and Radarr: where the server says Open goes; null when it cannot tell (a container name). */
+  opensAt?: string | null;
 }
 
 export interface ArrItem {
@@ -142,9 +144,10 @@ export function arrBody(url: string, apiKey: string, webUrl: string): { url: str
   return { ...serviceBody(url, apiKey), webUrl: webUrl.trim() };
 }
 
-/** Where Open goes: the browser address when one is set. */
-export function arrOpensAt(config: { url: string; webUrl?: string }): string {
-  return config.webUrl || config.url;
+/** Where Open goes: what the server says, else the browser address when one is set; null: no button. */
+export function arrOpensAt(config: { url: string; webUrl?: string; opensAt?: string | null }): string | null {
+  if (config.opensAt !== undefined) return config.opensAt;
+  return config.webUrl || config.url || null;
 }
 
 /** Saving needs an address, and a key unless one is saved already. */
