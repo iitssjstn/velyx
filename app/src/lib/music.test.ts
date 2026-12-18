@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appendRadio, genreHref, genresIn, musicGreeting, queuedIds, quickPicks, wantsMore, albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
+import { appendRadio, genreHref, genresIn, musicGreeting, queuedIds, quickPicks, wantsMore, albumFrom, albumGrid, countsAsPlayed, cycleRepeat, discGroups, emptyQueue, enqueue, musicApi, NoMusicEndpointError, nextIndex, previousRestarts, trackSource, playList, previousIndex, qualityLabel, removeAt, tvMusicLayout, toggleShuffle, trackTime, type MusicAlbumCard, type MusicPlayback, type MusicTrack } from './music';
 import { createApi } from './api';
 
 const track = (id: number, extra: Partial<MusicTrack> = {}): MusicTrack => ({
@@ -175,6 +175,16 @@ describe('album grid', () => {
     expect(albumGrid(1280).columns).toBe(5);
     expect(albumGrid(390).shelfWidth).toBe(148);
     expect(albumGrid(1280).shelfWidth).toBe(180);
+  });
+});
+
+describe('music overview on a TV', () => {
+  it('large covers for the quick picks, smaller ones on the shelves, five picks visible on a 960 wide TV', () => {
+    const tv = tvMusicLayout(960);
+    expect(tv.pick).toBe(192);
+    expect(tv.shelf).toBe(154);
+    expect(tv.pick).toBeGreaterThan(tv.shelf);
+    expect(tvMusicLayout(400).pick).toBe(160);
   });
 });
 

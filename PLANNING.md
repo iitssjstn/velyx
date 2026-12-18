@@ -2587,6 +2587,18 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `adminSettings.test.ts`. App 578, frontend 573 tests; typechecks slagen.
 
 
+## Versie 0.20.54 (muziekoverzicht op de tv met grote hoezen)
+
+- 0.20.53: PR #242 (met #243 en #244) gemerged 18 dec door de eigenaar.
+- Eigenaar (18 dec, foto van Muziek op de tv): "De eerste lijst van muziek staat niet mooi op de tv". De snelkeuzes
+  bovenaan het overzicht waren smalle regels met een klein hoesje (gemaakt voor de telefoon) en stonden op de tv in één
+  kolom op de linkerhelft. Nu op de tv één rij grote hoezen met titel en artiest (`AlbumTile`, met focusrand en gloed),
+  zoals de rijen op de andere tv-schermen; de rijen eronder (Radio voor jou, laatst geluisterd, nieuw) iets groter en
+  met ruimte voor de gloed (`tvMusicLayout` in `app/src/lib/music.ts`). Telefoon ongewijzigd.
+- Test: `music.test.ts` (`tvMusicLayout`). App-typecheck slaagt. Op de tv te bekijken.
+- Versie 0.20.54 in alle `package.json`'s, `app/app.json` (versionCode 20054) en beide lockfiles. Alleen de app
+  verandert, dus de release bouwt de APK en het `.aab`.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

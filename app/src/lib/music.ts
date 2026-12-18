@@ -330,6 +330,14 @@ export function albumGrid(width: number): { columns: number; itemWidth: number; 
   return { columns, itemWidth, gap, shelfWidth: Math.min(180, Math.max(120, Math.floor(width * 0.38))) };
 }
 
+/**
+ * The music overview on a TV: the quick picks as one row of large covers (a list of small rows looks lost
+ * on a big screen), and the shelves below a bit smaller, like the rows on the other TV screens.
+ */
+export function tvMusicLayout(width: number): { pick: number; shelf: number } {
+  return { pick: Math.round(Math.max(160, width * 0.2)), shelf: Math.round(Math.max(130, width * 0.16)) };
+}
+
 /** An album's tracks per disc (one group when the album has one disc or none is known). */
 export function discGroups(tracks: MusicTrack[]): { disc: number | null; tracks: MusicTrack[] }[] {
   const groups: { disc: number | null; tracks: MusicTrack[] }[] = [];
