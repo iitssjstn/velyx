@@ -3,6 +3,7 @@ import { Redirect, router } from 'expo-router';
 import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import { CastMiniBar } from '../../components/CastMiniBar';
 import { TV } from '../../components/screen';
 import { TV_TOP_BAR, TvTopBar } from '../../components/TvTopBar';
@@ -31,7 +32,15 @@ const backTo = (href: '/home' | '/account', label: string) =>
     };
 
 export default function TabsLayout() {
-  const { signedIn, sessionEnded, t, user } = useSession();
+  const { signedIn, sessionEnded, t, user, api, serverUrl } = useSession();
+  // Music gets a tab on a TV once the server has music (a kids profile sees no music).
+  const music = useQuery({
+    queryKey: [serverUrl, 'music'],
+    queryFn: () => api.get<{ enabled: boolean; albums: number }>('/api/music'),
+    enabled: TV && signedIn,
+    staleTime: 5 * 60_000,
+  });
+  const musicTab = TV && !!music.data?.enabled && music.data.albums > 0;
   // The one place that leaves the tabs when nobody is signed in (also after Sign out).
   if (!signedIn) return <Redirect href={signedOutRoute(sessionEnded)} />;
   // More than one profile on this account: "Who's watching?" first, once per app start.
@@ -62,6 +71,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="genres" options={{ title: t('tabs.genres'), headerShown: !TV, tabBarIcon: icon('grid'), href: tabShown('genres', TV) ? undefined : null, ...backTo('/home', t('tabs.home')) }} />
       {/* Watchlist and favorites in one place, on a phone (on a TV they are under Account). */}
       <Tabs.Screen name="mylist" options={{ title: t('tabs.mylist'), headerShown: true, tabBarIcon: icon('bookmark'), href: tabShown('mylist', TV) ? undefined : null }} />
+      <Tabs.Screen name="tvmusic" options={{ title: t('music.title'), headerShown: false, tabBarIcon: icon('music'), href: musicTab ? undefined : null, ...(TV ? { sceneStyle: { backgroundColor: colors.bg, paddingHorizontal: 32, paddingTop: TV_TOP_BAR } } : {}) }} />
       <Tabs.Screen name="account" options={{ title: t('tabs.account'), headerShown: !TV, tabBarIcon: icon('user') }} />
       {/* Administrators on a phone or tablet open Admin from Account (no tab of its own). */}
       <Tabs.Screen name="admin" options={{ title: t('tabs.admin'), headerShown: true, tabBarIcon: icon('sliders'), href: null, ...backTo('/account', t('tabs.account')) }} />

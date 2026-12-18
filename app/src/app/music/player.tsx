@@ -6,8 +6,11 @@ import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Cover, RoundButton } from '../../components/Music';
+import { DevicesButton, PlayingOn } from '../../components/MusicDevices';
 import { useMusic, useMusicControls, useMusicTime } from '../../components/MusicPlayer';
 import { SeekBar } from '../../components/SeekBar';
+import { TV } from '../../components/screen';
+import { TvMusicPlayer } from '../../components/TvMusicPlayer';
 import { styles } from '../../components/ui';
 import { musicApi, qualityLabel, trackTime } from '../../lib/music';
 import { useSession } from '../../lib/session';
@@ -18,6 +21,10 @@ import { colors, radius } from '../../lib/theme';
  * and the queue ("Up next": tap to jump, the cross takes a track out).
  */
 export default function MusicPlayerScreen() {
+  return TV ? <TvMusicPlayer /> : <PhoneMusicPlayer />;
+}
+
+function PhoneMusicPlayer() {
   const { api, t, serverUrl } = useSession();
   const music = useMemo(() => musicApi(api), [api]);
   const qc = useQueryClient();
@@ -68,7 +75,10 @@ export default function MusicPlayerScreen() {
           {radio && !showQueue ? <Feather name="radio" size={13} color={colors.accent} /> : null}
           <Text style={{ color: radio && !showQueue ? colors.accent : colors.muted, fontSize: 13, fontWeight: '600' }}>{showQueue ? t('music.queue') : radio ? t('music.radio') : t('music.nowPlaying')}</Text>
         </View>
-        <RoundButton icon="list" label={t('music.queue')} active={showQueue} onPress={() => setShowQueue((s) => !s)} />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <DevicesButton />
+          <RoundButton icon="list" label={t('music.queue')} active={showQueue} onPress={() => setShowQueue((s) => !s)} />
+        </View>
       </View>
       {showQueue ? (
         <FlatList
@@ -148,6 +158,7 @@ export default function MusicPlayerScreen() {
         <Text onPress={() => router.push(`/music/album/${current.albumId}` as Href)} style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>
           {[current.album, quality].filter(Boolean).join(' · ')}
         </Text>
+        <PlayingOn />
         {problem ? <Text style={{ color: colors.danger, fontSize: 13 }}>{t(problem)}</Text> : null}
         <View style={{ marginTop: 8 }}>
           <SeekBar position={shown} duration={total} onScrub={setScrub} onSeek={controls.seek} label={t('music.nowPlaying')} />

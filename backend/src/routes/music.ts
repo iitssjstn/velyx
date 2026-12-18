@@ -589,6 +589,8 @@ export async function musicRoutes(app: FastifyInstance, ctx: AppContext): Promis
       direct,
       streamUrl: `/api/music/tracks/${track.id}/stream${direct ? '' : '?format=aac'}`,
       durationSec: track.durationSec,
+      // A Google TV with the Vidalune app (Cast Connect) opens this server for music cast to it.
+      serverId: ctx.settings.get().cloud?.serverId ?? null,
       ...(directPlayback ? { directPlayback } : {}),
     };
   });

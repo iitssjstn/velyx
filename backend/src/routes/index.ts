@@ -23,6 +23,7 @@ import { titleRoutes } from './titles.js';
 import { historyImportRoutes } from './history-import.js';
 import { musicRoutes } from './music.js';
 import { musicConnectionRoutes } from './music-connections.js';
+import { musicRemoteRoutes } from './music-remote.js';
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   await authRoutes(app, ctx);
@@ -48,4 +49,5 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext): Pro
   await historyImportRoutes(app, ctx);
   await musicRoutes(app, ctx);
   await musicConnectionRoutes(app, ctx);
+  await musicRemoteRoutes(app, ctx);
 }

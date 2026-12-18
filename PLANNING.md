@@ -180,6 +180,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - **Alles gelijk op website, tv en app** (eigenaar 20 nov: "ik wil dat alle functies die op de website beschikbaar zijn
   ook volledig beschikbaar zijn op de tv en in de app, zo hou je alles gelijk"; "ik wil vidalune scherp en netjes
   houden"). Bij elke nieuwe functie op de website ook de telefoon en de tv; verbeterpunten die ik tegenkom melden.
+- **Geen namen van grote muziekdiensten** (eigenaar 18 dec): nergens noemen, ook niet als voorbeeld (code, tests, README,
+  planning, commits, PR-teksten).
 - OpenSubtitles-gegevens alleen via het Control Center, nooit in compose. De apt-ondertekeningssleutel
   nooit in de chat.
 
@@ -2259,10 +2261,10 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   veranderen. 0.20.42 (PR #231) gemerged door de eigenaar (15 dec); release `v0.20.42` compleet (APK, `.aab`, beide
   `.deb`'s, `setup.exe`). Daarna gepusht als PR voor 0.20.43.
 
-## Versie 0.20.44 (muziekradio, meegroeien via Lidarr, Spotify-gevoel)
+## Versie 0.20.44 (muziekradio, meegroeien via Lidarr, muziek die vloeiend aanvoelt)
 
-- Eigenaar (14 dec): radio uit de eigen bibliotheek én meegroeien via Lidarr in één keer; 15 dec: "De muziek moet net
-  als spotify aanvoelen" (eigen ontwerp, niets overnemen van logo, merk of uiterlijk); begonnen 16 dec 10:00 zoals
+- Eigenaar (14 dec): radio uit de eigen bibliotheek én meegroeien via Lidarr in één keer; 15 dec: de muziek moet zo vloeiend
+  aanvoelen als een grote muziekdienst (eigen ontwerp, niets overnemen van logo, merk of uiterlijk); begonnen 16 dec 10:00 zoals
   afgesproken. Website en app gelijk.
 - **Radio** (server): `POST /api/music/radio` (`kind` track/album/artist, `id`, `exclude`, `count`; ingelogd, Zod
   strikt, alleen bibliotheken waar de kijker bij kan): nummers van dezelfde artiest, vergelijkbare artiesten
@@ -2274,7 +2276,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   rechtstreeks vanaf de server, niets via vidalune.com; alleen met Lidarr): uit, voorstellen of automatisch naar Lidarr,
   met een limiet per week. Voorstellen onder Muziek > Aanvragen > Nieuwe muziek (versturen of overslaan).
   `/api/admin/listenbrainz`, `/api/admin/music/discoveries` (lijst, `run`, `:id/send`, `:id/dismiss`; Zod, auditlog).
-- **Spotify-gevoel** (eigen ontwerp): overzicht met begroeting, tot 6 snelkeuzes en "Radio voor jou"; ronde knoppen op
+- **Vloeiend gevoel** (eigen ontwerp): overzicht met begroeting, tot 6 snelkeuzes en "Radio voor jou"; ronde knoppen op
   album- en artiestpagina (grote afspeelknop, willekeurig, radio, hartje); website: hoes in de balk opent een speler
   over het hele scherm met grote hoes en wachtrij, pagina's vooraf ophalen bij muis-over; app: volle speler met
   vervaagde hoes erachter, "Radio" in de kop, de schakelaar doorspelen bij de wachtrij, "Radio starten" bij een nummer.
@@ -2520,6 +2522,47 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   Docker-check op de PR faalde: `@fastify/static` 11 stond in de lockfile onder de workspaces in plaats van bovenaan
   (de images nemen alleen de bovenste `node_modules`); opnieuw geordend met `npm dedupe`. Server 912, accountservice 254,
   website 572, app 578 tests; lint 0 fouten.
+
+## Versie 0.20.53 (muziek op de tv, besturen vanaf telefoon of pc, muziek casten)
+
+- 0.20.52: PR #241 (met #240) gemerged door de eigenaar.
+- Eigenaar (18 dec): muziek stap 4 uit het muziekplan (tv en Chromecast), "probeer ook een manier uit te zoeken zodat ik
+  bijvoorbeeld mijn muziek kan besturen via mijn mobiel of pc"; daarna: zoals een grote muziekdienst, met een lijst van
+  apparaten. Besluit eigenaar (18 dec): de naam van die dienst nooit noemen, nergens (code, tests, README, planning,
+  commits, PR). Gekozen manier van besturen: via de eigen server, met een lijst van apparaten.
+- **Lijst met apparaten** (server, `services/music-remote.ts`, `routes/music-remote.ts`): elk apparaat met Vidalune open
+  (tabblad, telefoon, tablet, tv-app) meldt per profiel wat het speelt (`POST /api/music/remote/device`, `leave`) en
+  wacht op wijzigingen of opdrachten (`GET /api/music/remote?device=&since=&wait=`, hooguit 20 s; de app 10 s omdat
+  zijn verzoeken na 15 s opgeven). Opdrachten: `POST /api/music/remote/command` (pauze, verder, volgende, vorige,
+  spoelen, willekeurig, herhalen, volume, stoppen, toevoegen aan de wachtrij, `give` en `take` om de wachtrij te
+  verplaatsen, hooguit 500 nummers). Alles in het geheugen, apparaat weg na 60 s stilte, hooguit 20 apparaten en 20
+  wachtende opdrachten. Ingelogd, Zod strikt; afspeel-/cast-tokens en kinderprofielen krijgen 403. Gedeelde logica
+  `lib/musicRemote.ts` (zelfde bestand in `frontend/` en `app/`).
+- **Website**: knop met luidspreker in de muziekbalk en de grote speler (`components/music/Devices.tsx`): "Deze
+  browser" en de andere apparaten met wat ze spelen. Kiezen verplaatst de muziek of bestuurt dat apparaat; "Speelt op
+  …" in de balk. Een browser die muziek krijgt maar nog niet mag spelen zegt "Klik om af te spelen".
+- **App (telefoon en tablet)**: dezelfde lijst (`components/MusicDevices.tsx`) in de grote speler, "Speelt op …" in de
+  balk; naam van het toestel via expo-device.
+- **Tv**: tab Muziek in de bovenbalk zodra er muziek is (`(tabs)/tvmusic.tsx`, `/music` was al het scherm van de stack);
+  tegels, rijen en knoppen van de muziekschermen met focus, gloed en rand (`FocusPressable`, `Lift`, `FocusRing`).
+  "Nu aan het afspelen" volgens het voorbeeld (`components/TvMusicPlayer.tsx`): grote hoes met gloed links, rechts
+  titel, artiest en album, tijdlijn, en op één rij willekeurig, vorige, afspelen/pauze, volgende, herhalen, Wachtrij en
+  apparaten; "Volgende: …" eronder. Spoelen met de pijltjes kan daar niet (de knoppen hebben de focus); vanaf telefoon
+  of pc wel.
+- **Muziek casten**: in Chrome en in de app (telefoon/tablet) "Casten naar een Chromecast" in dezelfde lijst. De pagina
+  of app houdt de wachtrij en geeft de tv één nummer tegelijk (`lib/musicCastMedia.ts`, zelfde bestand in beide;
+  `lib/music-cast.ts` op de website), rechtstreeks van de server met het token van dat nummer; na het einde stuurt hij
+  het volgende. De tv-speler (`cloud/web/cast/music.js`) toont dan een eigen muziekscherm (hoes, titel, artiest,
+  voortgang, volgende) in plaats van de filmbalk. Een Google TV met de Vidalune-app (Cast Connect) opent de muziekspeler
+  en vraagt het apparaat dat castte om zijn wachtrij (`castConnectRoute` met `kind: 'music'`); de server geeft daarvoor
+  `serverId` mee in `/api/music/tracks/:id/playback`.
+- Tests: backend `music-remote.test.ts` (8), website `musicRemote.test.ts`, `musicCastMedia.test.ts`,
+  `Devices.test.tsx`, app `musicRemote.test.ts`, `musicCastMedia.test.ts`, `castConnect.test.ts`, cloud
+  `cast-player.test.ts` (muziekscherm). Backend 921, frontend 593, cloud 256, app 594 tests; typechecks en lint (0 fouten, 4 bekende
+  waarschuwingen) slagen. Niet op een echte tv, Chromecast of tweede apparaat getest: op website, telefoon en tv te
+  bekijken (muziek verplaatsen, besturen, casten, tab Muziek).
+- Versie 0.20.53 in alle `package.json`'s, `app/app.json` (versionCode 20053) en beide lockfiles. Server, website, app en
+  accountservice (tv-speler) veranderen. Na de release: server, accountservice en app bijwerken.
 
 ## Versie 0.19.11
 

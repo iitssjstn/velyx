@@ -86,3 +86,18 @@ body.bar-on #subload { bottom: 330px; }
 #splash img { width: 420px; height: 98px; }
 #splash-title { font-size: 28px; color: #b9b0d4; max-width: 70vw; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #splash-title:empty { display: none; }
+
+/* Music: the cover large on the left with a soft glow, title, artist and album on the right. */
+#music { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; gap: 6vw; padding: 0 8vw; background: radial-gradient(circle at 20% 30%, #2c2340, #0f0d15 70%); }
+body.music #music { display: flex; }
+body.music #bar, body.music #skip, body.music #upnext, body.music #keys, body.music #subload, body.music #menu, body.music #video { display: none !important; }
+#music-cover { width: 34vw; height: 34vw; max-width: 60vh; max-height: 60vh; border-radius: 16px; object-fit: cover; background: #26242f; box-shadow: 0 0 80px rgba(182, 156, 255, 0.35); flex: none; }
+#music-cover:not([src]) { visibility: hidden; }
+.music-info { flex: 1; min-width: 0; }
+#music-label { font-size: 22px; letter-spacing: 0.15em; text-transform: uppercase; color: #b9b0d4; }
+#music-title { margin-top: 12px; font-size: 64px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#music-artist { margin-top: 8px; font-size: 30px; color: #b9b0d4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#music .progress { margin-top: 40px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+#music-played { height: 100%; width: 0; background: #b69cff; }
+#music .times { display: flex; justify-content: space-between; margin-top: 10px; font-size: 20px; color: #8f88a6; font-variant-numeric: tabular-nums; }
+#music-next { margin-top: 40px; font-size: 22px; color: #8f88a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

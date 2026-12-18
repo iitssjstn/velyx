@@ -1,3 +1,4 @@
+import { musicOf, musicWords, nextLine } from './music.js';
 import { ProgressSaver, progressTarget, START_SLACK_SEC } from './progress.js';
 import { homeChecker, preferHome } from './home.js';
 import { needsTracks, showsSplash, startOptions } from './screen.js';
@@ -58,6 +59,9 @@ let audioIndex = null;
 // When the bar was last brought up (a title starting, playing again, a jump), and the last key.
 let shownAt = 0;
 let keyAt = 0;
+// A music track (from the website's or app's music player): its own screen instead of the film's bar.
+let music = null;
+const musicSays = musicWords(navigator.language);
 const showBar = () => (shownAt = Date.now());
 let remote = initialState();
 
@@ -141,6 +145,16 @@ const prepare = (request) => {
   server = target ? serverOf(target.url) : null;
   audioIndex = Number.isInteger(data?.audioIndex) ? data.audioIndex : null;
   saver.start(target, wantedStart);
+  music = musicOf(media?.customData);
+  document.body.classList.toggle('music', Boolean(music));
+  if (music) {
+    $('music-label').textContent = musicSays.nowPlaying;
+    $('music-title').textContent = music.title;
+    $('music-artist').textContent = [music.artist, music.album].filter(Boolean).join(' \u00b7 ');
+    $('music-next').textContent = nextLine(music, musicSays);
+    if (music.cover) $('music-cover').src = music.cover;
+    else $('music-cover').removeAttribute('src');
+  }
   showTitle(media?.metadata);
   if (media?.textTrackStyle) senderStyle = media.textTrackStyle;
   // A style chosen on this TV wins over the sender's.
@@ -460,6 +474,11 @@ function render() {
 
   const { position, length } = times();
   const shown = pendingSeek ?? position;
+  if (music) {
+    $('music-position').textContent = formatTime(shown);
+    $('music-length').textContent = length > 0 ? formatTime(length) : '';
+    $('music-played').style.width = length > 0 ? `${Math.min(100, (shown / length) * 100)}%` : '0';
+  }
   if (up) {
     $('position').textContent = formatTime(shown);
     $('length').textContent = length > 0 ? formatTime(length) : '';

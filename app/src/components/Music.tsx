@@ -10,7 +10,8 @@ import { genreHref, trackTime } from '../lib/music';
 import { GLOW } from '../lib/palette';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
-import { useMusic, useMusicControls, useMusicTime } from './MusicPlayer';
+import { useMusic, useMusicControls, useMusicDevices, useMusicTime } from './MusicPlayer';
+import { FocusPressable, FocusRing, Lift } from './ui';
 
 /** An album cover from the server (with the sign-in), or an icon when the album has none. */
 export function Cover({ path, size, round }: { path: string | null | undefined; size: number; round?: boolean }) {
@@ -30,16 +31,23 @@ export function Cover({ path, size, round }: { path: string | null | undefined; 
 /** An album in a grid or row: cover, title, artist (and year). */
 export function AlbumTile({ album, width }: { album: MusicAlbumCard; width: number }) {
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={`${album.title}, ${album.artist}`}
       onPress={() => router.push(`/music/album/${album.id}` as Href)}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
-      <Cover path={album.cover} size={width} />
-      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{album.title}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{[album.artist, album.year].filter(Boolean).join(' · ')}</Text>
-    </Pressable>
+      {(focused) => (
+        <>
+          <Lift focused={focused} radius={radius.sm}>
+            <Cover path={album.cover} size={width} />
+            <FocusRing focused={focused} radius={radius.sm} />
+          </Lift>
+          <Text style={{ color: focused ? colors.accent : colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{album.title}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{[album.artist, album.year].filter(Boolean).join(' · ')}</Text>
+        </>
+      )}
+    </FocusPressable>
   );
 }
 
@@ -48,7 +56,7 @@ export function QuickPick({ album, width }: { album: MusicAlbumCard; width: numb
   const { current, playing } = useMusic();
   const active = current?.albumId === album.id;
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={`${album.title}, ${album.artist}`}
       onPress={() => router.push(`/music/album/${album.id}` as Href)}
@@ -57,7 +65,7 @@ export function QuickPick({ album, width }: { album: MusicAlbumCard; width: numb
       <Cover path={album.cover} size={56} />
       <Text style={{ flex: 1, color: active ? colors.accent : colors.ink, fontSize: 13, fontWeight: '700' }} numberOfLines={2}>{album.title}</Text>
       {active && playing ? <Feather name="volume-2" size={14} color={colors.accent} style={{ marginRight: 10 }} /> : null}
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -70,21 +78,28 @@ export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; 
   const name = genre ? genre.name : artist!.name;
   const label = genre ? t('music.radioGenre', { name }) : t('music.radioOf', { name });
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => void controls.startRadio(seed).catch(() => undefined)}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
+      {(focused) => (
+      <>
+      <Lift focused={focused}>
       <View style={{ borderRadius: radius.md, overflow: 'hidden', boxShadow: GLOW.button }}>
         <Cover path={genre ? genre.cover : artist!.cover} size={width} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.button }}>
           <Feather name="radio" size={11} color={colors.buttonInk} />
           <Text style={{ color: colors.buttonInk, fontSize: 11, fontWeight: '700' }}>{t('music.radio')}</Text>
         </View>
+        <FocusRing focused={focused} />
       </View>
-      <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{genre ? label : name}</Text>
-    </Pressable>
+      </Lift>
+      <Text style={{ color: focused ? colors.accent : colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{genre ? label : name}</Text>
+      </>
+      )}
+    </FocusPressable>
   );
 }
 
@@ -92,20 +107,27 @@ export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; 
 export function GenreTile({ genre, width }: { genre: MusicGenre; width: number }) {
   const { t } = useSession();
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={genre.name}
       onPress={() => router.push(genreHref(genre.genre) as Href)}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
+      {(focused) => (
+      <>
+      <Lift focused={focused}>
       <View style={{ borderRadius: radius.md, overflow: 'hidden' }}>
         <Cover path={genre.cover} size={width} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingTop: 24, paddingBottom: 8, backgroundColor: 'rgba(0,0,0,0.55)' }}>
           <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{genre.name}</Text>
         </View>
+        <FocusRing focused={focused} />
       </View>
+      </Lift>
       <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }} numberOfLines={1}>{t('music.albumCount', { n: genre.albums })} · {t('music.trackCount', { n: genre.tracks })}</Text>
-    </Pressable>
+      </>
+      )}
+    </FocusPressable>
   );
 }
 
@@ -126,7 +148,7 @@ export function TrackRow({ track, list, showCover, number }: { track: MusicTrack
       { text: t('common.cancel'), style: 'cancel' },
     ]);
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={track.playable ? `${track.title}, ${track.artist}` : `${track.title}: ${t('music.unreadable')}`}
       disabled={!track.playable}
@@ -152,14 +174,15 @@ export function TrackRow({ track, list, showCover, number }: { track: MusicTrack
           <Feather name="more-vertical" size={18} color={colors.muted} />
         </Pressable>
       ) : null}
-    </Pressable>
+    </FocusPressable>
   );
 }
 
 /** A round button with an icon (the player's controls). */
-export function RoundButton({ icon, label, onPress, size = 40, filled, active, disabled }: { icon: React.ComponentProps<typeof Feather>['name']; label: string; onPress: () => void; size?: number; filled?: boolean; active?: boolean; disabled?: boolean }) {
+export function RoundButton({ icon, label, onPress, size = 40, filled, active, disabled, preferred }: { icon: React.ComponentProps<typeof Feather>['name']; label: string; onPress: () => void; size?: number; filled?: boolean; active?: boolean; disabled?: boolean; preferred?: boolean }) {
   return (
-    <Pressable
+    <FocusPressable
+      {...(preferred ? { hasTVPreferredFocus: true } : {})}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, selected: active }}
@@ -178,7 +201,7 @@ export function RoundButton({ icon, label, onPress, size = 40, filled, active, d
       })}
     >
       <Feather name={icon} size={Math.round(size * 0.45)} color={filled ? colors.buttonInk : active ? colors.accent : colors.ink} />
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -196,6 +219,7 @@ export function MusicMiniBar() {
   const { current, playing, loading, problem } = useMusic();
   const { position, duration } = useMusicTime();
   const controls = useMusicControls();
+  const { remote } = useMusicDevices();
   // Stay clear of the gesture or button bar of the phone, with a gap of our own on top of it.
   const bottom = useSafeAreaInsets().bottom + BAR_GAP;
   const [shown, setShown] = useState<MusicTrack | null>(current);
@@ -225,7 +249,7 @@ export function MusicMiniBar() {
         <Cover path={track.cover} size={44} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '700' }} numberOfLines={1}>{track.title}</Text>
-          <Text style={{ color: problem ? colors.danger : colors.muted, fontSize: 12 }} numberOfLines={1}>{problem ? t(problem) : track.artist}</Text>
+          <Text style={{ color: problem ? colors.danger : colors.muted, fontSize: 12 }} numberOfLines={1}>{problem ? t(problem) : remote ? t('music.remote.playingOn', { name: remote.name }) : track.artist}</Text>
         </View>
         {loading ? <ActivityIndicator color={colors.accent} style={{ width: 40 }} /> : <RoundButton icon={playing ? 'pause' : 'play'} label={playing ? t('music.pause') : t('music.resume')} onPress={controls.toggle} filled />}
         <RoundButton icon="skip-forward" label={t('music.next')} onPress={controls.next} />
