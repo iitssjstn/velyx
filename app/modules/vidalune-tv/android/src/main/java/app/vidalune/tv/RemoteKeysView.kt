@@ -71,6 +71,8 @@ class RemoteKeysView(context: Context, appContext: AppContext) : ExpoView(contex
       KeyEvent.KEYCODE_MEDIA_PAUSE,
       KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
       KeyEvent.KEYCODE_MEDIA_REWIND,
+      KeyEvent.KEYCODE_MEDIA_NEXT,
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS,
     )
   }
 }

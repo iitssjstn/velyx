@@ -2596,6 +2596,15 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zoals de rijen op de andere tv-schermen; de rijen eronder (Radio voor jou, laatst geluisterd, nieuw) iets groter en
   met ruimte voor de gloed (`tvMusicLayout` in `app/src/lib/music.ts`). Telefoon ongewijzigd.
 - Test: `music.test.ts` (`tvMusicLayout`). App-typecheck slaagt. Op de tv te bekijken.
+- **Besturing van de muziek op de tv zoals de filmspeler** (eigenaar 18 dec: "De besturing van de muziek is beetje
+  clunky [...] het is niet zoals films en series"). Eerst sprongen de pijltjes alleen langs zeven knoppen, spoelen kon
+  niet en de afspeel-/spoeltoetsen deden niets. Nu (`lib/tvMusicRemote.ts`, `TvMusicPlayer.tsx` met `RemoteKeys`): zonder
+  iets gekozen OK = pauze/afspelen en ←/→ = 10 s spoelen (vasthouden gaat sneller); ↑/↓ = knoppenrij met de pauzeknop
+  gekozen (wit en iets groter, zoals de filmspeler), ←/→ door de rij, OK drukt, ↑/↓/Terug of 6 s niets zet hem weg;
+  Wachtrij: ↑/↓ door de lijst, OK speelt, Terug terug naar de rij; Terug zonder iets open sluit het scherm (muziek speelt
+  door). Afspeel/pauze, spoeltoetsen (30 s) en volgend/vorig nummer (nieuw in `RemoteKeysView.kt`, ook in `remoteKey`)
+  werken altijd. Test `tvMusicRemote.test.ts`; app 601 tests en typecheck slagen. Kotlin pas bij de release gecompileerd;
+  op de tv te bevestigen.
 - Versie 0.20.54 in alle `package.json`'s, `app/app.json` (versionCode 20054) en beide lockfiles. Alleen de app
   verandert, dus de release bouwt de APK en het `.aab`.
 
