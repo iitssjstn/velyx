@@ -179,7 +179,15 @@ export function TrackRow({ track, list, showCover, number }: { track: MusicTrack
 }
 
 /** A round button with an icon (the player's controls). */
-export function RoundButton({ icon, label, onPress, size = 40, filled, active, disabled, preferred }: { icon: React.ComponentProps<typeof Feather>['name']; label: string; onPress: () => void; size?: number; filled?: boolean; active?: boolean; disabled?: boolean; preferred?: boolean }) {
+export function RoundButton({ icon, label, onPress, size = 40, filled, active, disabled, preferred, focused }: { icon: React.ComponentProps<typeof Feather>['name']; label: string; onPress: () => void; size?: number; filled?: boolean; active?: boolean; disabled?: boolean; preferred?: boolean; focused?: boolean }) {
+  // Chosen with the remote on the TV's music player: white and a little larger, as in the film player.
+  if (focused !== undefined) {
+    return (
+      <View accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: focused }} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? '#fff' : filled ? colors.button : 'transparent', transform: [{ scale: focused ? 1.1 : 1 }], ...(filled && !focused ? { boxShadow: GLOW.button } : {}) }}>
+        <Feather name={icon} size={Math.round(size * 0.45)} color={focused ? colors.bg : filled ? colors.buttonInk : active ? colors.accent : colors.ink} />
+      </View>
+    );
+  }
   return (
     <FocusPressable
       {...(preferred ? { hasTVPreferredFocus: true } : {})}

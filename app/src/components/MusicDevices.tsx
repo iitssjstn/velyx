@@ -28,10 +28,13 @@ export function PlayingOn({ center }: { center?: boolean }) {
 }
 
 /** The button with the devices this profile can play on: this one and the others that are open. */
-export function DevicesButton() {
+export function DevicesButton({ open: shown, onOpenChange, focused }: { open?: boolean; onOpenChange?: (open: boolean) => void; focused?: boolean } = {}) {
   const { t } = useSession();
   const { devices, remote, pickDevice, cast, toggleCast } = useMusicDevices();
-  const [open, setOpen] = useState(false);
+  // On a TV the remote opens it (the music player's row of buttons); elsewhere it opens itself.
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = shown ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   // A Chromecast from the phone or tablet (a TV is the player itself).
   const canCast = !TV;
   if (!devices.length && !canCast) return null;
@@ -44,7 +47,7 @@ export function DevicesButton() {
   };
   return (
     <>
-      <RoundButton icon="speaker" label={t('music.remote.devices')} active={!!remote || cast.on} onPress={() => setOpen(true)} />
+      <RoundButton icon="speaker" label={t('music.remote.devices')} active={!!remote || cast.on} focused={focused} onPress={() => setOpen(true)} />
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
           <Pressable style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: 16, paddingBottom: 32, gap: 4 }}>

@@ -7,7 +7,7 @@
 
 import type { EpisodeSegments } from './skip';
 
-export type RemoteKey = 'left' | 'right' | 'up' | 'down' | 'ok' | 'playpause' | 'forward' | 'rewind' | 'back';
+export type RemoteKey = 'left' | 'right' | 'up' | 'down' | 'ok' | 'playpause' | 'forward' | 'rewind' | 'nexttrack' | 'prevtrack' | 'back';
 
 /** Android's key codes (KeyEvent.KEYCODE_*) as what they mean on a remote; null for others. */
 export function remoteKey(keyCode: number): RemoteKey | null {
@@ -32,6 +32,10 @@ export function remoteKey(keyCode: number): RemoteKey | null {
       return 'forward';
     case 89:
       return 'rewind';
+    case 87: // MEDIA_NEXT
+      return 'nexttrack';
+    case 88: // MEDIA_PREVIOUS
+      return 'prevtrack';
     case 4:
       return 'back';
     default:

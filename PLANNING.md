@@ -2587,6 +2587,27 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `adminSettings.test.ts`. App 578, frontend 573 tests; typechecks slagen.
 
 
+## Versie 0.20.54 (muziekoverzicht op de tv met grote hoezen)
+
+- 0.20.53: PR #242 (met #243 en #244) gemerged 18 dec door de eigenaar.
+- Eigenaar (18 dec, foto van Muziek op de tv): "De eerste lijst van muziek staat niet mooi op de tv". De snelkeuzes
+  bovenaan het overzicht waren smalle regels met een klein hoesje (gemaakt voor de telefoon) en stonden op de tv in één
+  kolom op de linkerhelft. Nu op de tv één rij grote hoezen met titel en artiest (`AlbumTile`, met focusrand en gloed),
+  zoals de rijen op de andere tv-schermen; de rijen eronder (Radio voor jou, laatst geluisterd, nieuw) iets groter en
+  met ruimte voor de gloed (`tvMusicLayout` in `app/src/lib/music.ts`). Telefoon ongewijzigd.
+- Test: `music.test.ts` (`tvMusicLayout`). App-typecheck slaagt. Op de tv te bekijken.
+- **Besturing van de muziek op de tv zoals de filmspeler** (eigenaar 18 dec: "De besturing van de muziek is beetje
+  clunky [...] het is niet zoals films en series"). Eerst sprongen de pijltjes alleen langs zeven knoppen, spoelen kon
+  niet en de afspeel-/spoeltoetsen deden niets. Nu (`lib/tvMusicRemote.ts`, `TvMusicPlayer.tsx` met `RemoteKeys`): zonder
+  iets gekozen OK = pauze/afspelen en ←/→ = 10 s spoelen (vasthouden gaat sneller); ↑/↓ = knoppenrij met de pauzeknop
+  gekozen (wit en iets groter, zoals de filmspeler), ←/→ door de rij, OK drukt, ↑/↓/Terug of 6 s niets zet hem weg;
+  Wachtrij: ↑/↓ door de lijst, OK speelt, Terug terug naar de rij; Terug zonder iets open sluit het scherm (muziek speelt
+  door). Afspeel/pauze, spoeltoetsen (30 s) en volgend/vorig nummer (nieuw in `RemoteKeysView.kt`, ook in `remoteKey`)
+  werken altijd. Test `tvMusicRemote.test.ts`; app 601 tests en typecheck slagen. Kotlin pas bij de release gecompileerd;
+  op de tv te bevestigen.
+- Versie 0.20.54 in alle `package.json`'s, `app/app.json` (versionCode 20054) en beide lockfiles. Alleen de app
+  verandert, dus de release bouwt de APK en het `.aab`.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)
