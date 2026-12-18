@@ -2521,6 +2521,23 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   (de images nemen alleen de bovenste `node_modules`); opnieuw geordend met `npm dedupe`. Server 912, accountservice 254,
   website 572, app 578 tests; lint 0 fouten.
 
+## Versie 0.20.53 (Sonarr- en Radarr-link nooit naar een containernaam)
+
+- Eigenaar (18 dec, screenshot van het ⋯-menu van The Good Doctor): "Openen in Sonarr" ging naar
+  `http://sonarr:8989/series/the-good-doctor`, het adres waarmee Vidalune Sonarr in Docker bereikt; een browser kent
+  die containernaam niet. Het veld "Adres in de browser" (0.20.47) was leeg.
+- Nu (`browserBase` in `backend/src/services/arr.ts`): is "Adres in de browser" leeg en is het adres van Sonarr/Radarr
+  een kale naam zonder punt (`isContainerHost`), dan gebruiken de link en de knop Openen het adres waarmee de browser
+  Vidalune zelf opende, met de poort van Sonarr/Radarr (thuis `http://192.168.1.10:32400` → `http://192.168.1.10:8989`).
+  Via vidalune.com (relay, app.vidalune.com) zegt dat niets over het thuisnetwerk: dan geen link in plaats van een
+  kapotte. Een ingevuld "Adres in de browser" gaat altijd voor. `/api/admin/arr` geeft `opensAt` mee; Beheer >
+  Koppelingen (website en app) verbergt dan Openen en vraagt om het adres in de browser.
+- Tests: backend (`title-delete.test.ts`: link via het adres van de browser, niets via vidalune.com, ingevuld adres
+  wint; `isContainerHost`/`browserBase`), `arr.test.ts` (`opensAt`), website `ArrSettings.test.tsx`, app
+  `adminSettings.test.ts`. App 578, frontend 573 tests; typechecks slagen.
+- Versie 0.20.53 in alle `package.json`'s, `app/app.json` (versionCode 20053) en beide lockfiles. Server, website en app
+  veranderen.
+
 ## Versie 0.19.11
 
 ### Voortgang bewaren bij casten vanuit de app (ook op de achtergrond)

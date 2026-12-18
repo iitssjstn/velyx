@@ -85,18 +85,20 @@ describe('Sonarr and Radarr admin integration', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 
-  it('saves the address the browser uses and opens Sonarr there', async () => {
+  it('never links to a container name: asks for the address the browser uses and opens Sonarr there', async () => {
     const calls = setup((url, method) => {
-      if (url === '/api/admin/arr') return { ...off, sonarr: { url: 'http://sonarr:8989', hasKey: true, webUrl: '' } };
-      if (url === '/api/admin/arr/sonarr' && method === 'PUT') return { url: 'http://sonarr:8989', hasKey: true, webUrl: 'https://sonarr.example.com', version: '4.0.0' };
+      if (url === '/api/admin/arr') return { ...off, sonarr: { url: 'http://sonarr:8989', hasKey: true, webUrl: '', opensAt: null } };
+      if (url === '/api/admin/arr/sonarr' && method === 'PUT') return { url: 'http://sonarr:8989', hasKey: true, webUrl: 'https://sonarr.example.com', opensAt: 'https://sonarr.example.com', version: '4.0.0' };
       if (url === '/api/admin/arr/sonarr/items') return { items: [] };
       return {};
     });
     const user = userEvent.setup();
-    expect((await screen.findByRole('link', { name: 'Open service' })).getAttribute('href')).toBe('http://sonarr:8989');
+    expect(await screen.findByText(/by a name your browser does not know/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open service' })).toBeNull();
     await user.type(screen.getAllByLabelText('Address in the browser (optional)')[0], 'https://sonarr.example.com');
     await user.click(screen.getAllByRole('button', { name: 'Test and save' })[0]);
     await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Open service' }).getAttribute('href')).toBe('https://sonarr.example.com'));
+    expect(screen.queryByText(/by a name your browser does not know/)).toBeNull();
     expect(JSON.parse(calls.find((call) => call.url === '/api/admin/arr/sonarr' && call.method === 'PUT')!.body!)).toEqual({ url: 'http://sonarr:8989', webUrl: 'https://sonarr.example.com' });
   });
 });

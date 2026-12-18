@@ -9,7 +9,8 @@ import { toast } from '../../components/Toast';
 import { useT } from '../../i18n';
 
 type ArrService = 'sonarr' | 'radarr';
-interface ArrConfig { url: string; hasKey: boolean; webUrl?: string }
+/** `opensAt`: where the server says this browser opens the service; null when it cannot tell (a container name). */
+interface ArrConfig { url: string; hasKey: boolean; webUrl?: string; opensAt?: string | null }
 interface ArrItem { id: number; title: string; year: number | null; monitored: boolean; status: string | null }
 interface ArrSettings { sonarr: ArrConfig; radarr: ArrConfig }
 interface SavedArrConfig extends ArrConfig { version: string | null }
@@ -45,7 +46,7 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
   const [deleteFiles, setDeleteFiles] = useState(false);
   useEffect(() => setUrl(config.url), [config.url]);
   useEffect(() => setWebUrl(config.webUrl ?? ''), [config.webUrl]);
-  const opensAt = config.webUrl || config.url;
+  const opensAt = config.opensAt === undefined ? config.webUrl || config.url : config.opensAt;
 
   const items = useQuery({
     queryKey: ['admin', 'arr', service.key, 'items'],
@@ -55,7 +56,7 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
   const saved = useMutation({
     mutationFn: (body: { url: string; apiKey?: string; webUrl?: string }) => api.put<SavedArrConfig>(`/api/admin/arr/${service.key}`, body),
     onSuccess: (result) => {
-      qc.setQueryData<ArrSettings>(['admin', 'arr'], (previous) => previous ? { ...previous, [service.key]: { url: result.url, hasKey: result.hasKey, webUrl: result.webUrl ?? '' } } : previous);
+      qc.setQueryData<ArrSettings>(['admin', 'arr'], (previous) => previous ? { ...previous, [service.key]: { url: result.url, hasKey: result.hasKey, webUrl: result.webUrl ?? '', opensAt: result.opensAt } } : previous);
       void qc.invalidateQueries({ queryKey: ['admin', 'arr', service.key, 'items'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'arr', 'link'] });
       setUrl(result.url);
@@ -98,7 +99,7 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
           </h2>
           <p className="mt-1 text-sm text-muted">{t(service.description)}</p>
         </div>
-        {config.hasKey && config.url && (
+        {config.hasKey && config.url && opensAt && (
           <a href={opensAt} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted hover:bg-raised hover:text-ink">
             {t('arr.open')}<ExternalLink className="size-4" aria-hidden="true" />
           </a>
@@ -125,6 +126,7 @@ function ArrServicePanel({ service, config }: { service: (typeof SERVICES)[numbe
         <label className="label" htmlFor={`${service.key}-web`}>{t('arr.webUrl')}</label>
         <input id={`${service.key}-web`} type="url" className="input" autoComplete="url" maxLength={300} placeholder={t('arr.webUrlPlaceholder')} value={webUrl} onChange={(event) => setWebUrl(event.target.value)} />
         <p className="mt-1 text-xs text-faint">{t('arr.webUrlHint')}</p>
+        {config.hasKey && config.url && !opensAt && <p className="mt-1 text-xs text-warn" role="note">{t('arr.webUrlNeeded', { name: t(service.title) })}</p>}
       </div>
       <p className="text-xs text-faint">{t('arr.keyPrivacy')}</p>
       {config.hasKey && (

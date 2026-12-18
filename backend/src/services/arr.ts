@@ -94,6 +94,39 @@ export function normalizeArrUrl(value: string, name = 'Sonarr/Radarr'): string {
   return url.toString().replace(/\/$/, '');
 }
 
+/** A bare name such as `sonarr`: in Docker the name of a container, which only other containers can look up. */
+export function isContainerHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host !== '' && host !== 'localhost' && !host.includes('.') && !host.includes(':') && !host.startsWith('[');
+}
+
+/**
+ * Where a browser opens Sonarr or Radarr. The browser address when the administrator set one; else the
+ * address Vidalune uses, unless that is a container name (`http://sonarr:8989`), which no browser can open.
+ * Then the host the browser reached Vidalune at, with the port of the service (Docker publishes it there
+ * by default). Through vidalune.com that host says nothing about the home network: null, no broken link.
+ */
+export function browserBase(config: { url: string; webUrl?: string }, requestHost?: string | null): string | null {
+  if (config.webUrl) return config.webUrl;
+  if (!config.url) return null;
+  let url: URL;
+  try {
+    url = new URL(config.url);
+  } catch {
+    return null;
+  }
+  if (!isContainerHost(url.hostname)) return config.url;
+  const host = (requestHost ?? '').trim().toLowerCase();
+  if (!host || host === 'vidalune.com' || host.endsWith('.vidalune.com')) return null;
+  try {
+    url.hostname = host;
+  } catch {
+    return null;
+  }
+  if (url.hostname !== host && url.hostname !== host.replace(/^\[|\]$/g, '')) return null;
+  return url.toString().replace(/\/$/, '');
+}
+
 /** Talks to Sonarr/Radarr only from the server; browser clients never receive the API key. */
 /** `/series/<slug>` in Sonarr, `/movie/<slug>` in Radarr, under the address the browser uses. */
 export function arrPageUrl(service: ArrServiceName, base: string, titleSlug: string): string {
@@ -293,27 +326,28 @@ export class ArrService {
     return Boolean(value.url && value.apiKey);
   }
 
-  safeConfig(service: ArrServiceName): { url: string; hasKey: boolean; webUrl: string } {
+  /** `opensAt`: where the Open button goes for the browser that asked (`requestHost`); null when unknown. */
+  safeConfig(service: ArrServiceName, requestHost?: string | null): { url: string; hasKey: boolean; webUrl: string; opensAt: string | null } {
     const value = this.deps.settings.get()[service];
-    return { url: value.url, hasKey: Boolean(value.apiKey), webUrl: value.webUrl ?? '' };
+    return { url: value.url, hasKey: Boolean(value.apiKey), webUrl: value.webUrl ?? '', opensAt: browserBase(value, requestHost) };
   }
 
-  /** Where a browser opens Sonarr or Radarr: the browser address when one is set, else the address Vidalune uses. */
-  browserUrl(service: ArrServiceName): string {
-    const value = this.deps.settings.get()[service];
-    return value.webUrl || value.url;
+  /** Where a browser that reached Vidalune at `requestHost` opens Sonarr or Radarr (see `browserBase`). */
+  browserUrl(service: ArrServiceName, requestHost?: string | null): string | null {
+    return browserBase(this.deps.settings.get()[service], requestHost);
   }
 
   /**
    * The page of a series in Sonarr or a movie in Radarr, for the title here (by its TMDB or TVDB id);
    * null when it is not in there. Uses the list of the last minute, so opening a menu stays quick.
    */
-  async pageOf(service: ArrServiceName, ids: { tmdbId: number | null; tvdbId?: number | null }): Promise<string | null> {
-    if (!this.configured(service) || (!ids.tmdbId && !ids.tvdbId)) return null;
+  async pageOf(service: ArrServiceName, ids: { tmdbId: number | null; tvdbId?: number | null }, requestHost?: string | null): Promise<string | null> {
+    const base = this.browserUrl(service, requestHost);
+    if (!base || !this.configured(service) || (!ids.tmdbId && !ids.tvdbId)) return null;
     const items = await this.cachedList(service);
     const item = items.find((i) => (ids.tvdbId && i.tvdbId === ids.tvdbId) || (ids.tmdbId && i.tmdbId === ids.tmdbId));
     if (!item?.titleSlug) return null;
-    return arrPageUrl(service, this.browserUrl(service), item.titleSlug);
+    return arrPageUrl(service, base, item.titleSlug);
   }
 
   async test(service: ArrServiceName, url: string, apiKey: string): Promise<{ version: string | null }> {
