@@ -2566,6 +2566,11 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 - Eigenaar (18 dec): "Voeg de 2 PR's bij elkaar": PR #243 (Sonarr-/Radarr-link, andere thread) samengevoegd in PR #242;
   één release 0.20.53. PR #243 gesloten.
 
+### Ook in 0.20.53: CLAUDE.md met repo-kaart en budgetregels, AGENTS.md (PR #244, samengevoegd in PR #242)
+
+- `CLAUDE.md` kreeg een kaart van de repo, verboden paden, een lees- en zoekbudget en zuinige check-commando's;
+  `AGENTS.md` is een symlink naar `CLAUDE.md`. Eigenaar (18 dec): "Voeg de PR's samen": PR #244 in PR #242, gesloten.
+
 ### Ook in 0.20.53: Sonarr- en Radarr-link nooit naar een containernaam (PR #243, samengevoegd in PR #242)
 
 - Eigenaar (18 dec, screenshot van het ⋯-menu van The Good Doctor): "Openen in Sonarr" ging naar
