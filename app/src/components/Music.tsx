@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,14 +13,17 @@ import { colors, radius } from '../lib/theme';
 import { useMusic, useMusicControls, useMusicDevices, useMusicTime } from './MusicPlayer';
 import { FocusPressable, FocusRing, Lift } from './ui';
 
+/** The corner of a cover tile, its focus ring and its lift: one radius, so the ring follows the cover exactly. */
+const TILE_CORNER = radius.md;
+
 /** An album cover from the server (with the sign-in), or an icon when the album has none. */
-export function Cover({ path, size, round }: { path: string | null | undefined; size: number; round?: boolean }) {
+export function Cover({ path, size, round, corner = radius.sm }: { path: string | null | undefined; size: number; round?: boolean; corner?: number }) {
   const { api } = useSession();
-  const r = round ? size / 2 : radius.sm;
+  const r = round ? size / 2 : corner;
   return (
     <View style={{ width: size, height: size, borderRadius: r, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
       {path ? (
-        <Image source={{ uri: api.url(path), headers: api.headers() }} style={{ width: size, height: size }} contentFit="cover" transition={150} />
+        <Image source={{ uri: api.url(path), headers: api.headers() }} style={{ width: size, height: size, borderRadius: r }} contentFit="cover" transition={150} />
       ) : (
         <Feather name={round ? 'user' : 'disc'} size={Math.round(size * 0.36)} color={colors.muted} />
       )}
@@ -29,19 +32,20 @@ export function Cover({ path, size, round }: { path: string | null | undefined; 
 }
 
 /** An album in a grid or row: cover, title, artist (and year). */
-export function AlbumTile({ album, width }: { album: MusicAlbumCard; width: number }) {
+export function AlbumTile({ album, width, onFocus }: { album: MusicAlbumCard; width: number; onFocus?: () => void }) {
   return (
     <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={`${album.title}, ${album.artist}`}
       onPress={() => router.push(`/music/album/${album.id}` as Href)}
+      onFocus={onFocus}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
       {(focused) => (
         <>
-          <Lift focused={focused} radius={radius.sm}>
-            <Cover path={album.cover} size={width} />
-            <FocusRing focused={focused} radius={radius.sm} />
+          <Lift focused={focused} radius={TILE_CORNER}>
+            <Cover path={album.cover} size={width} corner={TILE_CORNER} />
+            <FocusRing focused={focused} radius={TILE_CORNER} />
           </Lift>
           <Text style={{ color: focused ? colors.accent : colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{album.title}</Text>
           <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{[album.artist, album.year].filter(Boolean).join(' · ')}</Text>
@@ -70,7 +74,7 @@ export function QuickPick({ album, width }: { album: MusicAlbumCard; width: numb
 }
 
 /** A radio to start from an artist or a genre: the cover with a "Radio" label; tapping plays music like it. */
-export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; genre?: MusicGenreRadio; width: number }) {
+export function RadioTile({ artist, genre, width, onFocus }: { artist?: MusicArtistCard; genre?: MusicGenreRadio; width: number; onFocus?: () => void }) {
   const { t } = useSession();
   const controls = useMusicControls();
   const seed: RadioSeed | null = genre ? { kind: 'genre', genre: genre.genre } : artist ? { kind: 'artist', id: artist.id } : null;
@@ -82,18 +86,19 @@ export function RadioTile({ artist, genre, width }: { artist?: MusicArtistCard; 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => void controls.startRadio(seed).catch(() => undefined)}
+      onFocus={onFocus}
       style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}
     >
       {(focused) => (
       <>
-      <Lift focused={focused}>
-      <View style={{ borderRadius: radius.md, overflow: 'hidden', boxShadow: GLOW.button }}>
-        <Cover path={genre ? genre.cover : artist!.cover} size={width} />
+      <Lift focused={focused} radius={TILE_CORNER}>
+      <View style={{ borderRadius: TILE_CORNER, overflow: 'hidden', boxShadow: Platform.isTV ? undefined : GLOW.button }}>
+        <Cover path={genre ? genre.cover : artist!.cover} size={width} corner={TILE_CORNER} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.button }}>
           <Feather name="radio" size={11} color={colors.buttonInk} />
           <Text style={{ color: colors.buttonInk, fontSize: 11, fontWeight: '700' }}>{t('music.radio')}</Text>
         </View>
-        <FocusRing focused={focused} />
+        <FocusRing focused={focused} radius={TILE_CORNER} />
       </View>
       </Lift>
       <Text style={{ color: focused ? colors.accent : colors.ink, fontSize: 14, fontWeight: '600', marginTop: 6 }} numberOfLines={1}>{genre ? label : name}</Text>
@@ -115,13 +120,13 @@ export function GenreTile({ genre, width }: { genre: MusicGenre; width: number }
     >
       {(focused) => (
       <>
-      <Lift focused={focused}>
-      <View style={{ borderRadius: radius.md, overflow: 'hidden' }}>
-        <Cover path={genre.cover} size={width} />
+      <Lift focused={focused} radius={TILE_CORNER}>
+      <View style={{ borderRadius: TILE_CORNER, overflow: 'hidden' }}>
+        <Cover path={genre.cover} size={width} corner={TILE_CORNER} />
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingTop: 24, paddingBottom: 8, backgroundColor: 'rgba(0,0,0,0.55)' }}>
           <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{genre.name}</Text>
         </View>
-        <FocusRing focused={focused} />
+        <FocusRing focused={focused} radius={TILE_CORNER} />
       </View>
       </Lift>
       <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }} numberOfLines={1}>{t('music.albumCount', { n: genre.albums })} · {t('music.trackCount', { n: genre.tracks })}</Text>
