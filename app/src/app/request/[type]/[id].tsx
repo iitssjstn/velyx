@@ -37,8 +37,12 @@ export default function RequestScreen() {
   const requested = (title: string) => dialog.alert('Vidalune', t('request.requested', { title }), [{ text: t('common.ok'), onPress: () => router.back() }]);
   // A movie as a whole; a show's seasons are asked for in the season picker.
   const request = useMutation({
-    mutationFn: () => api.post<{ title: string }>('/api/seerr/requests', { mediaType, tmdbId: Number(id), seasons: null }),
+    mutationFn: () => api.post<{ title: string; state: string }>('/api/seerr/requests', { mediaType, tmdbId: Number(id), seasons: null }),
     onSuccess: (r) => {
+      if (r.state === 'failed') {
+        dialog.alert(t('request.state.failed'), r.title);
+        return;
+      }
       void qc.invalidateQueries({ queryKey: [serverUrl, 'discover'] });
       void qc.invalidateQueries({ queryKey: [serverUrl, 'seerr'] });
       requested(r.title);
