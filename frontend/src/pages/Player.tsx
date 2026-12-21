@@ -159,7 +159,7 @@ export async function locateStart(fileId: number, target: number, optimizationId
   try {
     const r = await Promise.race([answer, tooLong]);
     if (r !== 'late') return { offset: r.start, seek: r.seek };
-    return { offset: target, seek: target, late: answer.then((a) => a.start) };
+    return { offset: target, seek: target, late: answer.then((a) => a.start, () => target) };
   } catch {
     return { offset: target, seek: target };
   } finally {
