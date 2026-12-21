@@ -161,8 +161,16 @@ describe('each panel saves only its own settings', () => {
     expect(screen.queryByRole('link', { name: 'Link this server' })).toBeNull();
   });
 
+  it('hides TheTVDB and leaves stored credentials alone when the service is unavailable', async () => {
+    const saved = setup(<MetadataSettings />, { ...settings, tmdb: { ...settings.tmdb, linked: true }, tvdb: { mode: 'own', configured: true, available: false } });
+    await screen.findByLabelText('Metadata language');
+    expect(screen.queryByText(/TheTVDB/i)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(saved[0]).toEqual({ tmdbLanguage: 'en-US', includeAdult: false }));
+  });
+
   it('saves an own TVDB key independently of TMDB', async () => {
-    const saved = setup(<MetadataSettings />);
+    const saved = setup(<MetadataSettings />, { ...settings, tmdb: { ...settings.tmdb, linked: true }, tvdb: { mode: 'off', configured: false, available: true } });
     await userEvent.click(await screen.findByLabelText('Use TheTVDB for missing series IDs'));
     const controls = screen.getAllByLabelText('Through Vidalune');
     await userEvent.click(controls[1]!);
@@ -173,7 +181,7 @@ describe('each panel saves only its own settings', () => {
   });
 
   it('can select Vidalune for both providers without sending credentials', async () => {
-    const saved = setup(<MetadataSettings />);
+    const saved = setup(<MetadataSettings />, { ...settings, tmdb: { ...settings.tmdb, linked: true }, tvdb: { mode: 'off', configured: false, available: true } });
     await userEvent.click(await screen.findByLabelText('Through Vidalune'));
     await userEvent.click(screen.getByLabelText('Use TheTVDB for missing series IDs'));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
