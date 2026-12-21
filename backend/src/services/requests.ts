@@ -55,6 +55,7 @@ export class RequestDesk {
     private readonly seerr: SeerrService,
     private readonly tmdb: TmdbClient,
     private readonly notices: UserNotices,
+    private readonly lookupTvdb?: (title: string, year: number) => Promise<number | null>,
   ) {}
 
   private sweeping = false;
@@ -180,7 +181,11 @@ export class RequestDesk {
         await this.arr.addMovie({ tmdbId: row.tmdbId, title: m.title ?? row.title, year: yearOf(m.release_date) }, { qualityProfileId: to.qualityProfileId, rootFolder: to.rootFolder });
       } else {
         const s = await this.tmdb.show(row.tmdbId);
-        const tvdbId = s.external_ids?.tvdb_id || await this.arr.lookupSeriesId(s.original_name || s.name || row.title, yearOf(s.first_air_date), row.tmdbId);
+        const title = s.original_name || s.name || row.title;
+        const year = yearOf(s.first_air_date);
+        let tvdbId = s.external_ids?.tvdb_id;
+        if (!tvdbId && year && this.lookupTvdb) tvdbId = await this.lookupTvdb(title, year).catch(() => null);
+        if (!tvdbId) tvdbId = await this.arr.lookupSeriesId(title, year, row.tmdbId);
         if (!tvdbId) throw new HttpError(409, 'Sonarr cannot add this show: TMDB does not know its TVDB id.');
         const all = (s.seasons ?? []).map((x) => x.season_number).filter((n): n is number => Number.isInteger(n) && n > 0);
         const wanted = seasonsOf(row) ?? all;
