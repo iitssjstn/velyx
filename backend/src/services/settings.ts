@@ -104,11 +104,16 @@ export interface CloudLink {
   remoteConfirmedAt?: number;
   /** Metadata comes through vidalune.com (linked, and a TMDB key is set there), as the service last reported. */
   tmdb?: boolean;
+  tvdb?: boolean;
 }
 
 export interface ServerSettings {
   serverName: string;
   serverUrl: string;
+  tmdbViaVidalune: boolean;
+  tvdbMode: 'off' | 'own' | 'vidalune';
+  tvdbApiKey: string;
+  tvdbPin: string;
   tmdbApiKey: string;
   tmdbLanguage: string;
   /** Include adult titles in TMDB searches. */
@@ -256,6 +261,10 @@ export const DEFAULT_REQUESTS: RequestSettings = {
 const DEFAULTS: ServerSettings = {
   serverName: 'Vidalune',
   serverUrl: '',
+  tmdbViaVidalune: false,
+  tvdbMode: 'off',
+  tvdbApiKey: '',
+  tvdbPin: '',
   tmdbApiKey: '',
   tmdbLanguage: '',
   includeAdult: false,
@@ -369,10 +378,15 @@ export class SettingsService {
 
   /** Effective TMDB key: the one saved in the admin UI wins, otherwise the environment variable. */
   tmdbKey(): string {
+    return this.load().tmdbViaVidalune ? '' : this.localTmdbKey();
+  }
+
+  localTmdbKey(): string {
     return this.load().tmdbApiKey || this.config.tmdbApiKey;
   }
 
   tmdbKeySource(): 'settings' | 'environment' | 'none' {
+    if (this.load().tmdbViaVidalune) return 'none';
     if (this.load().tmdbApiKey) return 'settings';
     if (this.config.tmdbApiKey) return 'environment';
     return 'none';
