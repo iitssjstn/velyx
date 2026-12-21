@@ -180,7 +180,7 @@ export class RequestDesk {
         await this.arr.addMovie({ tmdbId: row.tmdbId, title: m.title ?? row.title, year: yearOf(m.release_date) }, { qualityProfileId: to.qualityProfileId, rootFolder: to.rootFolder });
       } else {
         const s = await this.tmdb.show(row.tmdbId);
-        const tvdbId = s.external_ids?.tvdb_id;
+        const tvdbId = s.external_ids?.tvdb_id || await this.arr.lookupSeriesId(s.original_name || s.name || row.title, yearOf(s.first_air_date), row.tmdbId);
         if (!tvdbId) throw new HttpError(409, 'Sonarr cannot add this show: TMDB does not know its TVDB id.');
         const all = (s.seasons ?? []).map((x) => x.season_number).filter((n): n is number => Number.isInteger(n) && n > 0);
         const wanted = seasonsOf(row) ?? all;
