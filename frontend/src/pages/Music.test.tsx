@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MusicPlayerProvider } from '../lib/music-player';
+import { RequestDialog } from '../components/RequestDialog';
+import { toast } from '../components/Toast';
 import { MusicBar } from '../components/music/MusicBar';
 import { MusicPage } from './Music';
 import { MusicAlbumPage } from './MusicAlbum';
@@ -19,6 +21,7 @@ class FakeAudio extends EventTarget {
   duration = NaN;
   volume = 1;
   muted = false;
+  error: { code: number } | null = null;
   paused = true;
   play = vi.fn(async () => {
     this.paused = false;
@@ -54,6 +57,8 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined });
     const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (url === '/api/seerr') return json({ enabled: true });
+    if (url === '/api/seerr/requests') return json({ state: 'failed', title: 'A Show' });
     if (url === '/api/music') return json(overview);
     if (url === '/api/music/albums/1') return json(album);
     if (url === '/api/music/artists/3') return json({ id: 3, name: 'Nina Low', cover: null, favorite: false, albums: [albumCard], appearsOn: [], topTracks: [track(2, 'Blue Hour')] });
@@ -79,8 +84,15 @@ function setup(path: string, { overview = { enabled: true, albums: 1, artists: 1
             <Route path="/music/albums/:id" element={<MusicAlbumPage />} />
             <Route path="/music/artists/:id" element={<MusicArtistPage />} />
             <Route path="/music/genres/:genre" element={<MusicGenrePage />} />
+            <Route path="/request/tv/1" element={<RequestDialog open onClose={() => undefined} details={{
+              mediaType: 'tv', tmdbId: 1, title: 'A Show', year: 2026, overview: '', posterPath: null,
+              state: null, inLibrary: false, local: null, genres: [], runtime: null, backdropPath: null,
+              tagline: null, rating: null, releaseDate: null, cast: [],
+              seasons: [1, 2].map((seasonNumber) => ({ seasonNumber, episodeCount: 1, name: null, state: null })),
+            }} />} />
             <Route path="/" element={<p>Home page</p>} />
           </Routes>
+          <Link to="/request/tv/1">Request show</Link>
           <Link to="/">Go home</Link>
           <Link to="/music">Go to music</Link>
           <MusicBar />
@@ -153,7 +165,44 @@ describe('music', () => {
     expect(document.documentElement.classList.contains('has-music-bar')).toBe(false);
   });
 
-  it('the bar only shows on the music pages, while the music plays on elsewhere', async () => {
+  it('keeps the same playing source and position when Sonarr rejects a request', async () => {
+    const user = userEvent.setup();
+    const { audio } = setup('/music/albums/1');
+    await user.click(await screen.findByRole('button', { name: 'Play First Light' }));
+    await waitFor(() => expect(audio.paused).toBe(false));
+    act(() => audio.at(18));
+    const src = audio.src;
+    const failure = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+    try {
+      await user.click(screen.getByRole('link', { name: 'Request show' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByLabelText(/Season 1 ·/));
+      await user.click(dialog.getByRole('button', { name: 'Request 1 season(s)' }));
+      await waitFor(() => expect(failure).toHaveBeenCalledWith(expect.stringContaining('A Show')));
+      expect(document.documentElement.classList.contains('has-music-bar')).toBe(true);
+      expect(audio.src).toBe(src);
+      expect(audio.currentTime).toBe(18);
+      expect(audio.paused).toBe(false);
+      expect(audio.play).toHaveBeenCalledTimes(1);
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it('refreshes a broken music stream once, keeping the track position', async () => {
+    const { audio, calls } = setup('/music/albums/1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Play First Light' }));
+    await waitFor(() => expect(audio.paused).toBe(false));
+    act(() => audio.at(22));
+    audio.error = { code: 2 };
+    act(() => { audio.dispatchEvent(new Event('error')); });
+    await waitFor(() => expect(audio.play).toHaveBeenCalledTimes(2));
+    expect(audio.currentTime).toBe(22);
+    act(() => { audio.dispatchEvent(new Event('error')); });
+    expect(calls.filter((c) => c.url === '/api/music/tracks/1/playback')).toHaveLength(2);
+  });
+
+  it('hides the bar on the home page while the music plays on', async () => {
     const user = userEvent.setup();
     const { audio } = setup('/music/albums/1');
     await user.click(await screen.findByRole('button', { name: 'Play First Light' }));
