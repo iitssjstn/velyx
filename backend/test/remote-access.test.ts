@@ -31,7 +31,11 @@ let reachable: boolean;
 /** Users here with a viewer subscription of their own. */
 let viewers: string[];
 let clock: number;
+let heartbeats = 0;
+let relayReply: Promise<Response> | null = null;
 const fakeService = async (url: string) => {
+  if (url.endsWith('/api/server/heartbeat')) heartbeats++;
+  if (url.endsWith('/api/server/relay') && relayReply) return relayReply;
   if (!reachable) throw new Error('offline');
   const path = new URL(url).pathname;
   const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
@@ -48,6 +52,8 @@ beforeEach(async () => {
   allowed = false;
   reachable = true;
   viewers = [];
+  heartbeats = 0;
+  relayReply = null;
   clock = Date.now();
   env = await createTestEnv({ fetchImpl: fakeService, cloudNow: () => clock });
   admin = await setupAdmin(env.app, 'justin');
@@ -86,6 +92,37 @@ describe('playing away from home', () => {
     clock += 3 * 60_000;
     expect((await stream()).statusCode).toBe(404);
     expect((await env.app.inject({ url: '/api/admin/cloud', headers: { cookie: admin } })).json()).toMatchObject({ remoteAccess: true });
+  });
+
+  it('shares an offline check across streams and retries after two minutes', async () => {
+    await env.app.inject({ method: 'POST', url: '/api/admin/cloud/link', headers: { cookie: admin } });
+    linked = true;
+    allowed = true;
+    await env.ctx.cloud.check();
+    const before = heartbeats;
+    reachable = false;
+    clock += 31 * 60_000;
+    expect(await Promise.all([env.ctx.cloud.remoteAccess(), env.ctx.cloud.remoteAccess()])).toEqual(['allowed', 'allowed']);
+    clock += 119_000;
+    expect(await env.ctx.cloud.remoteAccess()).toBe('allowed');
+    expect(heartbeats).toBe(before + 1);
+    clock += 1000;
+    await env.ctx.cloud.remoteAccess();
+    expect(heartbeats).toBe(before + 2);
+  });
+
+  it('ignores a pending relay update after unlinking', async () => {
+    await env.app.inject({ method: 'POST', url: '/api/admin/cloud/link', headers: { cookie: admin } });
+    linked = true;
+    allowed = true;
+    await env.ctx.cloud.check();
+    let finish!: (response: Response) => void;
+    relayReply = new Promise<Response>((resolve) => (finish = resolve));
+    const pending = env.ctx.cloud.setRelay(true);
+    await env.ctx.cloud.unlink();
+    finish(Response.json({ enabled: true, url: 'https://example.invalid' }));
+    await pending;
+    expect(env.ctx.settings.get().cloud).toBeNull();
   });
 
   it('keeps working for a week when vidalune.com cannot be reached, then stops', async () => {
