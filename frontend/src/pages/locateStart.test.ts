@@ -24,6 +24,17 @@ describe('finding where a converted stream starts', () => {
     expect(await r.late).toBe(117.2);
   });
 
+  it('keeps the original offset when the late lookup fails', async () => {
+    vi.useFakeTimers();
+    let fail!: (err: Error) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((_, reject) => (fail = reject))));
+    const found = locateStart(7, 120);
+    await vi.advanceTimersByTimeAsync(LOCATE_TIMEOUT_MS + 10);
+    const r = await found;
+    fail(new Error('offline'));
+    expect(await r.late).toBe(120);
+  });
+
   it('gives the asked time when the server cannot tell', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
     expect(await locateStart(7, 120)).toEqual({ offset: 120, seek: 120 });

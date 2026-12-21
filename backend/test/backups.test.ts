@@ -41,6 +41,13 @@ describe('retention', () => {
     expect(start + 150 * DAY - oldest).toBeGreaterThan(60 * DAY);
   });
 
+  it('waits for the weekly slot even if the tolerance starts the afternoon before', () => {
+    const monday = new Date(2026, 11, 14, 3).getTime();
+    expect(backupDue('weekly', 3, monday, new Date(2026, 11, 20, 15))).toBe(false);
+    expect(backupDue('weekly', 3, monday, new Date(2026, 11, 21, 2, 59))).toBe(false);
+    expect(backupDue('weekly', 3, monday, new Date(2026, 11, 21, 3))).toBe(true);
+  });
+
   it('schedules daily and weekly backups after the configured hour', () => {
     const now = new Date(2026, 8, 26, 10, 0);
     expect(lastSlot(now, 3).getHours()).toBe(3);

@@ -54,9 +54,9 @@ function storedAutoplay(): boolean {
   }
 }
 
-/** The music pages, where the player bar is shown. */
+/** Keep playback controls accessible while requesting a title, including failed requests. */
 export function inMusicSection(pathname: string): boolean {
-  return pathname === '/music' || pathname.startsWith('/music/');
+  return pathname === '/music' || pathname.startsWith('/music/') || pathname === '/requests' || pathname.startsWith('/request/');
 }
 
 export interface MusicPlayerState {
@@ -147,6 +147,17 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
   // A converted stream starts where it was asked to: its own clock counts from there.
   const offset = useRef(0);
   const converted = useRef(false);
+  const wantsAudio = useRef(false);
+  const retried = useRef(false);
+  const loadId = useRef(0);
+  const pauseLocal = useCallback(() => {
+    wantsAudio.current = false;
+    audio.pause();
+  }, [audio]);
+  useEffect(() => () => {
+    loadId.current++;
+    pauseLocal();
+  }, [pauseLocal]);
   const sources = useRef(new Map<number, Promise<{ url: string; direct: boolean }>>());
   const counted = useRef<number | null>(null);
   const queueRef = useRef(queue);
@@ -166,16 +177,22 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     let found = sources.current.get(track.id);
     if (!found) {
       found = musicApi.playback(track.id).then(async (info) => ({ url: await musicSource(info, window.location.origin), direct: info.direct }));
-      found.catch(() => sources.current.delete(track.id));
+      const forget = () => {
+        if (sources.current.get(track.id) === found) sources.current.delete(track.id);
+      };
+      found.catch(forget);
       sources.current.set(track.id, found);
       // Tokens expire: forget an answer after a while.
-      setTimeout(() => sources.current.delete(track.id), 10 * 60_000);
+      setTimeout(forget, 10 * 60_000);
     }
     return found;
   }, []);
 
   const load = useCallback(
-    async (track: MusicTrack, startAt = 0, autoplay = true) => {
+    async (track: MusicTrack, startAt = 0, autoplay = true, recovering = false) => {
+      const ticket = ++loadId.current;
+      wantsAudio.current = autoplay && !castRef.current;
+      if (!recovering) retried.current = false;
       setLoading(true);
       setError(null);
       if (castRef.current) {
@@ -192,7 +209,7 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
       }
       try {
         const source = await sourceOf(track);
-        if (queueRef.current.tracks[queueRef.current.index]?.id !== track.id) return;
+        if (ticket !== loadId.current || castRef.current || queueRef.current.tracks[queueRef.current.index]?.id !== track.id) return;
         converted.current = !source.direct;
         const url = new URL(source.url, window.location.origin);
         if (!source.direct && startAt > 0) url.searchParams.set('start', startAt.toFixed(2));
@@ -200,9 +217,10 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
         audio.src = url.toString();
         if (source.direct && startAt > 0) audio.currentTime = startAt;
         setTime(source.direct ? startAt : 0);
-        if (autoplay) await audio.play();
+        if (wantsAudio.current) await audio.play();
+        else setLoading(false);
       } catch (err) {
-        if ((err as DOMException)?.name === 'AbortError') return;
+        if (ticket !== loadId.current || (err as DOMException)?.name === 'AbortError') return;
         if ((err as DOMException)?.name === 'NotAllowedError') {
           // The browser only plays after a click on this page (music sent here from another device).
           setError(t('music.remote.tapToPlay'));
@@ -222,6 +240,8 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
   const startPaused = useRef(false);
   useEffect(() => {
     if (!current) {
+      loadId.current++;
+      wantsAudio.current = false;
       audio.removeAttribute('src');
       audio.load();
       return;
@@ -238,7 +258,7 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
 
   const goTo = useCallback((index: number | null) => {
     if (index === null) {
-      audio.pause();
+      pauseLocal();
       setPlaying(false);
       return;
     }
@@ -249,7 +269,7 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     }
     setQueue((q) => ({ ...q, index }));
     setStarts((n) => n + 1);
-  }, [audio, load]);
+  }, [pauseLocal, load]);
 
   // A track ended (here or on the Chromecast): the next one.
   advance.current = () => {
@@ -282,7 +302,10 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
   useEffect(() => {
     const onTime = () => setTime(audio.currentTime);
     const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPause = () => {
+      if (audio.paused && !audio.error) wantsAudio.current = false;
+      setPlaying(false);
+    };
     const onPlaying = () => setLoading(false);
     const onWaiting = () => setLoading(true);
     const onMeta = () => {
@@ -290,7 +313,18 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     };
     const onEnded = () => advance.current();
     const onError = () => {
-      if (!audio.getAttribute('src')) return;
+      if (!audio.getAttribute('src') || castRef.current) return;
+      const q = queueRef.current;
+      const track = q.tracks[q.index];
+      // MEDIA_ERR_NETWORK: refresh the direct endpoint and token once, preserving the queue.
+      if (audio.error?.code === 2 && track && wantsAudio.current && !retried.current) {
+        retried.current = true;
+        sources.current.delete(track.id);
+        const at = offset.current + (Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
+        void load(track, at, true, true);
+        return;
+      }
+      setPlaying(false);
       setLoading(false);
       setError(t('music.cannotPlay'));
     };
@@ -312,7 +346,7 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
-  }, [audio, goTo]);
+  }, [audio, goTo, load]);
 
   useEffect(() => {
     audio.volume = volume;
@@ -397,11 +431,14 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
       if (!current) return;
       if (castActive) return error ? void load(current, position) : castMusic.toggle();
       if (audio.paused) {
-        if (error) void load(current, position);
-        else void audio.play().catch(() => undefined);
-      } else audio.pause();
+        wantsAudio.current = true;
+        if (error) {
+          sources.current.delete(current.id);
+          void load(current, position);
+        } else void audio.play().catch(() => undefined);
+      } else pauseLocal();
     },
-    pause: () => (castActive ? castMusic.pause() : audio.pause()),
+    pause: () => (castActive ? castMusic.pause() : pauseLocal()),
     next: () => goTo(nextIndex(queueRef.current, false)),
     previous: () => (position > RESTART_AFTER_SEC ? (castActive ? castMusic.seek(0) : seek(0)) : goTo(previousIndex(queueRef.current))),
     seek: (seconds) => (castActive ? castMusic.seek(seconds) : seek(seconds)),
@@ -419,7 +456,7 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
     toggleShuffle: () => setQueue((q) => toggleShuffle(q)),
     cycleRepeat: () => setQueue((q) => ({ ...q, repeat: cycleRepeat(q.repeat) })),
     stop: () => {
-      audio.pause();
+      pauseLocal();
       if (castRef.current) castMusic.stop();
       setRadio(null);
       endedWaiting.current = false;
@@ -692,10 +729,10 @@ export function MusicPlayerProvider({ children, audio: given }: { children: Reac
   // A film or episode starts: the music pauses.
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname.startsWith('/play/')) audio.pause();
-  }, [audio, pathname]);
+    if (pathname.startsWith('/play/')) pauseLocal();
+  }, [pauseLocal, pathname]);
 
-  // Room for the bar along the bottom (only on the music pages, where it is shown).
+  // Room for the bar along the bottom.
   const barShown = Boolean(current) && inMusicSection(pathname);
   useEffect(() => {
     document.documentElement.classList.toggle('has-music-bar', barShown);

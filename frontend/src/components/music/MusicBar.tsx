@@ -11,8 +11,7 @@ import { DeviceButton, PlayingOn } from './Devices';
 const round = 'grid place-items-center rounded-full transition-colors disabled:opacity-40';
 
 /**
- * The music player along the bottom of the music pages while a track is chosen, with the queue above it.
- * Outside Music it is not shown (the music plays on; the Music link in the menu says so).
+ * Keep the bar on music and request pages. Elsewhere the music continues in the background.
  */
 export function MusicBar() {
   const player = useOptionalMusicPlayer();

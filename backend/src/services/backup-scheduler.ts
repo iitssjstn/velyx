@@ -22,7 +22,7 @@ export function backupDue(schedule: 'daily' | 'weekly' | 'off', hour: number, ne
   const slot = lastSlot(now, hour).getTime();
   if (schedule === 'daily') return newestAuto === null || newestAuto < slot;
   // Weekly: at the first slot at least a week (minus a little slack) after the previous backup.
-  return newestAuto === null || (newestAuto < slot && now.getTime() - newestAuto >= 7 * DAY - 12 * 60 * 60 * 1000);
+  return newestAuto === null || (newestAuto < slot && slot - newestAuto >= 7 * DAY - 12 * 60 * 60 * 1000);
 }
 
 /**
