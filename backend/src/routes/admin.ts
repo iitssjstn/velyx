@@ -1,3 +1,4 @@
+import { tvdbLogin } from '../services/tvdb.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,6 +66,10 @@ const settingsBody = z.object({
     .max(512)
     .refine((v) => v === '' || /^https?:\/\/[^\s]+$/i.test(v), 'Enter a full URL starting with http:// or https://')
     .optional(),
+  tmdbViaVidalune: z.boolean().optional(),
+  tvdbMode: z.enum(['off', 'own', 'vidalune']).optional(),
+  tvdbApiKey: z.string().trim().max(512).optional(),
+  tvdbPin: z.string().trim().max(128).optional(),
   tmdbApiKey: z.string().trim().max(512).optional(),
   tmdbLanguage: z
     .string()
@@ -545,6 +550,9 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
     return {
       serverName: s.serverName,
       serverUrl: s.serverUrl || ctx.config.serverUrl,
+      tmdbStored: !!s.tmdbApiKey,
+      tmdbLocalKey: !!ctx.settings.localTmdbKey(),
+      tvdb: { mode: s.tvdbMode, configured: !!s.tvdbApiKey, available: !!s.cloud?.tvdb && ctx.cloud.linked() },
       tmdbLanguage: ctx.settings.tmdbLanguage(),
       includeAdult: s.includeAdult,
       watchFolders: s.watchFolders,
@@ -615,6 +623,24 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.put('/api/admin/settings', { preHandler: requireAdmin }, async (request) => {
     const body = settingsBody.parse(request.body);
     const wasConfigured = ctx.tmdb.configured;
+    const previous = ctx.settings.get();
+    if (body.tmdbViaVidalune === false && !(body.tmdbApiKey ?? ctx.settings.localTmdbKey())) {
+      throw new HttpError(400, 'Enter a TMDB API key.');
+    }
+    if (body.tmdbApiKey && body.tmdbViaVidalune === undefined) body.tmdbViaVidalune = false;
+    if (body.tvdbApiKey !== undefined) {
+      body.tvdbPin = body.tvdbApiKey ? body.tvdbPin ?? '' : '';
+      if (body.tvdbApiKey) {
+        try {
+          await tvdbLogin({ apiKey: body.tvdbApiKey, pin: body.tvdbPin }, ctx.fetchImpl);
+        } catch {
+          throw new HttpError(400, 'TVDB login failed. Check the API key and subscriber PIN.');
+        }
+      }
+    } else if (body.tvdbPin !== undefined) throw new HttpError(400, 'Enter the TVDB key with the PIN.');
+    if ((body.tvdbMode ?? previous.tvdbMode) === 'own' && !(body.tvdbApiKey ?? previous.tvdbApiKey)) {
+      throw new HttpError(400, 'Enter a TVDB API key.');
+    }
     if (body.tmdbApiKey !== undefined && body.tmdbApiKey !== '') {
       let valid: boolean;
       try {
