@@ -28,8 +28,12 @@ export function SeasonPicker({ details: d, visible, onClose, onRequested }: { de
     onClose();
   };
   const request = useMutation({
-    mutationFn: () => api.post<{ title: string }>('/api/seerr/requests', { mediaType: 'tv', tmdbId: d.tmdbId, seasons: seasonsToRequest(chosen, all) }),
+    mutationFn: () => api.post<{ title: string; state: string }>('/api/seerr/requests', { mediaType: 'tv', tmdbId: d.tmdbId, seasons: seasonsToRequest(chosen, all) }),
     onSuccess: (r) => {
+      if (r.state === 'failed') {
+        dialog.alert(t('request.state.failed'), r.title);
+        return;
+      }
       close();
       void qc.invalidateQueries({ queryKey: [serverUrl, 'discover'] });
       void qc.invalidateQueries({ queryKey: [serverUrl, 'seerr'] });
