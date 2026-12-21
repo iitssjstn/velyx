@@ -93,7 +93,11 @@ export function ScanSettings() {
  *  metadata does not come in. */
 export function MetadataSettings() {
   const { t } = useT();
-  const { query, save, form, setForm } = usePanel((s) => ({ tmdbLanguage: s.tmdbLanguage, includeAdult: s.includeAdult }));
+  const { query, save, form, setForm } = usePanel((s) => ({
+    tmdbLanguage: s.tmdbLanguage, includeAdult: s.includeAdult,
+    via: !s.tmdb.configured, tmdbKey: '', tvdbKey: '', pin: '',
+    mode: s.tvdb?.mode ?? 'off', removeTmdb: false, removeTvdb: false,
+  }));
   if (!query.data || !form) return <PanelState query={query} />;
   const s = query.data;
   const working = s.tmdb.configured || s.tmdb.via === 'vidalune';
@@ -117,10 +121,44 @@ export function MetadataSettings() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ tmdbLanguage: form.tmdbLanguage.trim(), includeAdult: form.includeAdult });
+          save.mutate({
+            tmdbLanguage: form.tmdbLanguage.trim(), includeAdult: form.includeAdult,
+            ...(form.via !== !s.tmdb.configured ? { tmdbViaVidalune: form.via } : {}),
+            ...(!form.via && form.tmdbKey.trim() ? { tmdbApiKey: form.tmdbKey.trim() } : form.via && form.removeTmdb ? { tmdbApiKey: '' } : {}),
+            ...(form.mode !== (s.tvdb?.mode ?? 'off') ? { tvdbMode: form.mode } : {}),
+            ...(form.mode === 'own' && form.tvdbKey.trim() ? { tvdbApiKey: form.tvdbKey.trim(), tvdbPin: form.pin.trim() } : form.mode !== 'own' && form.removeTvdb ? { tvdbApiKey: '' } : {}),
+          }, { onSuccess: () => setForm((old) => old && { ...old, tmdbKey: '', tvdbKey: '', pin: '', removeTmdb: false, removeTvdb: false }) });
         }}
         className="space-y-4"
       >
+        <div className="grid gap-4 lg:grid-cols-2">
+          <fieldset className="space-y-3 rounded-xl border border-line p-4">
+            <legend><a className="text-accent" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">TMDB</a></legend>
+            <Check checked={form.via} label={t('server.viaService')} onChange={(via) => setForm({ ...form, via, removeTmdb: false })} />
+            {!form.via && <label className="block text-sm">TMDB · {t('server.ownKey')}
+              <input className="input" type="password" autoComplete="new-password" value={form.tmdbKey} required={!(s.tmdbLocalKey ?? s.tmdb.configured)} onChange={(e) => setForm({ ...form, tmdbKey: e.target.value })} />
+              {(s.tmdbLocalKey ?? s.tmdb.configured) && <span className="text-xs text-muted">{t('server.keepKey')}</span>}
+            </label>}
+            {form.via && s.tmdbStored && <Check label={t('server.removeKey')} checked={form.removeTmdb} onChange={(removeTmdb) => setForm({ ...form, removeTmdb })} />}
+          </fieldset>
+          <fieldset className="space-y-3 rounded-xl border border-line p-4">
+            <legend><a className="text-accent" href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">TheTVDB</a></legend>
+            <Check checked={form.mode !== 'off'} label={t('server.enableTvdb')} onChange={(v) => setForm({ ...form, mode: v ? 'vidalune' : 'off', removeTvdb: false })} />
+            {form.mode !== 'off' && <Check checked={form.mode === 'vidalune'} label={t('server.viaService')} onChange={(v) => setForm({ ...form, mode: v ? 'vidalune' : 'own', removeTvdb: false })} />}
+            {form.mode === 'vidalune' && s.tmdb.linked && !s.tvdb?.available && <p className="text-xs text-amber">{t('server.tvdbUnavailable')}</p>}
+            {form.mode === 'own' && <>
+              <label className="block text-sm">TheTVDB · {t('server.ownKey')}
+                <input className="input" type="password" autoComplete="new-password" required={!s.tvdb?.configured || !!form.pin} value={form.tvdbKey} onChange={(e) => setForm({ ...form, tvdbKey: e.target.value })} />
+                {s.tvdb?.configured && <span className="text-xs text-muted">{t('server.keepKey')}</span>}
+              </label>
+              <label className="block text-sm">{t('server.tvdbPin')}
+                <input className="input" type="password" autoComplete="new-password" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} />
+              </label>
+            </>}
+            {form.mode !== 'own' && s.tvdb?.configured && <Check label={t('server.removeKey')} checked={form.removeTvdb} onChange={(removeTvdb) => setForm({ ...form, removeTvdb })} />}
+          </fieldset>
+        </div>
+        {working && !s.tmdb.linked && (form.via || form.mode === 'vidalune') && <Link className="text-sm text-accent" to="/admin/cloud">{t('server.linkRequired')}</Link>}
         <div className="max-w-sm">
           <label className="label" htmlFor="lang">{t('server.metadataLanguage')}</label>
           <input id="lang" className="input" placeholder="en-US" value={form.tmdbLanguage} onChange={(e) => setForm({ ...form, tmdbLanguage: e.target.value })} />
