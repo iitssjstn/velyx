@@ -776,6 +776,9 @@ export interface Dashboard {
 export interface ServerSettings {
   serverName: string;
   serverUrl: string;
+  tmdbStored?: boolean;
+  tmdbLocalKey?: boolean;
+  tvdb?: { mode: 'off' | 'own' | 'vidalune'; configured: boolean; available: boolean };
   tmdbLanguage: string;
   includeAdult: boolean;
   watchFolders: boolean;

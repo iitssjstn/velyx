@@ -6,7 +6,7 @@
   document.documentElement.lang = nl ? 'nl' : 'en';
   const T = nl
     ? {
-        nav: { general: 'Algemeen', infrastructure: 'Infrastructuur', overview: 'Overzicht', customers: 'Klanten', access: 'Toegang', relays: 'Relays', subtitles: 'Ondertitels', tmdb: 'TMDB', mail: 'Mail', community: 'Community', billing: 'Betalen', intros: "Intro's en aftiteling", statistics: 'Statistieken', activity: 'Activiteit', account: 'Account', signOut: 'Uitloggen' },
+        nav: { general: 'Algemeen', infrastructure: 'Infrastructuur', overview: 'Overzicht', customers: 'Klanten', access: 'Toegang', relays: 'Relays', subtitles: 'Ondertitels', tmdb: 'TMDB / TVDB', mail: 'Mail', community: 'Community', billing: 'Betalen', intros: "Intro's en aftiteling", statistics: 'Statistieken', activity: 'Activiteit', account: 'Account', signOut: 'Uitloggen' },
         billing: { title: 'Betalen voor toegang op afstand', intro: 'Uit: wie een nieuw account maakt, krijgt meteen Toegang op afstand gratis en voor altijd. Aan: nieuwe accounts moeten betalen. Wie zich aanmeldde terwijl betalen uit stond, houdt zijn gratis abonnement altijd, ook als je betalen aanzet.', toggle: 'Nieuwe accounts moeten betalen', on: 'Nieuwe accounts betalen', off: 'Nieuwe accounts krijgen het voor altijd gratis', founders: 'Voor altijd gratis', foundersSub: 'Accounts die het nooit kwijtraken', save: 'Opslaan', saved: 'Opgeslagen', confirmOn: 'Betalen aanzetten? Vanaf nu krijgen nieuwe accounts geen gratis abonnement meer. Wie het al heeft, houdt het.', noMethod: 'Er is nog geen betaalmethode. Zet dit pas aan als mensen echt kunnen betalen.' },
         community: { intro: 'De Discord-link op vidalune.com: in het menu en onderaan elke pagina, via vidalune.com/discord en discord.vidalune.com. Laat het veld leeg om de links te verbergen.', discord: 'Discord-uitnodiging', placeholder: 'https://discord.gg/…', save: 'Opslaan', saved: 'Discord-link opgeslagen', off: 'Discord-links verborgen', open: 'Openen' },
         mail: { intro: 'De mail van vidalune.com: e-mailadressen bevestigen, wachtwoord vergeten en een gewijzigd adres. Vul hier de SMTP-gegevens in, bijvoorbeeld van Postmark. Ze worden gecontroleerd bij de SMTP-dienst voordat ze worden opgeslagen; het wachtwoord of token wordt daarna nooit meer getoond.', status: 'Status', on: 'Aan: verstuurd als {from} via {host}', onEnv: 'Aan via de omgeving (SMTP_HOST): {from} via {host}. Wat je hier opslaat gaat voor.', off: 'Uit: er wordt geen mail verstuurd. Bevestigen en wachtwoord vergeten werken dan niet.', host: 'SMTP-server', port: 'Poort', secure: 'TLS vanaf het begin (poort 465). Uit: STARTTLS, verplicht vóór het inloggen (poort 587).', user: 'Gebruikersnaam', pass: 'Wachtwoord of token', passKept: 'Laat leeg om het opgeslagen wachtwoord te houden ({hint})', userKept: 'Laat leeg om de opgeslagen gebruikersnaam te houden ({hint})', from: 'Afzender', fromHint: 'Bijvoorbeeld Vidalune <no-reply@vidalune.com>. Het domein moet bij de SMTP-dienst bevestigd zijn.', headers: 'Extra headers (optioneel)', headersHint: 'Naam: waarde, gescheiden door ;. Postmark: X-PM-Message-Stream: outbound', postmark: 'Postmark invullen', postmarkText: 'Vult de server, poort en header voor Postmark in. Gebruikersnaam en wachtwoord zijn bij Postmark allebei je servertoken. Beide worden na opslaan nooit meer getoond.', save: 'Controleren en opslaan', saved: 'Mail opgeslagen', test: 'Testmail sturen', tested: 'Testmail verstuurd naar {to}', turnOff: 'Uitzetten', turnOffText: 'Er wordt dan geen mail meer verstuurd (behalve als SMTP_HOST in de omgeving staat). Bevestigen en wachtwoord vergeten werken dan niet meer.', turnedOff: 'Mail staat uit', rights: 'Met mail aan gelden de rechten van ADMIN_EMAILS en CEO_EMAILS alleen voor een bevestigd e-mailadres. Jouw eigen adres telt als bevestigd zodra je hier opslaat.' },
@@ -75,7 +75,7 @@
         table: 'Als tabel', day: 'Dag', value: 'Waarde', ago: { now: 'zojuist', m: '{n} min. geleden', h: '{n} uur geleden', d: '{n} dagen geleden' },
       }
     : {
-        nav: { general: 'General', infrastructure: 'Infrastructure', overview: 'Overview', customers: 'Customers', access: 'Access', relays: 'Relays', subtitles: 'Subtitles', tmdb: 'TMDB', mail: 'Mail', community: 'Community', billing: 'Payments', intros: 'Intros & credits', statistics: 'Statistics', activity: 'Activity', account: 'Account', signOut: 'Sign out' },
+        nav: { general: 'General', infrastructure: 'Infrastructure', overview: 'Overview', customers: 'Customers', access: 'Access', relays: 'Relays', subtitles: 'Subtitles', tmdb: 'TMDB / TVDB', mail: 'Mail', community: 'Community', billing: 'Payments', intros: 'Intros & credits', statistics: 'Statistics', activity: 'Activity', account: 'Account', signOut: 'Sign out' },
         billing: { title: 'Paying for remote access', intro: 'Off: whoever makes a new account gets Remote access right away, for free and for life. On: new accounts have to pay. Whoever signed up while paying was off keeps the free plan for good, also after you turn paying on.', toggle: 'New accounts have to pay', on: 'New accounts pay', off: 'New accounts get it free for life', founders: 'Free for life', foundersSub: 'Accounts that never lose it', save: 'Save', saved: 'Saved', confirmOn: 'Turn paying on? From now on new accounts get no free plan. Whoever has it keeps it.', noMethod: 'There is no way to pay yet. Only turn this on once people can actually pay.' },
         community: { intro: 'The Discord link on vidalune.com: in the menu and at the bottom of every page, through vidalune.com/discord and discord.vidalune.com. Leave the field empty to hide the links.', discord: 'Discord invite', placeholder: 'https://discord.gg/…', save: 'Save', saved: 'Discord link saved', off: 'Discord links hidden', open: 'Open' },
         mail: { intro: 'The mail of vidalune.com: confirming email addresses, forgot password and a changed address. Enter the SMTP details here, for example from Postmark. They are checked at the SMTP service before they are saved; the password or token is never shown again.', status: 'Status', on: 'On: sent as {from} through {host}', onEnv: 'On through the environment (SMTP_HOST): {from} through {host}. What you save here comes first.', off: 'Off: no mail is sent. Confirming addresses and forgot password do not work.', host: 'SMTP server', port: 'Port', secure: 'TLS from the start (port 465). Off: STARTTLS, required before signing in (port 587).', user: 'Username', pass: 'Password or token', passKept: 'Leave empty to keep the saved password ({hint})', userKept: 'Leave empty to keep the saved username ({hint})', from: 'Sender', fromHint: 'For example Vidalune <no-reply@vidalune.com>. The domain must be confirmed at the SMTP service.', headers: 'Extra headers (optional)', headersHint: 'Name: value, separated by ;. Postmark: X-PM-Message-Stream: outbound', postmark: 'Fill in Postmark', postmarkText: 'Fills in the server, port and header for Postmark. At Postmark the username and password are both your server token.', save: 'Check and save', saved: 'Mail saved', test: 'Send a test email', tested: 'Test email sent to {to}', turnOff: 'Turn off', turnOffText: 'No more mail is sent then (unless SMTP_HOST is in the environment). Confirming addresses and forgot password stop working.', turnedOff: 'Mail is off', rights: 'With mail on, the rights of ADMIN_EMAILS and CEO_EMAILS only count for a confirmed email address. Your own address counts as confirmed once you save here.' },
@@ -1457,6 +1457,32 @@
     crumbs(t('nav.tmdb'));
     show(header(t('nav.tmdb')), skeleton(2));
     const d = await api('GET', '/api/ceo/tmdb');
+    const tv = await api('GET', '/api/ceo/tvdb');
+    const tvError = el('p', { class: 'error', role: 'alert' });
+    const tvKey = el('input', { type: 'password', autocomplete: 'new-password', required: true, maxlength: 512 });
+    const tvSubmit = el('button', { type: 'submit' }, t('tmdb.save'));
+    const tvForm = el('form', { class: 'cc-card cc-panel', onsubmit: async (event) => {
+      event.preventDefault();
+      tvSubmit.disabled = true;
+      try {
+        await api('PUT', '/api/ceo/tvdb', { apiKey: tvKey.value.trim() });
+        tvKey.value = '';
+        await go();
+      } catch (err) {
+        tvError.textContent = err.message;
+      } finally {
+        tvSubmit.disabled = false;
+      }
+    } },
+      el('h2', {}, 'TheTVDB · ' + (tv.configured ? (nl ? 'Aan' : 'On') : (nl ? 'Uit' : 'Off'))),
+      el('p', {}, nl ? 'Voor ontbrekende serie-ID’s. Gebruik een sleutel met toestemming voor gedeeld gebruik.' : 'For missing series IDs. Use a key licensed for shared access.'),
+      field(nl ? 'TheTVDB API-sleutel' : 'TheTVDB API key', tvKey), tvError,
+      el('div', { class: 'cc-dialog-actions' },
+        tv.configured ? el('button', { type: 'button', class: 'ghost', onclick: () => dialog({
+          title: 'TheTVDB', text: nl ? 'TheTVDB voor alle servers uitzetten?' : 'Disable TheTVDB for all servers?',
+          confirm: t('tmdb.turnOff'), danger: true, onConfirm: async () => { await api('DELETE', '/api/ceo/tvdb'); return nl ? 'TheTVDB uitgeschakeld' : 'TheTVDB disabled'; },
+        }) }, t('tmdb.turnOff')) : null, tvSubmit),
+    );
     const error = el('p', { class: 'error', role: 'alert' });
     const submit = el('button', { type: 'submit' }, t('tmdb.save'));
     const form = el('form', {
@@ -1490,7 +1516,7 @@
     show(
       header(t('nav.tmdb')),
       stats(serviceCard(d.configured, d.configured ? t('tmdb.on', { hint: d.hint }) : t('tmdb.off')), stat({ label: t('tmdb.kept'), value: num(d.kept), side: iconBox('tmdb'), sub: t('tmdb.perServer') })),
-      form,
+      form, tvForm,
     );
   }
 

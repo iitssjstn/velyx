@@ -161,6 +161,25 @@ describe('each panel saves only its own settings', () => {
     expect(screen.queryByRole('link', { name: 'Link this server' })).toBeNull();
   });
 
+  it('saves an own TVDB key independently of TMDB', async () => {
+    const saved = setup(<MetadataSettings />);
+    await userEvent.click(await screen.findByLabelText('Use TheTVDB for missing series IDs'));
+    const controls = screen.getAllByLabelText('Through Vidalune');
+    await userEvent.click(controls[1]!);
+    await userEvent.type(screen.getByLabelText(/TheTVDB · Own API key/), 'sample');
+    await userEvent.type(screen.getByLabelText(/Subscriber PIN/), '1234');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(saved[0]).toEqual({ tmdbLanguage: 'en-US', includeAdult: false, tvdbMode: 'own', tvdbApiKey: 'sample', tvdbPin: '1234' }));
+  });
+
+  it('can select Vidalune for both providers without sending credentials', async () => {
+    const saved = setup(<MetadataSettings />);
+    await userEvent.click(await screen.findByLabelText('Through Vidalune'));
+    await userEvent.click(screen.getByLabelText('Use TheTVDB for missing series IDs'));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(saved[0]).toEqual({ tmdbLanguage: 'en-US', includeAdult: false, tmdbViaVidalune: true, tvdbMode: 'vidalune' }));
+  });
+
   it('metadata language (on Metadata)', async () => {
     const saved = setup(<MetadataSettings />);
     const lang = await screen.findByLabelText('Metadata language');

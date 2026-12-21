@@ -45,6 +45,11 @@ export function RequestDialog({ details: d, open, onClose }: { details: SeerrDet
   const request = useMutation({
     mutationFn: () => api.post<MyRequest>('/api/seerr/requests', { mediaType: d.mediaType, tmdbId: d.tmdbId, seasons: d.mediaType === 'tv' ? seasonsToRequest(chosen, openNumbers) : null }),
     onSuccess: (r) => {
+      if (r.state === 'failed') {
+        toast.error(`${t('requests.states.failed')}: ${r.title}`);
+        void qc.invalidateQueries({ queryKey: ['seerr'], refetchType: 'none' });
+        return;
+      }
       toast.success(t('requests.requested', { title: r.title }));
       close();
       void qc.invalidateQueries({ queryKey: ['seerr'] });

@@ -12,7 +12,7 @@ import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { z, ZodError } from 'zod';
 import { DEFAULT_DIRECT_PORT, type CloudConfig, type MailConfig } from './config.js';
 import type { DB } from './db/client.js';
-import { accountActivity, accountSessions, accounts, ceoEvents, emailTokens, invites, linkCodes, memberCodes, memberships, servers, tickets } from './db/schema.js';
+import { serviceSettings, accountActivity, accountSessions, accounts, ceoEvents, emailTokens, invites, linkCodes, memberCodes, memberships, servers, tickets } from './db/schema.js';
 import { dummyVerify, hashPassword, newLinkCode, newToken, normalizeLinkCode, sha256, verifyPassword } from './crypto.js';
 import { isMediaBytesPath, isRelayedMediaBytes, newSlug, rejectRelayedMedia, Relay, relayMessage, type Rewrite } from './relay.js';
 import { composeFile, installPage, debInstallScript, installScript } from './install.js';
@@ -21,6 +21,7 @@ import { Billing, billingRoutes } from './billing.js';
 import { Community, communityRoutes } from './community.js';
 import { DetectionError, detectionCeoRoutes, detectionRoutes } from './detection.js';
 import { SubtitleError, SubtitleProxy, subtitleRoutes } from './subtitles.js';
+import { tvdbLogin, tvdbSeries } from './tvdb.js';
 import { TmdbProxy, TmdbProxyError, questionKey, tmdbRoutes } from './tmdb.js';
 import { CeoError, ceoRoutes } from './ceo.js';
 import { CloudflareDns, dnsProblem, publicAddress, type DnsProblem } from './cloudflare-dns.js';
@@ -1105,6 +1106,51 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   // few thousand questions; answers kept here are shared by every server.
   const tmdbProxy = new TmdbProxy({ db, fetchImpl: opts.fetchImpl ?? ((input, init) => fetch(input, init)), now, log: (message) => console.warn(message) });
   const tmdbLimiter = new RateLimiter(6000, 3_600_000);
+  const tvdbLimit = new RateLimiter(120, 3_600_000);
+  function tvdbKey(): string {
+    const row = db.select().from(serviceSettings).where(eq(serviceSettings.key, 'tvdb')).get();
+    return row ? (JSON.parse(row.value) as { apiKey: string }).apiKey : '';
+  }
+  function tvdbOwner(request: Parameters<typeof account>[0]) {
+    const me = account(request);
+    if (!isCeo(me)) throw new HttpError(403, 'Only for the CEO of Vidalune.');
+    return me;
+  }
+  app.get('/api/ceo/tvdb', async (request) => {
+    tvdbOwner(request);
+    return { configured: !!tvdbKey() };
+  });
+  app.put('/api/ceo/tvdb', async (request) => {
+    const me = tvdbOwner(request);
+    subtitleLimiters.settings.check('tvdb-settings:' + me.email, now());
+    const { apiKey } = z.object({ apiKey: z.string().trim().min(1).max(512) }).parse(request.body);
+    try {
+      await tvdbLogin({ apiKey }, opts.fetchImpl);
+    } catch {
+      throw new HttpError(400, 'TVDB login failed.');
+    }
+    const fields = { value: JSON.stringify({ apiKey }), updatedAt: now(), updatedBy: me.email };
+    db.insert(serviceSettings).values({ key: 'tvdb', ...fields }).onConflictDoUpdate({ target: serviceSettings.key, set: fields }).run();
+    return { configured: true };
+  });
+  app.delete('/api/ceo/tvdb', async (request) => {
+    tvdbOwner(request);
+    db.delete(serviceSettings).where(eq(serviceSettings.key, 'tvdb')).run();
+    return { configured: false };
+  });
+  app.post('/api/tvdb', async (request) => {
+    const me = server(request);
+    if (!me.accountId) throw new HttpError(403, 'Link this server first.');
+    tvdbLimit.check('tvdb:' + me.id, now());
+    const { title, year } = z.object({ title: z.string().trim().min(1).max(300), year: z.number().int().min(1800).max(2200) }).parse(request.body);
+    const apiKey = tvdbKey();
+    if (!apiKey) throw new HttpError(503, 'TVDB is unavailable.');
+    try {
+      return { id: await tvdbSeries({ apiKey }, title, year, opts.fetchImpl) };
+    } catch {
+      throw new HttpError(502, 'TVDB lookup failed.');
+    }
+  });
   tmdbRoutes(app, {
     proxy: tmdbProxy,
     ceo: (request) => {
@@ -1288,7 +1334,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     await settleWithin(checkDirect(me.id, me.accountId, publicIp, body.directPort, body.directTlsReady, recordHolds, home), opts.heartbeatWaitMs ?? HEARTBEAT_WAIT_MS);
     // Whether this server gets its metadata through vidalune.com (linked, and a key is set here).
     // The latest Vidalune (this service is built with every release): administrators see an update notice within minutes.
-    return { ...serverStatus(db.select().from(servers).where(eq(servers.id, me.id)).get()!), tmdb: tmdbProxy.available && !!me.accountId, release: { version: releaseVersion, url: `${config.publicUrl}/install` } };
+    return { ...serverStatus(db.select().from(servers).where(eq(servers.id, me.id)).get()!), tmdb: tmdbProxy.available && !!me.accountId, tvdb: !!me.accountId && !!tvdbKey(), release: { version: releaseVersion, url: `${config.publicUrl}/install` } };
   });
 
   const certificateJobs = new Map<string, CertificateJob>();

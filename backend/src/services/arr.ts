@@ -203,6 +203,12 @@ export class ArrService {
     this.lists.delete('radarr');
   }
 
+  async lookupSeriesId(title: string, year: number | null, tmdbId: number): Promise<number | null> {
+    if (!title.trim() || !year) return null;
+    const rows = await this.saved('sonarr', `series/lookup?term=${encodeURIComponent(title.trim())}`);
+    return matchSonarrSeries(rows, title, year, tmdbId);
+  }
+
   /**
    * Sonarr fetches these seasons of a show: added with only those seasons looked for, or, when Sonarr
    * has the show already, those seasons looked for too (the others stay as they are).
@@ -446,4 +452,16 @@ export class ArrService {
 /** One download from queue records of Sonarr or Radarr. */
 function downloadOf(records: QueueRecord[]): Download | null {
   return downloadProgress(records.map((r) => ({ size: r.size ?? undefined, sizeLeft: r.sizeleft ?? undefined, status: (r.trackedDownloadStatus === 'warning' || r.trackedDownloadStatus === 'error' ? 'warning' : r.status) ?? undefined, estimatedCompletionTime: r.estimatedCompletionTime ?? undefined, episode: { seasonNumber: r.episode?.seasonNumber ?? r.seasonNumber ?? undefined } })));
+}
+
+export function matchSonarrSeries(rows: unknown, title: string, year: number, tmdbId: number): number | null {
+  if (!Array.isArray(rows)) return null;
+  const ids = new Set<number>();
+  const key = title.trim().toLowerCase();
+  for (const row of rows) {
+    if (typeof row?.title !== 'string' || row.title.trim().toLowerCase() !== key || row.year !== year) continue;
+    if (row.tmdbId && row.tmdbId !== tmdbId) continue;
+    if (Number.isSafeInteger(row.tvdbId) && row.tvdbId > 0) ids.add(row.tvdbId);
+  }
+  return ids.size === 1 ? [...ids][0]! : null;
 }

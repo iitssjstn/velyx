@@ -8,6 +8,8 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- PR #247: Beheer → Metadata kiest per bron een eigen sleutel of Vidalune. TheTVDB staat standaard uit en vult ontbrekende serie-ID’s aan vóór de Sonarr-zoekopdracht. Gedeelde TVDB-toegang vereist een geschikte sleutel in het Control Center.
+- In voorbereiding: bij ontbrekend TVDB-ID zoekt Vidalune via Sonarr op titel en jaar. Web toont mislukte aanvragen als fout. Muziekonderbreking nog niet gereproduceerd.
 
 - **Nu open (22 okt, na 0.19.85):**
   1. Eigenaar: accountservice bijwerken (`docker compose pull && docker compose up -d`), de app op de tv bijwerken via de

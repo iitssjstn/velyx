@@ -324,6 +324,10 @@ export class CloudService {
   }
 
   /** Metadata through vidalune.com: TMDB's answer (its status and JSON) to one of the questions Vidalune asks. */
+  tvdb(title: string, year: number): Promise<{ id: number | null }> {
+    return this.call('POST', '/api/tvdb', { title, year }, true, false, false, [400, 403, 429, 503], 15000);
+  }
+
   tmdb(path: string, params: Record<string, string>): Promise<{ status: number; data: unknown }> {
     // Longer than other calls: vidalune.com may be waiting its turn at TMDB.
     return this.call('POST', '/api/tmdb', { path, params }, true, false, false, [400, 403, 429, 503], 30_000);
@@ -358,7 +362,7 @@ export class CloudService {
   async check(): Promise<CloudStatus> {
     const link = this.deps.settings.get().cloud;
     if (!link) return this.status();
-    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; release?: { version?: unknown; url?: unknown }; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
+    type Answer = { linked: boolean; account: string | null; tmdb?: boolean; tvdb?: boolean; release?: { version?: unknown; url?: unknown }; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
     let r: Answer;
     try {
       r = await this.call<Answer>('POST', '/api/server/heartbeat', this.heartbeat());
@@ -378,7 +382,7 @@ export class CloudService {
     if (current) {
       const confirmed = r.account && (relayAllowed || remoteUsers.length > 0) ? this.now() : current.remoteConfirmedAt;
       const tmdb = !!r.account && r.tmdb === true;
-      this.deps.settings.update({ cloud: { ...current, account: r.account, relay, relayUrl, relayAllowed, relayUsable, directAccess: r.directAccess ?? current.directAccess ?? null, remoteUsers, remoteConfirmedAt: confirmed, tmdb } });
+      this.deps.settings.update({ cloud: { ...current, account: r.account, relay, relayUrl, relayAllowed, relayUsable, directAccess: r.directAccess ?? current.directAccess ?? null, remoteUsers, remoteConfirmedAt: confirmed, tmdb, tvdb: !!r.account && r.tvdb === true } });
       if (tmdb && !current.tmdb) this.onTmdbAvailable?.();
     }
     this.onRelease?.(r.release);
