@@ -105,6 +105,21 @@ export interface CloudStatus {
 export class CloudService {
   private code: CloudStatus['code'] = null;
   private timer: NodeJS.Timeout | null = null;
+  private firstBeat: NodeJS.Timeout | null = null;
+  private generation = 0;
+  private remoteCheck: Promise<void> | null = null;
+
+  private clearRegistration(): void {
+    this.generation++;
+    this.deps.settings.update({ cloud: null });
+    this.code = null;
+    this.membersCache = null;
+    this.checkedAt = 0;
+    this.tmdbAskedAt = 0;
+    this.unreachableSince = null;
+    this.remoteCheck = null;
+    this.shutdown();
+  }
   private readonly relay: RelayClient;
 
   constructor(
@@ -244,6 +259,7 @@ export class CloudService {
   /** `pass`: statuses passed on as they are (with the service's message) instead of a generic failure. */
   private async call<T>(method: string, path: string, body?: unknown, auth = true, soft401 = false, soft402 = false, pass: number[] = [], timeoutMs = TIMEOUT_MS): Promise<T> {
     const link = this.deps.settings.get().cloud;
+    const generation = this.generation;
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth && link) headers.Authorization = `Server ${link.serverId}:${link.secret}`;
@@ -257,8 +273,7 @@ export class CloudService {
     if (res.status === 401 && soft401) throw new HttpError(401, 'This sign-in link is not valid (any more).');
     if (res.status === 401 && auth) {
       // The service no longer knows this server (it was removed there): start over when linking again.
-      this.deps.settings.update({ cloud: null });
-      this.code = null;
+      if (link && generation === this.generation) this.clearRegistration();
       throw new HttpError(409, 'The Vidalune account service no longer knows this server. Turn linking on again.');
     }
     if (res.status === 402 && soft402) throw new HttpError(402, 'Remote access through Vidalune needs a subscription.');
@@ -362,13 +377,18 @@ export class CloudService {
   async check(): Promise<CloudStatus> {
     const link = this.deps.settings.get().cloud;
     if (!link) return this.status();
+    const generation = this.generation;
     type Answer = { linked: boolean; account: string | null; tmdb?: boolean; tvdb?: boolean; release?: { version?: unknown; url?: unknown }; relay?: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean }; directAccess?: NonNullable<CloudLink['directAccess']>; remoteUsers?: unknown[] };
     let r: Answer;
     try {
       r = await this.call<Answer>('POST', '/api/server/heartbeat', this.heartbeat());
+      if (generation !== this.generation) return this.status();
       this.unreachableSince = null;
     } catch (err) {
-      if (err instanceof HttpError && err.statusCode === 502) this.unreachableSince ??= this.now();
+      if (generation === this.generation && err instanceof HttpError && err.statusCode === 502) {
+        this.unreachableSince ??= this.now();
+        this.checkedAt = this.now();
+      }
       throw err;
     }
     const current = this.deps.settings.get().cloud;
@@ -412,13 +432,14 @@ export class CloudService {
     const may = (l: typeof before) => l.relayAllowed !== false || (userId !== undefined && (l.remoteUsers ?? []).includes(String(userId)));
     const fresh = (l: typeof before) => may(l) && !!l.remoteConfirmedAt && this.now() - l.remoteConfirmedAt < RECHECK_MS * 15;
     if (fresh(before)) return 'allowed';
-    if (this.now() - this.checkedAt >= RECHECK_MS) {
-      try {
-        await this.check();
-      } catch {
-        /* unreachable: decide on what was confirmed before */
-      }
+    // Concurrent segment requests share a check, including during an outage.
+    if (!this.remoteCheck && this.now() - this.checkedAt >= RECHECK_MS) {
+      const generation = this.generation;
+      this.remoteCheck = this.check().then(() => undefined, () => undefined).finally(() => {
+        if (generation === this.generation) this.remoteCheck = null;
+      });
     }
+    if (this.remoteCheck) await this.remoteCheck;
     const link = this.deps.settings.get().cloud;
     if (!link?.account) return 'not_linked';
     if (!may(link)) return 'no_subscription';
@@ -510,17 +531,21 @@ export class CloudService {
   async setRelay(enabled: boolean): Promise<CloudStatus> {
     const link = this.deps.settings.get().cloud;
     if (!link?.account) throw new HttpError(409, 'Link this server to a Vidalune account first.');
+    const generation = this.generation;
     let r: { enabled: boolean; url: string | null; allowed?: boolean; usable?: boolean };
     try {
       r = await this.call('POST', '/api/server/relay', { enabled }, true, false, true);
     } catch (err) {
       if (err instanceof HttpError && err.statusCode === 402) {
-        this.deps.settings.update({ cloud: { ...link, relayUsable: false } });
+        const current = this.deps.settings.get().cloud;
+        if (current?.account && generation === this.generation) this.deps.settings.update({ cloud: { ...current, relayUsable: false } });
         throw new HttpError(402, 'Remote access through Vidalune needs a subscription.');
       }
       throw err;
     }
-    this.deps.settings.update({ cloud: { ...link, relay: r.enabled, relayUrl: r.url, relayAllowed: r.allowed !== false, relayUsable: r.usable ?? r.allowed !== false } });
+    const current = this.deps.settings.get().cloud;
+    if (!current?.account || generation !== this.generation) return this.status();
+    this.deps.settings.update({ cloud: { ...current, relay: r.enabled, relayUrl: r.url, relayAllowed: r.allowed !== false, relayUsable: r.usable ?? r.allowed !== false } });
     this.syncRelay();
     return this.status();
   }
@@ -534,6 +559,7 @@ export class CloudService {
 
   /** Turns linking off: the service forgets this server, and nothing is sent any more. */
   async unlink(): Promise<CloudStatus> {
+    const generation = this.generation;
     if (this.deps.settings.get().cloud) {
       try {
         await this.call('DELETE', '/api/server');
@@ -542,10 +568,7 @@ export class CloudService {
         log.warn(`Could not tell the account service: ${(err as Error).message}`);
       }
     }
-    this.deps.settings.update({ cloud: null });
-    this.code = null;
-    this.stop();
-    this.relay.stop();
+    if (generation === this.generation) this.clearRegistration();
     return this.status();
   }
 
@@ -554,12 +577,14 @@ export class CloudService {
     if (this.timer || !this.deps.settings.get().cloud) return;
     this.syncRelay();
     const beat = () => void this.check().catch(() => {});
-    setTimeout(beat, 30_000).unref();
+    this.firstBeat = setTimeout(beat, 30_000).unref();
     this.timer = setInterval(beat, HEARTBEAT_MS);
     this.timer.unref();
   }
 
   stop(): void {
+    if (this.firstBeat) clearTimeout(this.firstBeat);
+    this.firstBeat = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
