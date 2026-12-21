@@ -8,6 +8,7 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- Onderzoek muziek via app.vidalune.com: de balk was buiten Muziek verborgen. Op aanvraagpagina’s blijft hij zichtbaar. Bij een netwerkfout probeert de speler eenmaal met een nieuw afspeeladres te hervatten. Het verband tussen de mislukte aanvraag en de geluidsuitval is nog niet live vastgesteld.
 - PR #247: Beheer → Metadata kiest per bron een eigen sleutel of Vidalune. TheTVDB staat standaard uit en vult ontbrekende serie-ID’s aan vóór de Sonarr-zoekopdracht. Gedeelde TVDB-toegang vereist een geschikte sleutel in het Control Center.
 - In voorbereiding: bij ontbrekend TVDB-ID zoekt Vidalune via Sonarr op titel en jaar. Web toont mislukte aanvragen als fout. Muziekonderbreking nog niet gereproduceerd.
 
