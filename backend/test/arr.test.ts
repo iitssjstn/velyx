@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { normalizeArrUrl } from '../src/services/arr.js';
+import { matchSonarrSeries, normalizeArrUrl } from '../src/services/arr.js';
 import { createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
 
 const SONARR_KEY = 'sonarr-api-key-123456';
@@ -92,4 +92,14 @@ describe('Sonarr and Radarr integration', () => {
     expect((await env.app.inject({ method: 'DELETE', url: '/api/admin/arr/sonarr/items/4', headers: { cookie: admin } })).statusCode).toBe(409);
     expect((await env.app.inject({ url: '/api/admin/arr', headers: { cookie: admin } })).json().sonarr).toEqual({ url: '', hasKey: false, webUrl: '', opensAt: null });
   });
+});
+it('only accepts an unambiguous Sonarr match for the same title and year', () => {
+  const title = 'The Trials of Karen Read';
+  const hit = { title, year: 2026, tvdbId: 123 };
+  expect(matchSonarrSeries([hit], title, 2026, 8)).toBe(123);
+  expect(matchSonarrSeries([hit], title, 2025, 8)).toBeNull();
+  expect(matchSonarrSeries([hit], 'Other', 2026, 8)).toBeNull();
+  expect(matchSonarrSeries([hit, { ...hit, tvdbId: 456 }], title, 2026, 8)).toBeNull();
+  expect(matchSonarrSeries([{ ...hit, tmdbId: 9 }], title, 2026, 8)).toBeNull();
+  expect(matchSonarrSeries([], title, 2026, 8)).toBeNull();
 });
