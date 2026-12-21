@@ -13,6 +13,7 @@ import type { AppConfig } from './config.js';
 import type { DB } from './db/client.js';
 import { SESSION_COOKIE, SessionService, accountOf, resolveViewer, sessionCookieOptions, type SessionUser } from './auth/sessions.js';
 import { SettingsService } from './services/settings.js';
+import { tvdbSeries } from './services/tvdb.js';
 import { TmdbClient, type FetchLike } from './services/tmdb.js';
 import { PeopleLookup } from './services/people.js';
 import { OpenSubtitlesClient } from './services/opensubtitles.js';
@@ -357,7 +358,13 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
   const listenbrainz = new ListenBrainzService({ db, settings, fetchImpl: opts.fetchImpl, sleep: opts.listenbrainzSleep });
   const musicDiscovery = new MusicDiscovery({ db, settings, listenbrainz, lidarr });
   const notices = new UserNotices(db);
-  const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices);
+  const requests = new RequestDesk(db, settings, arr, seerr, tmdb, notices, async (title, year) => {
+    const s = settings.get();
+    if (s.tvdbMode === 'own' && s.tvdbApiKey) return tvdbSeries({ apiKey: s.tvdbApiKey, pin: s.tvdbPin }, title, year, opts.fetchImpl);
+    if (s.tvdbMode !== 'vidalune' || !cloud.linked() || !s.cloud?.tvdb) return null;
+    const { id } = await cloud.tvdb(title, year);
+    return id && Number.isSafeInteger(id) && id > 0 ? id : null;
+  });
   sweepRequests = () => {
     void requests.sweep();
     // Music just scanned: requested albums may be here now, and new albums get their MusicBrainz details.
