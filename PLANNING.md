@@ -8,6 +8,7 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- In voorbereiding: bij ontbrekend TVDB-ID zoekt Vidalune via Sonarr op titel en jaar. Web toont mislukte aanvragen als fout. Muziekonderbreking nog niet gereproduceerd.
 
 - **Nu open (22 okt, na 0.19.85):**
   1. Eigenaar: accountservice bijwerken (`docker compose pull && docker compose up -d`), de app op de tv bijwerken via de
