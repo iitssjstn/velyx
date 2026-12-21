@@ -8,6 +8,7 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- Beheer → Metadata toont TheTVDB alleen als de gekoppelde server beschikbaarheid via het Control Center meldt. Bestaande lokale sleutels blijven bewaard.
 - Branch fix/music-request-continuity: gelijktijdige streamverzoeken delen één controle bij de accountdienst. Na uitval geldt de bestaande wachttijd van twee minuten. Ontkoppelen stopt timers en relay en negeert late antwoorden van de oude koppeling.
 - Branch fix/music-request-continuity: weekback-up wacht tot het ingestelde uur, Android meldt mislukte aanvragen ook bij seizoenskeuze, de webspeler behoudt de gekozen tijd als een late keyframe-opvraag mislukt.
 - Onderzoek muziek via app.vidalune.com: de balk was buiten Muziek verborgen. Op aanvraagpagina’s blijft hij zichtbaar. Bij een netwerkfout probeert de speler eenmaal met een nieuw afspeeladres te hervatten. Het verband tussen de mislukte aanvraag en de geluidsuitval is nog niet live vastgesteld.
