@@ -8,6 +8,28 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Opruimrisico onderzocht** (22 dec, op verzoek van de eigenaar: "Onderzoek opruimrisico"; nog niets gebouwd). Alles
+  hieronder echt nagebootst op `main` na #249, in een tijdelijke map (mount met `mount --bind`, daarna losgekoppeld).
+  Verwijderen via Opschonen staat standaard uit; 1 t/m 5 kunnen dus alleen als de beheerder het aanzet. 6 kan altijd.
+  1. **Vervangen bestand wordt gewist** (`deleteFiles`, `cleanup.ts`): er wordt niet gekeken of het bestand op schijf nog
+     het bestand uit de database is (grootte, tijd). Een nieuwe versie onder dezelfde naam die na de laatste scan kwam,
+     gaat weg; via een eigen regel met geplande verwijdering ook vanzelf.
+  2. **Laatste exemplaar weg**: "Er is een andere versie" komt uit de database. Is de betere versie intussen van de schijf
+     verdwenen, dan wist Opschonen ook de overgebleven versie.
+  3. **Zelfde bestand telt als dubbel**: een symlink in de bibliotheek, of dezelfde map twee keer gekoppeld in twee
+     bibliotheken. `resolveMediaPath` geeft het echte pad, dus het echte (enige) bestand wordt gewist.
+  4. **Geen dubbele, wel voorgesteld**: een film in twee delen (cd1/cd2) en een dubbele aflevering (S01E01E02 naast S01E01).
+  5. **Zegt "verwijderd" terwijl het bestand er nog is**: is de schijf even weg, dan ziet `alreadyGone` dat als al
+     verwijderd; het auditlogboek klopt dan niet. Het bestand zelf blijft staan.
+  6. **Weggevallen schijf in een submap** (`scanner.ts`, ook `music-scanner.ts`): alleen een helemaal lege bibliotheek wordt
+     beschermd. Valt één gekoppelde submap weg, dan verdwijnen die titels bij de volgende scan (standaard elke 6 uur) en
+     meldt de scan "ok". Bestanden blijven. Na terugkomst zijn de titels en de kijkvoortgang (90 dagen) er weer; weg
+     zijn: koppeling met de hand hersteld, aftiteling met de hand, "bewaren" in Opschonen en de datum van toevoegen
+     (alles heet weer "Nieuw").
+  Voorstel: bij 1 grootte en tijd vergelijken en anders niet wissen maar scannen; bij 2 en 3 vlak voor het wissen
+  controleren dat er echt een ander bestand (device en inode) blijft; een symlink nooit volgen; delen en dubbele
+  afleveringen niet als dubbel tellen; bij 5 en 6 een map die er nog is maar leeg is als "schijf weg" behandelen: titels
+  houden en in Beheer > Bibliotheken laten bevestigen, zoals nu bij een lege bibliotheek.
 - **Voortgang bij een serie zonder TVDB-ID** (22 dec, op verzoek van de eigenaar: "Los voortgang op"; branch
   `claude/request-tvdb-progress`, nog geen versie en geen PR). TMDB kent het TVDB-ID van sommige series niet (*The Trials
   of Karen Read*). Aanvragen lukte sinds #247 via TheTVDB of Sonarr, maar het gevonden ID werd niet bewaard en de voortgang
