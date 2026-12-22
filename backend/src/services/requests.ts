@@ -19,6 +19,8 @@ const FETCHING = new Set<string>(['approved', 'processing', 'partiallyAvailable'
 const SENT = new Set<string>(['approved', 'processing', 'partiallyAvailable', 'available']);
 /** A stored state is asked again after this long (also when it did not change). */
 export const STATE_FRESH_MS = 5 * 60_000;
+/** A show whose TVDB id nobody knew is looked up again after this long. */
+const TVDB_RETRY_MS = 60 * 60_000;
 /** Requests of Seerr's asked about per round of looking (Seerr is not flooded). */
 const SEERR_PER_SWEEP = 20;
 
@@ -59,6 +61,8 @@ export class RequestDesk {
   ) {}
 
   private sweeping = false;
+  /** Requests whose TVDB id could not be found, and when that was (their progress is asked every few seconds). */
+  private readonly noTvdb = new Map<number, number>();
   private timer: NodeJS.Timeout | null = null;
 
   /** Looks every quarter of an hour whether what was asked for has come (besides after each scan). */
@@ -170,6 +174,7 @@ export class RequestDesk {
   async send(row: Row, choice?: RequestChoice): Promise<Row> {
     const service = serviceFor(row.mediaType);
     const now = Date.now();
+    let tvdbId: number | null = null;
     try {
       const saved = this.settings.get().requests[service];
       const to = { qualityProfileId: choice?.qualityProfileId ?? saved?.qualityProfileId ?? null, rootFolder: choice?.rootFolder ?? saved?.rootFolder ?? '' };
@@ -181,11 +186,7 @@ export class RequestDesk {
         await this.arr.addMovie({ tmdbId: row.tmdbId, title: m.title ?? row.title, year: yearOf(m.release_date) }, { qualityProfileId: to.qualityProfileId, rootFolder: to.rootFolder });
       } else {
         const s = await this.tmdb.show(row.tmdbId);
-        const title = s.original_name || s.name || row.title;
-        const year = yearOf(s.first_air_date);
-        let tvdbId = s.external_ids?.tvdb_id;
-        if (!tvdbId && year && this.lookupTvdb) tvdbId = await this.lookupTvdb(title, year).catch(() => null);
-        if (!tvdbId) tvdbId = await this.arr.lookupSeriesId(title, year, row.tmdbId);
+        tvdbId = await this.findTvdbId(row, s);
         if (!tvdbId) throw new HttpError(409, 'Sonarr cannot add this show: TMDB does not know its TVDB id.');
         const all = (s.seasons ?? []).map((x) => x.season_number).filter((n): n is number => Number.isInteger(n) && n > 0);
         const wanted = seasonsOf(row) ?? all;
@@ -197,8 +198,32 @@ export class RequestDesk {
       log.warn(`Request "${row.title}" could not be sent to ${service}: ${reason}`);
       throw err instanceof HttpError ? err : new HttpError(502, reason);
     }
-    this.db.update(seerrRequests).set({ state: 'approved', error: null, updatedAt: now }).where(eq(seerrRequests.id, row.id)).run();
-    return { ...row, state: 'approved', error: null, updatedAt: now };
+    this.db.update(seerrRequests).set({ state: 'approved', error: null, tvdbId, updatedAt: now }).where(eq(seerrRequests.id, row.id)).run();
+    return { ...row, state: 'approved', error: null, tvdbId, updatedAt: now };
+  }
+
+  /** The TVDB id of a show (Sonarr goes by it): from TMDB, else TheTVDB, else Sonarr's own search. */
+  private async findTvdbId(row: Row, show: TmdbTvDetails): Promise<number | null> {
+    if (show.external_ids?.tvdb_id) return show.external_ids.tvdb_id;
+    const title = show.original_name || show.name || row.title;
+    const year = yearOf(show.first_air_date);
+    const found = year && this.lookupTvdb ? await this.lookupTvdb(title, year).catch(() => null) : null;
+    return found ?? (await this.arr.lookupSeriesId(title, year, row.tmdbId));
+  }
+
+  /**
+   * The TVDB id a request was sent to Sonarr with. One from before it was kept (or taken over from
+   * Seerr) is looked up the same way as when sending, once, and kept.
+   */
+  private async tvdbIdOf(row: Row): Promise<number | null> {
+    if (row.tvdbId) return row.tvdbId;
+    if (Date.now() - (this.noTvdb.get(row.id) ?? 0) < TVDB_RETRY_MS) return null;
+    const tvdbId = await this.findTvdbId(row, await this.tmdb.show(row.tmdbId));
+    if (tvdbId) {
+      this.db.update(seerrRequests).set({ tvdbId }).where(eq(seerrRequests.id, row.id)).run();
+      this.noTvdb.delete(row.id);
+    } else this.noTvdb.set(row.id, Date.now());
+    return tvdbId;
   }
 
   /**
@@ -209,18 +234,21 @@ export class RequestDesk {
     const state = row.state as RequestState;
     if (!SENT.has(state)) return { state, download: null };
     const next = this.stateHere(row);
-    const download = next === 'available' ? null : await this.downloadOf(row.mediaType, row.tmdbId);
+    const download = next === 'available' ? null : await this.downloadOf(row.mediaType, row.tmdbId, row);
     return { state: next, download };
   }
 
-  /** How far Sonarr/Radarr are with fetching a title (null: nothing in their queue, or they do not answer). */
-  async downloadOf(mediaType: 'movie' | 'tv', tmdbId: number, byTvdb = true): Promise<Download | null> {
+  /**
+   * How far Sonarr/Radarr are with fetching a title (null: nothing in their queue, or they do not
+   * answer). With the request it belongs to, a show Sonarr has no TMDB id of is found by its TVDB id.
+   */
+  async downloadOf(mediaType: 'movie' | 'tv', tmdbId: number, row?: Row): Promise<Download | null> {
     const service = serviceFor(mediaType);
     if (!this.arr.configured(service)) return null;
     try {
       let item = (await this.arr.cachedList(service)).find((i) => i.tmdbId === tmdbId);
-      if (!item && mediaType === 'tv' && byTvdb) {
-        const tvdbId = (await this.tmdb.show(tmdbId)).external_ids?.tvdb_id;
+      if (!item && mediaType === 'tv' && row) {
+        const tvdbId = await this.tvdbIdOf(row);
         if (tvdbId) item = (await this.arr.cachedList(service)).find((i) => i.tvdbId === tvdbId);
       }
       return item ? await this.arr.progress(service, item.id) : null;
@@ -256,7 +284,7 @@ export class RequestDesk {
       const seerr = this.seerr.configured() ? await this.seerr.record(mediaType, tmdbId) : null;
       // Sonarr/Radarr fetching it without a request here (a new season of a show they follow).
       if (this.vidaluneActive() && !seerr?.download) {
-        const download = await this.downloadOf(mediaType, tmdbId, false);
+        const download = await this.downloadOf(mediaType, tmdbId);
         if (download) return { state: seerr?.state ?? null, season: seerr?.season ?? (() => null), download };
       }
       return seerr;

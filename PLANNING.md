@@ -8,6 +8,16 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Voortgang bij een serie zonder TVDB-ID** (22 dec, op verzoek van de eigenaar: "Los voortgang op"; branch
+  `claude/request-tvdb-progress`, nog geen versie en geen PR). TMDB kent het TVDB-ID van sommige series niet (*The Trials
+  of Karen Read*). Aanvragen lukte sinds #247 via TheTVDB of Sonarr, maar het gevonden ID werd niet bewaard en de voortgang
+  vroeg alleen TMDB; gaf Sonarr zelf geen TMDB-ID mee, dan bleef de voortgang leeg. Nu staat het ID bij de aanvraag
+  (`seerr_requests.tvdb_id`, migratie `0046_request_tvdb_id`) en volgt `downloadOf` daarmee. Een aanvraag van vóór deze
+  wijziging of overgenomen uit Seerr zoekt het ID één keer op dezelfde manier en bewaart het; niet gevonden: na een uur
+  opnieuw. Alleen de server. Twee tests in `requests-vidalune.test.ts` falen op de oude code; backend 932 tests, typecheck
+  en lint slagen. Met een echte Sonarr te bevestigen. Zelfde gat, niet aangepast: wat op de seriepagina staat over nog
+  komende afleveringen, de link naar Sonarr, verwijderen in Sonarr en Bazarr zoeken een serie op `shows.tvdb_id`, dat
+  alleen van TMDB komt.
 - Beheer → Metadata toont TheTVDB alleen als de gekoppelde server beschikbaarheid via het Control Center meldt. Bestaande lokale sleutels blijven bewaard.
 - Branch fix/music-request-continuity: gelijktijdige streamverzoeken delen één controle bij de accountdienst. Na uitval geldt de bestaande wachttijd van twee minuten. Ontkoppelen stopt timers en relay en negeert late antwoorden van de oude koppeling.
 - Branch fix/music-request-continuity: weekback-up wacht tot het ingestelde uur, Android meldt mislukte aanvragen ook bij seizoenskeuze, de webspeler behoudt de gekozen tijd als een late keyframe-opvraag mislukt.

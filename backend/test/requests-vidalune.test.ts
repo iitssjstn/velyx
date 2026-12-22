@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestEnv, createUser, setupAdmin, type TestEnv } from './helpers.js';
 import { readFileSync } from 'node:fs';
-import { libraries, mediaFiles, movies, seerrRequests, settings } from '../src/db/schema.js';
+import { libraries, mediaFiles, movies, seerrRequests, settings, users } from '../src/db/schema.js';
 import { isAnime } from '../src/services/requests.js';
 import { eq } from 'drizzle-orm';
 
@@ -17,6 +17,7 @@ let arrCalls: Array<{ method: string; path: string; body: unknown }>;
 let radarrMovies: Array<Record<string, unknown>>;
 let sonarrSeries: Array<Record<string, unknown>>;
 let radarrRefuses: string | null;
+let sonarrFinds: Array<Record<string, unknown>>;
 let queue: Array<Record<string, unknown>>;
 let seerrRequestGone: boolean;
 
@@ -46,6 +47,8 @@ const fake = async (url: string, init?: RequestInit) => {
       });
     if (p === '/tv/1429')
       return json({ id: 1429, name: 'Attack on Titan', first_air_date: '2013-04-07', overview: 'z', poster_path: '/a.jpg', genres: [{ id: 16, name: 'Animation' }], original_language: 'ja', origin_country: ['JP'], external_ids: { tvdb_id: 267440 }, seasons: [{ season_number: 1, episode_count: 25 }] });
+    // TMDB does not know the TVDB id of this one.
+    if (p === '/tv/2500') return json({ id: 2500, name: 'A Trial', first_air_date: '2026-01-10', overview: 'v', poster_path: '/t.jpg', external_ids: { tvdb_id: null }, seasons: [{ season_number: 1, episode_count: 4 }] });
     if (p === '/trending/all/day') return json({ page: 1, total_pages: 1, results: [{ id: 603, media_type: 'movie', title: 'The Matrix', release_date: '1999-03-30' }] });
     return json({ status_message: 'not found' }, 404);
   }
@@ -82,9 +85,10 @@ const fake = async (url: string, init?: RequestInit) => {
     }
     if (radarr && /^movie\/\d+$/.test(path) && method === 'GET') return json(radarrMovies.find((m) => `movie/${m.id}` === path));
     if (radarr && /^movie\/\d+$/.test(path) && method === 'PUT') return json(body, 202);
+    if (!radarr && path === 'series/lookup') return json(sonarrFinds);
     if (!radarr && path === 'series' && method === 'GET') return json(sonarrSeries);
     if (!radarr && path === 'series' && method === 'POST') {
-      sonarrSeries.push({ id: 9, title: body.title, tvdbId: body.tvdbId, tmdbId: 1399, monitored: true, seasons: body.seasons });
+      sonarrSeries.push({ id: 9, title: body.title, tvdbId: body.tvdbId, tmdbId: body.tvdbId === 121361 ? 1399 : 0, monitored: true, seasons: body.seasons });
       return json({ id: 9 }, 201);
     }
     if (!radarr && /^series\/\d+$/.test(path) && method === 'GET') return json(sonarrSeries.find((m) => `series/${m.id}` === path));
@@ -105,6 +109,7 @@ beforeEach(async () => {
   radarrMovies = [];
   sonarrSeries = [];
   radarrRefuses = null;
+  sonarrFinds = [];
   queue = [];
   seerrRequestGone = false;
   env = await createTestEnv({ fetchImpl: fake, tmdbKey: 'abcdef0123456789abcdef0123456789' });
@@ -255,6 +260,47 @@ describe('requests without Seerr', () => {
     expect(put?.path).toBe('series/9');
     expect((put?.body as { seasons: Array<{ seasonNumber: number; monitored: boolean }> }).seasons.filter((s) => s.monitored).map((s) => s.seasonNumber)).toEqual([1, 2, 3]);
     expect(arrCalls.find((c) => c.path === 'command')?.body).toEqual({ name: 'SeriesSearch', seriesId: 9 });
+  });
+
+  it('follows a show TMDB has no TVDB id of by the id it was sent to Sonarr with', async () => {
+    await vidalune();
+    sonarrFinds = [{ title: 'A Trial', year: 2026, tvdbId: 470001 }];
+    const made = await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 2500, seasons: [1] });
+    expect(made.json().state).toBe('approved');
+    expect(arrCalls.find((c) => c.method === 'POST' && c.path === 'series')?.body).toMatchObject({ tvdbId: 470001 });
+    expect(env.ctx.db.select().from(seerrRequests).get()?.tvdbId).toBe(470001);
+    queue = [{ seriesId: 9, seasonNumber: 1, size: 1000, sizeleft: 400, status: 'downloading' }];
+    arrCalls = [];
+    env.ctx.db.update(seerrRequests).set({ updatedAt: 0 }).run();
+    expect((await req('GET', '/api/seerr/requests')).json()[0]).toMatchObject({ state: 'processing', download: { fraction: 0.6, seasons: [1] } });
+    expect((await req('GET', '/api/seerr/tv/2500/download')).json().download).toMatchObject({ fraction: 0.6 });
+    // The id was kept: Sonarr is not searched again.
+    expect(arrCalls.filter((c) => c.path.startsWith('series/lookup'))).toEqual([]);
+  });
+
+  it('finds the TVDB id of a show requested before it was kept, once', async () => {
+    await vidalune();
+    sonarrSeries = [{ id: 9, title: 'A Trial', tvdbId: 470001, tmdbId: 0, monitored: true, seasons: [{ seasonNumber: 1, monitored: true }] }];
+    queue = [{ seriesId: 9, seasonNumber: 1, size: 1000, sizeleft: 400, status: 'downloading' }];
+    const userId = env.ctx.db.select().from(users).get()!.id;
+    env.ctx.db.insert(seerrRequests).values({ userId, via: 'vidalune', mediaType: 'tv', tmdbId: 2500, title: 'A Trial', seasons: '[1]', state: 'processing' }).run();
+    const lookups = () => arrCalls.filter((c) => c.path.startsWith('series/lookup')).length;
+    // Nobody knows it: no progress, and it is not looked up again at every look.
+    expect(await env.ctx.requests.record('tv', 2500)).toMatchObject({ state: 'processing', download: null });
+    expect(await env.ctx.requests.record('tv', 2500)).toMatchObject({ download: null });
+    expect(lookups()).toBe(1);
+    // An hour later Sonarr finds it.
+    sonarrFinds = [{ title: 'A Trial', year: 2026, tvdbId: 470001 }];
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 61 * 60_000);
+    try {
+      expect(await env.ctx.requests.record('tv', 2500)).toMatchObject({ download: { fraction: 0.6 } });
+      expect(await env.ctx.requests.record('tv', 2500)).toMatchObject({ download: { fraction: 0.6 } });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(lookups()).toBe(2);
+    expect(env.ctx.db.select().from(seerrRequests).get()?.tvdbId).toBe(470001);
   });
 
   it('marks a request Radarr refuses as failed, with why, and can try again', async () => {

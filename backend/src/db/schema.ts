@@ -988,6 +988,8 @@ export const seerrRequests = sqliteTable(
     via: text('via', { enum: ['seerr', 'vidalune'] }).notNull().default('seerr'),
     mediaType: text('media_type', { enum: ['movie', 'tv'] }).notNull(),
     tmdbId: integer('tmdb_id').notNull(),
+    /** Of a show sent to Sonarr: the TVDB id it was added with (TMDB does not always know it). */
+    tvdbId: integer('tvdb_id'),
     title: text('title').notNull(),
     posterPath: text('poster_path'),
     /** Of a show: JSON array of the season numbers asked for (null: a movie, or not known). */
