@@ -2,6 +2,7 @@
 
 ## Stand van de repository
 
+- **Versie 0.20.56** (versionCode `20056`) staat op branch `claude/request-tvdb-progress` en bevat #247, #248, #249, de voortgang van series zonder TVDB-ID, de opruimfixes en deze overdracht (#250). Hieronder staat de stand van vóór die versie, met bij de openstaande punten wat er intussen gebeurd is.
 - Gecontroleerde basis is [main op d78eac9](https://github.com/iitssjstn/velyx/commit/d78eac9a10891d2c35180abefdf63101b13d0864). PR’s #247, #248 en #249 zijn gemerged. Bij de controle stonden er geen PR’s open.
 - De laatste gecontroleerde release is [v0.20.55](https://github.com/iitssjstn/velyx/releases/tag/v0.20.55) op `08ba00f` (#246). De [releasecontrole](https://github.com/iitssjstn/velyx/actions/runs/50386402867) is geslaagd. Android gebruikt versionCode `20055`.
 - **`main` en de release tonen hetzelfde versienummer, maar bevatten verschillende code.** De drie volgende PR’s hebben geen versieverhoging gekregen. [Vergelijk de wijzigingen](https://github.com/iitssjstn/velyx/compare/v0.20.55...d78eac9).
@@ -25,12 +26,12 @@ De [CI op main](https://github.com/iitssjstn/velyx/actions/runs/50725004526) is 
 ## Openstaande verificatie
 
 1. **Muziek via app.vidalune.com.** Start een nummer, vraag een serie aan die Sonarr niet kan toevoegen en controleer na de foutmelding de balk, afspeelpositie en wachtrij. De oorspronkelijke uitval enkele seconden na de melding is niet live gereproduceerd. De netwerkherstelcode bewijst de oorzaak niet. Begin bij `frontend/src/lib/music-player.tsx` en `backend/src/services/cloud.ts`.
-2. **Serie zonder TVDB-ID.** Het gemelde voorbeeld was *The Trials of Karen Read* (2026). Controleer met echte Sonarr of aanvragen én voortgang werken. `downloadOf()` leest opnieuw het ID van TMDB en kan daardoor de via Sonarr gevonden serie missen.
-3. **Kandidaten uit de statische review.** Verifieer eerst met testbestanden of automatisch opruimen een vervangen bestand op hetzelfde pad kan wissen en of een ontbrekende submount catalogusitems laat verdwijnen. Controleer daarna overlappende FFmpeg-runs en snel achter elkaar doorspoelen. Deze risico’s zijn niet live bevestigd. Gebruik geen productiemedia voor verwijdertests.
+2. **Serie zonder TVDB-ID: opgelost in 0.20.56**, nog met een echte Sonarr te bevestigen. Het gemelde voorbeeld was *The Trials of Karen Read* (2026). Controleer met echte Sonarr of aanvragen én voortgang werken. Het gevonden ID wordt nu bij de aanvraag bewaard en `downloadOf()` gebruikt dat.
+3. **Kandidaten uit de statische review.** Opruimen en een ontbrekende submount zijn nagebootst, bevestigd en opgelost in 0.20.56 (zie `PLANNING.md`). Controleer nog overlappende FFmpeg-runs en snel achter elkaar doorspoelen. Die laatste twee zijn niet live bevestigd. Gebruik geen productiemedia voor verwijdertests.
 
 ## Werkafspraken
 
 - Lees `AGENTS.md` en `PLANNING.md`. Controleer de actuele stand van `main`, tags en open PR’s voor vervolgwerk.
 - Werk eerst op een aparte branch. **Open pas een PR wanneer de eigenaar dat expliciet vraagt**, ook bij een concept-PR. Merge alleen met toestemming voor die PR. Geen geplande controles of PR-abonnementen.
-- Bij een volgende patchrelease ligt `0.20.56` met versionCode `20056` voor de hand. Controleer dit eerst opnieuw. Werk bij een release de pakketversies, lockfiles en `app/app.json` samen bij. Neem de Android-wijzigingen sinds de vorige tag mee.
+- Werk bij een release de pakketversies, lockfiles en `app/app.json` samen bij. Neem de Android-wijzigingen sinds de vorige tag mee.
 - Geen sessielinks of geheimen in commits of PR’s. Houd de documentatie in het Nederlands.

@@ -8,6 +8,10 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Versie 0.20.56** (22 dec, eigenaar: "Neem de openstaande PR mee"; branch `claude/request-tvdb-progress`): #247, #248 en #249
+  (al op `main`, nog niet uitgebracht), de voortgang van series zonder TVDB-ID, de opruimfixes en `handoff.md` van #250.
+  Versie in alle `package.json`'s, `app/app.json` (versionCode 20056) en beide lockfiles. Server, website, accountservice en
+  app veranderen. Release `v0.20.55` was compleet. Na de release: accountservice, server en app bijwerken.
 - **Opruimrisico opgelost** (22 dec, eigenaar: "Los alles op"; branch `claude/request-tvdb-progress`, nog geen versie en geen
   PR; server, website en app). Nummers zoals in het onderzoek hieronder:
   - 1, 2, 3 (`whyNot` in `cleanup.ts`): vlak voor het wissen kijkt Opschonen naar de schijf. Andere grootte of tijd dan bij de
