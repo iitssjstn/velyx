@@ -220,6 +220,25 @@ export function parseEpisodePath(relPath: string): ParsedEpisode | null {
   return { showTitle, showYear, showTmdbId, season, episode, episodeEnd, episodeTitle };
 }
 
+/**
+ * What part of a title a file holds: "cd1", "part 2", or the last episode of a double episode
+ * (S01E01E02). Files of one title that hold different parts are not versions of each other.
+ */
+export function partKey(file: string): string {
+  const base = path.posix.basename(file.replace(/\\/g, '/')).replace(/\.[^.]+$/, '');
+  const part = [...base.replace(/[._()[\]-]+/g, ' ').matchAll(/(?:^|\s)(?:cd|disc|disk|part|pt)\s?(\d{1,2})(?=\s|$)/gi)].at(-1);
+  let last = '';
+  for (const re of SE_PATTERNS) {
+    const m = re.exec(base);
+    if (!m) continue;
+    // "S01E01-720" is a resolution, not a double episode.
+    const span = m[3] ? Number(m[3]) - Number(m[2]) : 0;
+    if (span > 0 && span < 20) last = String(Number(m[3]));
+    break;
+  }
+  return `${part ? Number(part[1]) : ''}/${last}`;
+}
+
 /** Normalizes a title for comparison and grouping. */
 export function normalizeTitle(title: string): string {
   return title

@@ -1,0 +1,1 @@
+ALTER TABLE `libraries` ADD `last_scan_kept` text;

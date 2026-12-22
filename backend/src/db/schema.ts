@@ -90,6 +90,12 @@ export const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 });
 
+/** Files whose folder is there but empty: a drive that is not mounted, or one that was wiped. */
+export interface KeptFiles {
+  files: number;
+  folders: string[];
+}
+
 export const libraries = sqliteTable('libraries', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
@@ -102,6 +108,8 @@ export const libraries = sqliteTable('libraries', {
   lastScanDurationMs: integer('last_scan_duration_ms'),
   lastSuccessAt: integer('last_success_at'),
   lastFailureAt: integer('last_failure_at'),
+  /** Files the last scan kept because their folder was empty (status 'empty'): how many, and which folders. */
+  lastScanKept: text('last_scan_kept', { mode: 'json' }).$type<KeptFiles>(),
 });
 
 export const userLibraries = sqliteTable(
@@ -988,6 +996,8 @@ export const seerrRequests = sqliteTable(
     via: text('via', { enum: ['seerr', 'vidalune'] }).notNull().default('seerr'),
     mediaType: text('media_type', { enum: ['movie', 'tv'] }).notNull(),
     tmdbId: integer('tmdb_id').notNull(),
+    /** Of a show sent to Sonarr: the TVDB id it was added with (TMDB does not always know it). */
+    tvdbId: integer('tvdb_id'),
     title: text('title').notNull(),
     posterPath: text('poster_path'),
     /** Of a show: JSON array of the season numbers asked for (null: a movie, or not known). */

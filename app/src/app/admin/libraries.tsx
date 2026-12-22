@@ -20,6 +20,7 @@ import {
   type ScanForm,
   type ScanKind,
   type ScanSettingsData,
+  keptFiles,
 } from '../../lib/adminLibraries';
 import { colors } from '../../lib/theme';
 import { ago } from '../../lib/format';
@@ -88,13 +89,13 @@ export default function Libraries() {
               <Text style={styles.muted}>{t('libraries.waiting')}</Text>
             ) : state === 'empty' ? (
               <View style={{ gap: 8 }}>
-                <Text style={[styles.body, { color: '#f0b860' }]}>{t('libraries.driveEmpty', { count: l.fileCount })}</Text>
+                <Text style={[styles.body, { color: '#f0b860' }]}>{t('libraries.driveEmpty', keptFiles(l))}</Text>
                 <View style={{ flexDirection: 'row' }}>
                   <SmallButton
                     label={t('libraries.driveEmptyConfirm')}
                     danger
                     busy={pending('confirmEmpty')}
-                    onPress={() => confirmThen(t('libraries.driveEmptyText', { name: l.name, path: l.path, count: l.fileCount }), t('libraries.driveEmptyConfirm'), t('common.cancel'), () => scan.mutate({ l, kind: 'confirmEmpty' }))}
+                    onPress={() => confirmThen(t('libraries.driveEmptyText', { name: l.name, ...keptFiles(l) }), t('libraries.driveEmptyConfirm'), t('common.cancel'), () => scan.mutate({ l, kind: 'confirmEmpty' }))}
                   />
                 </View>
               </View>

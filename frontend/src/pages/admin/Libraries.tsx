@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronUp, CircleAlert, FileSearch, Film, Folder, FolderOpen, FolderPlus, Lock, Music2, Pencil, RefreshCw, ScanSearch, Trash2, Tv } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatRelative, scheduleLabel } from '../../lib/format';
+import { keptFiles } from '../../lib/libraries';
 import type { Library, ScanState } from '../../lib/types';
 import { Button, IconButton } from '../../components/Button';
 import { ConfirmModal, Modal } from '../../components/Modal';
@@ -378,7 +379,7 @@ export function LibrariesPanel() {
                     <span className="text-muted">{t('libraries.waiting')}</span>
                   ) : l.lastScanStatus === 'empty' ? (
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-amber">{t('libraries.driveEmpty', { count: l.fileCount })}</span>
+                      <span className="text-amber">{t('libraries.driveEmpty', keptFiles(l))}</span>
                       <Button variant="secondary" onClick={() => setEmptied(l)}>{t('libraries.driveEmptyConfirm')}</Button>
                     </div>
                   ) : l.lastScanStatus === 'error' ? (
@@ -417,7 +418,7 @@ export function LibrariesPanel() {
           setEmptied(null);
         }}
       >
-        {t('libraries.driveEmptyText', { name: emptied?.name ?? '', path: emptied?.path ?? '', count: emptied?.fileCount ?? 0 })}
+        {emptied && t('libraries.driveEmptyText', { name: emptied.name, ...keptFiles(emptied) })}
       </ConfirmModal>
       <ConfirmModal
         open={Boolean(deleting)}

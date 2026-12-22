@@ -102,11 +102,12 @@ export class CleanupScheduler {
       const playing = this.deps.playing();
       const due = [...current.values()].filter((p) => p.dueAt <= now && !playing.has(p.mediaFileId));
       if (!due.length) return result;
-      const candidateIds = new Set(candidates.map((c) => c.fileId));
+      // A rule goes by the title, not by another version of it: that one does not have to stay.
+      const allowed = new Map(candidates.map((c) => [c.fileId, { versions: null }]));
       const deleted = new Map<string, { titles: string[]; bytes: number }>();
       for (const p of due) {
         const m = matchOf.get(p.mediaFileId)!;
-        const [r] = deleteFiles(db, [p.mediaFileId], candidateIds);
+        const [r] = deleteFiles(db, [p.mediaFileId], allowed);
         if (r?.ok) {
           const rule = deleting.find((x) => x.id === p.ruleId)!;
           this.deps.audit.record('cleanup.deleted', { actorName: `rule: ${rule.name}`.slice(0, 64), target: r.path, detail: `${sizeText(r.size)}, planned ${dateText(p.plannedAt)}` });
@@ -119,6 +120,8 @@ export class CleanupScheduler {
           this.deps.rescan(r.libraryId!);
         } else {
           result.failed++;
+          // Another file came in its place: once scanned, the plan is dropped (and made anew if it matches).
+          if (r?.stale === 'changed') this.deps.rescan(r.libraryId!);
           log.warn(`Planned clean-up of file ${p.mediaFileId} did not happen: ${r?.error ?? 'unknown reason'}`);
         }
       }

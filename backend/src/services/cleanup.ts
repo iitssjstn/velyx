@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
 import { cleanupDecisions, cleanupPlanned, episodes, libraries, mediaFiles, movies, shows, userLibraries, users, watchProgress } from '../db/schema.js';
+import { emptiedFolder } from './emptied-folders.js';
+import { partKey } from './parser.js';
 import { isInside, realpathOrNull, resolveMediaPath } from './paths.js';
 import { removeCopiesBeside } from './optimized-copy.js';
 import { tr, type Language } from '../i18n/index.js';
@@ -180,7 +182,11 @@ export function cleanupCandidates(db: DB, rules: CleanupRules, now = Date.now(),
 
   // Versions of one title: files of one movie or episode, and movies that are the same TMDB entry
   // (for example once in a normal and once in a 4K library). The best version is never the duplicate.
-  const groupOf = (r: (typeof files)[number]) => (r.f.movieId ? (r.movieTmdb ? `t${r.movieTmdb}` : `m${r.f.movieId}`) : `e${r.f.episodeId}`);
+  // The two halves of a movie (cd1, cd2) and a double episode next to a single one are no versions.
+  const titleOf = (r: (typeof files)[number]) => (r.f.movieId ? (r.movieTmdb ? `t${r.movieTmdb}` : `m${r.f.movieId}`) : `e${r.f.episodeId}`);
+  const perTitle = new Map<string, number>();
+  for (const r of files) perTitle.set(titleOf(r), (perTitle.get(titleOf(r)) ?? 0) + 1);
+  const groupOf = (r: (typeof files)[number]) => (perTitle.get(titleOf(r))! > 1 ? `${titleOf(r)}|${partKey(r.f.path)}` : titleOf(r));
   const best = new Map<string, (typeof files)[number]['f']>();
   const members = new Map<string, Array<(typeof files)[number]['f']>>();
   for (const r of files) {
@@ -306,24 +312,35 @@ export interface DeleteResult {
   size: number;
   ok: boolean;
   error: string | null;
+  /** Not deleted because the drive says something else than the library knows: scan it again. */
+  stale?: 'changed' | 'missing';
 }
 
+/** What clean-up knows about a file it may delete: with `versions`, it goes because another version stays. */
+export type DeleteCandidates = Map<number, Pick<CleanupCandidate, 'versions'>>;
+
+const MISSING = 'The file is not there right now. Is its drive connected?';
+
 /**
- * Deletes media files. Only for files that are current suggestions, only inside their library
- * folder, only regular files, and only when the folder is writable. Callers check the setting and
- * the explicit confirmation first. Returns a result per file; nothing else is touched.
+ * Deletes media files from disk: only regular files inside their library folder, and only when that
+ * folder is writable. Callers check the setting and the explicit confirmation first. Returns a result
+ * per file; nothing else is touched.
+ *
+ * `candidates`: only these may go (clean-up), and only when the drive still says what the suggestion
+ * was based on (see `whyNot`). Null for a title an administrator deletes: whatever it is now, it goes.
  */
-/** Deletes files from disk. `candidates`: only these may go (clean-up); null for a title an administrator deletes. */
-export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> | null, lang: Language = 'en'): DeleteResult[] {
+export function deleteFiles(db: DB, fileIds: number[], candidates: DeleteCandidates | null, lang: Language = 'en'): DeleteResult[] {
   const results: DeleteResult[] = [];
-  for (const id of [...new Set(fileIds)]) {
+  const ids = [...new Set(fileIds)];
+  for (const id of ids) {
     const row = db.select({ f: mediaFiles, root: libraries.path }).from(mediaFiles).innerJoin(libraries, eq(libraries.id, mediaFiles.libraryId)).where(eq(mediaFiles.id, id)).get();
-    const fail = (error: string, params?: Record<string, string>) => results.push({ fileId: id, libraryId: row?.f.libraryId ?? null, path: row?.f.path ?? null, size: row?.f.size ?? 0, ok: false, error: tr(lang, error, params) });
+    const fail = (error: string, params?: Record<string, string>, stale?: DeleteResult['stale']) => results.push({ fileId: id, libraryId: row?.f.libraryId ?? null, path: row?.f.path ?? null, size: row?.f.size ?? 0, ok: false, error: tr(lang, error, params), ...(stale ? { stale } : {}) });
     if (!row) {
       fail('This file is no longer in the library.');
       continue;
     }
-    if (candidates && !candidates.has(id)) {
+    const candidate = candidates?.get(id);
+    if (candidates && !candidate) {
       fail('This file is not a clean-up suggestion (any more).');
       continue;
     }
@@ -332,21 +349,33 @@ export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> |
       removeCopiesBeside(db, [id]);
       results.push({ fileId: id, libraryId: row.f.libraryId, path: row.f.path, size: row.f.size, ok: true, error: null });
     };
-    const abs = resolveMediaPath(row.root, row.f.path);
+    // Already gone: with a title that is what was asked (Radarr/Sonarr deleted it a moment ago, or
+    // someone by hand). Clean-up deleted nothing then, and says so.
+    const gone = () => {
+      if (!candidate && !driveAway(db, row.f, row.root)) done();
+      else fail(MISSING, undefined, 'missing');
+    };
+    const abs = ownPath(row.root, row.f.path);
     if (!abs) {
-      // Already gone (Radarr/Sonarr deleted it a moment ago, or someone by hand): that is what was asked.
-      if (alreadyGone(row.root, row.f.path)) done();
+      if (missingInside(row.root, row.f.path)) gone();
       else fail('The file was not found inside its library folder.');
       continue;
     }
     try {
-      if (!fs.lstatSync(abs).isFile()) {
-        fail('Not a regular file.');
+      const st = fs.lstatSync(abs);
+      // A link in a title that goes: only the link. The file it points to has its own place.
+      if (!st.isFile() && (candidate || !st.isSymbolicLink())) {
+        fail(st.isSymbolicLink() ? 'This is a link to another file, not a file of its own.' : 'Not a regular file.');
+        continue;
+      }
+      const why = candidate ? whyNot(db, row.f, st, candidate, ids) : null;
+      if (why) {
+        fail(why.error, why.params, why.stale);
         continue;
       }
       fs.accessSync(path.dirname(abs), fs.constants.W_OK);
     } catch (err) {
-      if (isMissing(err)) done();
+      if (isMissing(err)) gone();
       else fail('The library folder is read-only. Mount it without :ro to allow deleting.');
       continue;
     }
@@ -354,20 +383,75 @@ export function deleteFiles(db: DB, fileIds: number[], candidates: Set<number> |
       fs.unlinkSync(abs);
       done();
     } catch (err) {
-      if (isMissing(err)) done();
+      if (isMissing(err)) gone();
       else fail('Could not delete the file: {reason}', { reason: (err as NodeJS.ErrnoException).code ?? (err as Error).message });
     }
   }
   return results;
 }
 
-const isMissing = (err: unknown) => ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException)?.code ?? '');
+type FileRow = typeof mediaFiles.$inferSelect;
 
 /**
- * True when a file is simply not there any more, inside a library folder that is there. A missing
- * library folder (a NAS that is not mounted) is not "gone": then nothing was deleted.
+ * Why a clean-up suggestion must not be deleted after all. Suggestions come from what the last scan
+ * saw; the drive may have changed since:
+ *  - another file under the same name (a better release that just arrived);
+ *  - the same file known under another name (a link, or a folder mounted twice): deleting one is
+ *    deleting both;
+ *  - a duplicate whose other version is gone: this one is the last.
  */
-function alreadyGone(libraryRoot: string, filePath: string): boolean {
+function whyNot(db: DB, f: FileRow, st: fs.Stats, candidate: Pick<CleanupCandidate, 'versions'>, requested: number[]): { error: string; params?: Record<string, string>; stale?: DeleteResult['stale'] } | null {
+  if (!asScanned(f, st)) return { error: 'This file changed since the last scan. The library is scanned again first.', stale: 'changed' };
+  const twin = db.select().from(mediaFiles).where(and(eq(mediaFiles.size, f.size), ne(mediaFiles.id, f.id))).all().find((x) => sameFile(x.path, f.path));
+  if (twin) return { error: 'This is the same file as {path}, not a second one. Deleting it could leave you with none.', params: { path: twin.path } };
+  // Versions that are deleted along with it were chosen too; one of the others has to be there.
+  const others = (candidate.versions ?? []).map((v) => v.fileId).filter((id) => !requested.includes(id));
+  if (others.length) {
+    const there = db.select().from(mediaFiles).where(inArray(mediaFiles.id, others)).all().some((x) => {
+      try {
+        return asScanned(x, fs.statSync(x.path));
+      } catch {
+        return false;
+      }
+    });
+    if (!there) return { error: 'The other version is not there (any more) as it was scanned, so this may be the only one left.', stale: 'changed' };
+  }
+  return null;
+}
+
+/** The file on the drive is still the one the scan saw (the scanner compares the same way). */
+const asScanned = (f: FileRow, st: fs.Stats) => st.size === f.size && Math.floor(st.mtimeMs) === Math.floor(f.mtimeMs);
+
+/** Two paths to one file: a link, a hard link, or a folder that is mounted in two places. */
+function sameFile(a: string, b: string): boolean {
+  try {
+    const x = fs.statSync(a, { bigint: true });
+    const y = fs.statSync(b, { bigint: true });
+    // Not the device: one network share mounted twice can have two. Without inode numbers, size and time decide.
+    return x.ino === y.ino && x.size === y.size && x.mtimeNs === y.mtimeNs;
+  } catch {
+    return false;
+  }
+}
+
+const isMissing = (err: unknown) => ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException)?.code ?? '');
+
+/** The real path of a file inside its library; of a link, the link itself and not what it points to. */
+function ownPath(root: string, filePath: string): string | null {
+  try {
+    if (!fs.lstatSync(filePath).isSymbolicLink()) return resolveMediaPath(root, filePath);
+  } catch {
+    return null;
+  }
+  const dir = resolveMediaPath(root, path.dirname(filePath));
+  return dir && path.join(dir, path.basename(filePath));
+}
+
+/**
+ * True when a file is simply not there, inside a library folder that is there. A missing library
+ * folder (a NAS that is not mounted) is something else: nothing can be said about the file then.
+ */
+function missingInside(libraryRoot: string, filePath: string): boolean {
   const root = realpathOrNull(libraryRoot);
   if (!root || !(isInside(libraryRoot, filePath) || isInside(root, filePath))) return false;
   try {
@@ -377,3 +461,19 @@ function alreadyGone(libraryRoot: string, filePath: string): boolean {
     return isMissing(err);
   }
 }
+
+/** A missing file whose folder is there but empty while other titles were in it too: its drive fell away. */
+function driveAway(db: DB, f: FileRow, root: string): boolean {
+  const folder = emptiedFolder(root, f.path);
+  if (!folder) return false;
+  const mine = f.movieId ? `m${f.movieId}` : `s${showOf(db, f.episodeId)}`;
+  return db
+    .select({ path: mediaFiles.path, movieId: mediaFiles.movieId, showId: episodes.showId })
+    .from(mediaFiles)
+    .leftJoin(episodes, eq(episodes.id, mediaFiles.episodeId))
+    .where(eq(mediaFiles.libraryId, f.libraryId))
+    .all()
+    .some((x) => isInside(folder, x.path) && (x.movieId ? `m${x.movieId}` : `s${x.showId}`) !== mine);
+}
+
+const showOf = (db: DB, episodeId: number | null) => (episodeId === null ? null : (db.select({ showId: episodes.showId }).from(episodes).where(eq(episodes.id, episodeId)).get()?.showId ?? null));

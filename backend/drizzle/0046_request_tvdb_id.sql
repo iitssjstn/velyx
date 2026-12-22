@@ -1,0 +1,1 @@
+ALTER TABLE `seerr_requests` ADD `tvdb_id` integer;

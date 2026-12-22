@@ -8,6 +8,59 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Versie 0.20.56** (22 dec, eigenaar: "Neem de openstaande PR mee"; branch `claude/request-tvdb-progress`): #247, #248 en #249
+  (al op `main`, nog niet uitgebracht), de voortgang van series zonder TVDB-ID, de opruimfixes en `handoff.md` van #250.
+  Versie in alle `package.json`'s, `app/app.json` (versionCode 20056) en beide lockfiles. Server, website, accountservice en
+  app veranderen. Release `v0.20.55` was compleet. Na de release: accountservice, server en app bijwerken.
+- **Opruimrisico opgelost** (22 dec, eigenaar: "Los alles op"; branch `claude/request-tvdb-progress`, nog geen versie en geen
+  PR; server, website en app). Nummers zoals in het onderzoek hieronder:
+  - 1, 2, 3 (`whyNot` in `cleanup.ts`): vlak voor het wissen kijkt Opschonen naar de schijf. Andere grootte of tijd dan bij de
+    laatste scan: niet wissen, eerst opnieuw scannen (een geplande verwijdering wordt dan opnieuw gepland). Een link, of
+    hetzelfde bestand onder een ander pad (zelfde inode, grootte en tijd; ook een hardlink): niet wissen. Voorgesteld als
+    extra versie maar geen andere versie meer op de schijf: niet wissen. Een titel verwijderen via het ⋯-menu blijft zonder
+    deze controles, maar wist van een link alleen de link.
+  - 4 (`partKey` in `parser.ts`): cd1/cd2 en een dubbele aflevering naast een enkele tellen niet meer als versies.
+  - 5: een bestand dat er nu niet is, telt bij Opschonen nooit als verwijderd; bij een titel alleen als de schijf er is.
+  - 6 (`emptied-folders.ts`, ook muziek): een map onder de bibliotheek die er nog is maar leeg is, en waar meer dan één titel
+    in stond: titels blijven, status "leeg" met welke mappen (`libraries.last_scan_kept`, migratie
+    `0047_library_kept_files`), en Beheer > Bibliotheken (website en app) vraagt om bevestiging. Bevestigen geldt alleen
+    voor de getoonde mappen. Verhuisde titels en één verwijderde film of seizoen gaan gewoon zoals voorheen.
+  - Niet gedekt: een submap die helemaal verdwijnt (zoals een USB-schijf onder `/media/<naam>`), een weggevallen schijf met maar
+    één titel, en mergerfs (daar wordt geen map leeg).
+  - Tests: `cleanup-safety.test.ts` (14) en een muziektest; 12 daarvan falen op de oude code. Het onderzoek met echte mounts
+    herhaald: alles goed. Backend 947, frontend en app groen, typechecks, lint (4 bekende waarschuwingen). README bijgewerkt.
+- **Opruimrisico onderzocht** (22 dec, op verzoek van de eigenaar: "Onderzoek opruimrisico"; daarna opgelost, zie hierboven). Alles
+  hieronder echt nagebootst op `main` na #249, in een tijdelijke map (mount met `mount --bind`, daarna losgekoppeld).
+  Verwijderen via Opschonen staat standaard uit; 1 t/m 5 kunnen dus alleen als de beheerder het aanzet. 6 kan altijd.
+  1. **Vervangen bestand wordt gewist** (`deleteFiles`, `cleanup.ts`): er wordt niet gekeken of het bestand op schijf nog
+     het bestand uit de database is (grootte, tijd). Een nieuwe versie onder dezelfde naam die na de laatste scan kwam,
+     gaat weg; via een eigen regel met geplande verwijdering ook vanzelf.
+  2. **Laatste exemplaar weg**: "Er is een andere versie" komt uit de database. Is de betere versie intussen van de schijf
+     verdwenen, dan wist Opschonen ook de overgebleven versie.
+  3. **Zelfde bestand telt als dubbel**: een symlink in de bibliotheek, of dezelfde map twee keer gekoppeld in twee
+     bibliotheken. `resolveMediaPath` geeft het echte pad, dus het echte (enige) bestand wordt gewist.
+  4. **Geen dubbele, wel voorgesteld**: een film in twee delen (cd1/cd2) en een dubbele aflevering (S01E01E02 naast S01E01).
+  5. **Zegt "verwijderd" terwijl het bestand er nog is**: is de schijf even weg, dan ziet `alreadyGone` dat als al
+     verwijderd; het auditlogboek klopt dan niet. Het bestand zelf blijft staan.
+  6. **Weggevallen schijf in een submap** (`scanner.ts`, ook `music-scanner.ts`): alleen een helemaal lege bibliotheek wordt
+     beschermd. Valt één gekoppelde submap weg, dan verdwijnen die titels bij de volgende scan (standaard elke 6 uur) en
+     meldt de scan "ok". Bestanden blijven. Na terugkomst zijn de titels en de kijkvoortgang (90 dagen) er weer; weg
+     zijn: koppeling met de hand hersteld, aftiteling met de hand, "bewaren" in Opschonen en de datum van toevoegen
+     (alles heet weer "Nieuw").
+  Voorstel: bij 1 grootte en tijd vergelijken en anders niet wissen maar scannen; bij 2 en 3 vlak voor het wissen
+  controleren dat er echt een ander bestand (device en inode) blijft; een symlink nooit volgen; delen en dubbele
+  afleveringen niet als dubbel tellen; bij 5 en 6 een map die er nog is maar leeg is als "schijf weg" behandelen: titels
+  houden en in Beheer > Bibliotheken laten bevestigen, zoals nu bij een lege bibliotheek.
+- **Voortgang bij een serie zonder TVDB-ID** (22 dec, op verzoek van de eigenaar: "Los voortgang op"; branch
+  `claude/request-tvdb-progress`, nog geen versie en geen PR). TMDB kent het TVDB-ID van sommige series niet (*The Trials
+  of Karen Read*). Aanvragen lukte sinds #247 via TheTVDB of Sonarr, maar het gevonden ID werd niet bewaard en de voortgang
+  vroeg alleen TMDB; gaf Sonarr zelf geen TMDB-ID mee, dan bleef de voortgang leeg. Nu staat het ID bij de aanvraag
+  (`seerr_requests.tvdb_id`, migratie `0046_request_tvdb_id`) en volgt `downloadOf` daarmee. Een aanvraag van vóór deze
+  wijziging of overgenomen uit Seerr zoekt het ID één keer op dezelfde manier en bewaart het; niet gevonden: na een uur
+  opnieuw. Alleen de server. Twee tests in `requests-vidalune.test.ts` falen op de oude code; backend 932 tests, typecheck
+  en lint slagen. Met een echte Sonarr te bevestigen. Zelfde gat, niet aangepast: wat op de seriepagina staat over nog
+  komende afleveringen, de link naar Sonarr, verwijderen in Sonarr en Bazarr zoeken een serie op `shows.tvdb_id`, dat
+  alleen van TMDB komt.
 - Beheer → Metadata toont TheTVDB alleen als de gekoppelde server beschikbaarheid via het Control Center meldt. Bestaande lokale sleutels blijven bewaard.
 - Branch fix/music-request-continuity: gelijktijdige streamverzoeken delen één controle bij de accountdienst. Na uitval geldt de bestaande wachttijd van twee minuten. Ontkoppelen stopt timers en relay en negeert late antwoorden van de oude koppeling.
 - Branch fix/music-request-continuity: weekback-up wacht tot het ingestelde uur, Android meldt mislukte aanvragen ook bij seizoenskeuze, de webspeler behoudt de gekozen tijd als een late keyframe-opvraag mislukt.
