@@ -9,6 +9,7 @@ import {
   healthTarget,
   insideLibrary,
   isMediaRoot,
+  keptFiles,
   libraryId,
   libraryState,
   needsAttention,
@@ -70,6 +71,13 @@ describe('library form', () => {
 
 describe('library list', () => {
   const base = { scanning: null, queued: false, lastScanStatus: 'ok' as const, lastScanAt: 1 };
+
+  it('says how many files were kept and in which folders', () => {
+    const l = { path: '/media/films', fileCount: 12 };
+    expect(keptFiles({ ...l, lastScanKept: { files: 9, folders: ['/media/films/a', '/media/films/b', '/media/films/c', '/media/films/d'] } })).toEqual({ count: 9, path: '/media/films/a, /media/films/b, /media/films/c +1' });
+    // An older server does not say: the whole library.
+    expect(keptFiles(l)).toEqual({ count: 12, path: '/media/films' });
+  });
 
   it('says what the library is doing, in the website order', () => {
     expect(libraryState({ ...base, scanning: { phase: 'analyzing', processed: 1, total: 4 }, queued: true })).toBe('scanning');

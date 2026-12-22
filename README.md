@@ -59,7 +59,7 @@ Vidalune is a lightweight, Docker-first, self-hosted media server for movies and
 - **Movies and TV shows** — automatic detection of titles, years, seasons and episodes (`S01E02`, `s01e02`, `1x02`, season folders).
 - **Metadata from TMDB** — posters, backdrops, descriptions, genres, cast, directors, ratings, episode titles and stills. Artwork is cached locally, so the library keeps working when TMDB is unreachable.
 - **Fix Match** — items Vidalune cannot identify confidently are listed for review; pick the right title with a confidence score per candidate.
-- **Incremental scanning** — only new or changed files (path, size, modification time) are analysed with FFprobe. Removed files disappear, and a library whose drive is not mounted is never wiped.
+- **Incremental scanning** — only new or changed files (path, size, modification time) are analysed with FFprobe. Removed files disappear, and a library whose drive is not mounted is never wiped. The same goes for a drive mounted in a folder below the library: when that folder is there but empty and held more than one title, its titles stay until an administrator confirms under **Admin → Libraries** that they are really gone.
 - **Custom video player** — resume, seeking, subtitles (external `.srt`/`.vtt` and embedded text tracks), subtitle size, playback speed, audio track switching in every browser, auto-play next episode with countdown, fullscreen and keyboard shortcuts.
 - **Cast to a TV** — from the player in Chrome or the Android app, send what you are watching to a Chromecast or a TV with Chromecast built in; it continues where you were and the player becomes its remote (see [Casting to a TV](#casting-to-a-tv)).
 - **Automatic audio conversion** — files with audio the browser cannot decode (EAC3, AC3, DTS, TrueHD) play anyway: the video is passed through untouched and only the audio is converted to AAC on the fly (stereo or 5.1 surround). Light enough for low-end CPUs.
@@ -675,7 +675,7 @@ Every user sees their own history under **Account → History**. A viewing count
 | Never watched | Added more than N days ago and not started by anyone | on, 365 days |
 | Not watched in a long time | Watched before, but nobody played it for N days | off, 730 days |
 | Very large files | Files above a size limit | on, 50 GB |
-| Extra versions | Lower-quality copies of a movie or episode, also the same movie in two libraries (same TMDB entry). The best version — highest resolution, then HDR, then the larger file; an unreadable file never counts as best — is never suggested. Each suggestion lists every version side by side with its format and size, so you can review them. | on |
+| Extra versions | Lower-quality copies of a movie or episode, also the same movie in two libraries (same TMDB entry). The best version — highest resolution, then HDR, then the larger file; an unreadable file never counts as best — is never suggested. Each suggestion lists every version side by side with its format and size, so you can review them. The parts of one movie (`cd1`, `cd2`) and a double episode next to a single one are not versions. | on |
 | Unidentified or unreadable | Titles without metadata and files FFprobe could not read | on |
 
 Each suggestion shows the title, path, size, resolution, library, whether and when it was watched, and why it is suggested. Select files and choose:
@@ -689,7 +689,7 @@ Deleting is **off by default**. To use it:
 1. Choose **Allow deleting** on the clean-up page. You can turn it off again at any time.
 2. The library folder must be writable. The example `docker-compose.yml` mounts it that way; if you added `:ro` to its volume, Vidalune can never delete anything there and the page shows the library as read-only.
 
-Vidalune only deletes files that are current suggestions, only inside their library folder, and never a file someone is watching. Every deletion is recorded in the audit log with the path and size.
+Vidalune only deletes files that are current suggestions, only inside their library folder, and never a file someone is watching. Just before deleting it looks at the drive again. It leaves the file alone when that changed since the last scan (a new release under the same name; the library is then scanned first), when it is a link or the same file under another name (a folder mounted twice), when it is suggested as an extra version but no other version is there any more, and when the drive is not connected. Every deletion is recorded in the audit log with the path and size.
 
 ### Your own rules
 

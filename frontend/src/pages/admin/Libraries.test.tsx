@@ -75,6 +75,7 @@ describe('a library whose folder came back empty', () => {
     const posts: Array<{ url: string; body: unknown }> = [];
     const library = {
       id: 4, name: 'Movies', type: 'movies', path: '/media/movies', createdAt: 0, lastScanAt: Date.now(), lastScanStatus: 'empty', lastScanMessage: '12 files kept',
+      lastScanKept: { files: 9, folders: ['/media/movies/disk2'] },
       lastScanDurationMs: 10, lastSuccessAt: Date.now(), lastFailureAt: null, itemCount: 12, fileCount: 12, available: true, scanning: null, queued: false, watching: false, watchError: null, restricted: false,
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -94,9 +95,9 @@ describe('a library whose folder came back empty', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText(/The folder was empty at the last scan. The 12 files Vidalune knows are kept/)).toBeTruthy();
+    expect(await screen.findByText(/The folder \/media\/movies\/disk2 was empty at the last scan. The 9 files Vidalune knows in it are kept/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Remove titles' }));
-    expect(await screen.findByText(/The folder \/media\/movies of “Movies” is empty/)).toBeTruthy();
+    expect(await screen.findByText(/The folder \/media\/movies\/disk2 of “Movies” is empty.* the 9 files that are gone/)).toBeTruthy();
     expect(posts).toEqual([]);
     const buttons = screen.getAllByRole('button', { name: 'Remove titles' });
     await userEvent.click(buttons[buttons.length - 1]!);

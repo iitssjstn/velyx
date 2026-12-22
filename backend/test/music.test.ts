@@ -235,3 +235,28 @@ describe('rescanning music', () => {
     fs.renameSync(moved, root);
   });
 });
+
+describe('a music drive that falls away', () => {
+  it('keeps the albums of a folder that is there but empty, until that is confirmed', async () => {
+    const own = await createTestEnv();
+    try {
+      const boss = await setupAdmin(own.app);
+      const root = path.join(own.mediaDir, 'music');
+      for (const [disk, album] of [['disk1', 'One'], ['disk2', 'Two'], ['disk2', 'Three']]) tone(path.join(root, disk!, 'Band', album!, '01.flac'), { artist: 'Band', album: album!, title: album!, track: '1' }, { seconds: 1 });
+      const lib = await addLibrary(own, boss, 'music', 'music');
+      const albums = async () => ((await own.app.inject({ url: '/api/music/albums', headers: { cookie: boss } })).json().items as Array<{ title: string }>).map((a) => a.title).sort();
+      const status = async () => (await own.app.inject({ url: '/api/libraries', headers: { cookie: boss } })).json().libraries[0];
+      fs.rmSync(path.join(root, 'disk2'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'disk2'));
+      await rescan(own, lib.id);
+      expect(await albums()).toEqual(['One', 'Three', 'Two']);
+      expect(await status()).toMatchObject({ lastScanStatus: 'empty', lastScanKept: { files: 2, folders: [path.join(root, 'disk2')] } });
+      await own.app.inject({ method: 'POST', url: `/api/libraries/${lib.id}/scan`, headers: { cookie: boss }, payload: { confirmEmpty: true } });
+      await own.ctx.scans.whenIdle();
+      expect(await albums()).toEqual(['One']);
+      expect(await status()).toMatchObject({ lastScanStatus: 'ok', lastScanKept: null });
+    } finally {
+      await own.cleanup();
+    }
+  }, 30_000);
+});

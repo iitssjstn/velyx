@@ -15,6 +15,8 @@ export interface LibraryRow {
   watchError?: string | null;
   lastScanAt: number | null;
   lastScanStatus: 'ok' | 'error' | 'running' | 'empty' | null;
+  /** With 'empty': how many files were kept, and which folders were empty. */
+  lastScanKept?: { files: number; folders: string[] } | null;
   lastScanMessage: string | null;
 }
 
@@ -94,6 +96,12 @@ export function scanBody(kind: ScanKind): Record<string, boolean> {
   if (kind === 'full') return { full: true };
   if (kind === 'confirmEmpty') return { confirmEmpty: true };
   return {};
+}
+
+/** What a scan kept because its folder was empty: how many files, and which folders ("/a, /b +2"). */
+export function keptFiles(l: Pick<LibraryRow, 'path' | 'fileCount' | 'lastScanKept'>): { count: number; path: string } {
+  const folders = l.lastScanKept?.folders ?? [l.path];
+  return { count: l.lastScanKept?.files ?? l.fileCount, path: folders.slice(0, 3).join(', ') + (folders.length > 3 ? ` +${folders.length - 3}` : '') };
 }
 
 export type LibraryState = 'scanning' | 'queued' | 'empty' | 'error' | 'ok' | 'never';

@@ -3,8 +3,9 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
 import type { DB } from '../db/client.js';
-import { musicAlbums, musicArtists, musicTracks } from '../db/schema.js';
+import { musicAlbums, musicArtists, musicTracks, type libraries } from '../db/schema.js';
 import { createLogger } from '../logger.js';
+import { awayFiles, confirmedFolders, isConfirmed } from './emptied-folders.js';
 import { coverAmong, isAudioFile, musicKey, musicSortName, type AudioInfo } from './music-tags.js';
 import type { ScanOptions, ScanSummary } from './scanner.js';
 
@@ -88,7 +89,7 @@ export class MusicScanner {
     private readonly probe: LibraryAudioProber,
   ) {}
 
-  async scan(lib: { id: number; name: string; path: string }, opts: ScanOptions, summary: ScanSummary): Promise<void> {
+  async scan(lib: typeof libraries.$inferSelect, opts: ScanOptions, summary: ScanSummary): Promise<void> {
     const report = opts.onProgress;
     const found = await discover(lib.path);
     summary.found = found.tracks.length;
@@ -137,11 +138,27 @@ export class MusicScanner {
     report?.({ phase: 'cleaning', processed: 0, total: 0 });
     const inside = (file: string) => found.unreadable.some((dir) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep));
     const notSeen = [...existing.values()].filter((t) => !seen.has(t.path));
-    const missing = notSeen.filter((t) => !inside(t.path));
-    if (found.tracks.length === 0 && existing.size > 0 && !opts.confirmEmpty) {
+    let missing = notSeen.filter((t) => !inside(t.path));
+    const confirmed = confirmedFolders(lib, opts.confirmEmpty);
+    if (found.tracks.length === 0 && existing.size > 0 && !isConfirmed(lib.path, confirmed)) {
       log.warn(`No music found in ${lib.path} but ${existing.size} tracks are known — keeping them in case the drive is not mounted`);
       summary.keptEmpty = existing.size;
+      summary.emptyFolders = [lib.path];
+      missing = [];
     } else if (missing.length) {
+      // A folder below this one that is there but empty: a drive that fell away looks like that. Albums
+      // that still have tracks elsewhere moved, or lost a few.
+      const present = new Set(this.db.select({ path: musicTracks.path, albumId: musicTracks.albumId }).from(musicTracks).where(eq(musicTracks.libraryId, lib.id)).all().filter((t) => seen.has(t.path)).map((t) => t.albumId));
+      const away = awayFiles(lib.path, missing, (t) => (present.has(t.albumId) ? null : String(t.albumId)), confirmed);
+      if (away.files.length) {
+        log.warn(`Keeping ${away.files.length} tracks in ${lib.name}: their folder is empty, in case its drive is not mounted (${away.folders.slice(0, 3).join(', ')})`);
+        summary.keptEmpty = away.files.length;
+        summary.emptyFolders = away.folders;
+        const kept = new Set(away.files.map((t) => t.id));
+        missing = missing.filter((t) => !kept.has(t.id));
+      }
+    }
+    if (missing.length) {
       const ids = missing.map((t) => t.id);
       for (let i = 0; i < ids.length; i += 500) this.db.delete(musicTracks).where(inArray(musicTracks.id, ids.slice(i, i + 500))).run();
       summary.removed = missing.length;

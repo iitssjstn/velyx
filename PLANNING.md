@@ -8,7 +8,24 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Opruimrisico onderzocht** (22 dec, op verzoek van de eigenaar: "Onderzoek opruimrisico"; nog niets gebouwd). Alles
+- **Opruimrisico opgelost** (22 dec, eigenaar: "Los alles op"; branch `claude/request-tvdb-progress`, nog geen versie en geen
+  PR; server, website en app). Nummers zoals in het onderzoek hieronder:
+  - 1, 2, 3 (`whyNot` in `cleanup.ts`): vlak voor het wissen kijkt Opschonen naar de schijf. Andere grootte of tijd dan bij de
+    laatste scan: niet wissen, eerst opnieuw scannen (een geplande verwijdering wordt dan opnieuw gepland). Een link, of
+    hetzelfde bestand onder een ander pad (zelfde inode, grootte en tijd; ook een hardlink): niet wissen. Voorgesteld als
+    extra versie maar geen andere versie meer op de schijf: niet wissen. Een titel verwijderen via het ⋯-menu blijft zonder
+    deze controles, maar wist van een link alleen de link.
+  - 4 (`partKey` in `parser.ts`): cd1/cd2 en een dubbele aflevering naast een enkele tellen niet meer als versies.
+  - 5: een bestand dat er nu niet is, telt bij Opschonen nooit als verwijderd; bij een titel alleen als de schijf er is.
+  - 6 (`emptied-folders.ts`, ook muziek): een map onder de bibliotheek die er nog is maar leeg is, en waar meer dan één titel
+    in stond: titels blijven, status "leeg" met welke mappen (`libraries.last_scan_kept`, migratie
+    `0047_library_kept_files`), en Beheer > Bibliotheken (website en app) vraagt om bevestiging. Bevestigen geldt alleen
+    voor de getoonde mappen. Verhuisde titels en één verwijderde film of seizoen gaan gewoon zoals voorheen.
+  - Niet gedekt: een submap die helemaal verdwijnt (zoals een USB-schijf onder `/media/<naam>`), een weggevallen schijf met maar
+    één titel, en mergerfs (daar wordt geen map leeg).
+  - Tests: `cleanup-safety.test.ts` (14) en een muziektest; 12 daarvan falen op de oude code. Het onderzoek met echte mounts
+    herhaald: alles goed. Backend 947, frontend en app groen, typechecks, lint (4 bekende waarschuwingen). README bijgewerkt.
+- **Opruimrisico onderzocht** (22 dec, op verzoek van de eigenaar: "Onderzoek opruimrisico"; daarna opgelost, zie hierboven). Alles
   hieronder echt nagebootst op `main` na #249, in een tijdelijke map (mount met `mount --bind`, daarna losgekoppeld).
   Verwijderen via Opschonen staat standaard uit; 1 t/m 5 kunnen dus alleen als de beheerder het aanzet. 6 kan altijd.
   1. **Vervangen bestand wordt gewist** (`deleteFiles`, `cleanup.ts`): er wordt niet gekeken of het bestand op schijf nog

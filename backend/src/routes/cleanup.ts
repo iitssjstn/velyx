@@ -6,7 +6,7 @@ import { inArray } from 'drizzle-orm';
 import { cleanupPlanned, libraries } from '../db/schema.js';
 import { HttpError, parseId } from '../http-error.js';
 import { requestLanguage, tr } from '../i18n/index.js';
-import { CLEANUP_RULES, cleanupCandidates, deleteFiles, effectiveRules, keepFiles, keptFiles, libraryWritable, summarize, unkeepFile } from '../services/cleanup.js';
+import { CLEANUP_RULES, cleanupCandidates, deleteFiles, effectiveRules, keepFiles, keptFiles, libraryWritable, summarize, unkeepFile, type DeleteResult } from '../services/cleanup.js';
 
 const listQuery = z.object({
   rule: z.enum(CLEANUP_RULES as [string, ...string[]]).optional(),
@@ -98,16 +98,17 @@ export async function cleanupRoutes(app: FastifyInstance, ctx: AppContext): Prom
   app.post('/api/admin/cleanup/delete', { preHandler: requireAdmin }, async (request) => {
     if (!ctx.settings.get().cleanupDeletion) throw new HttpError(403, 'Deleting files is turned off. Allow it in the clean-up settings first.');
     const { fileIds } = deleteBody.parse(request.body);
-    const candidates = new Set(cleanupCandidates(db, rules(), Date.now(), 'en', custom()).candidates.map((c) => c.fileId));
+    const candidates = new Map(cleanupCandidates(db, rules(), Date.now(), 'en', custom()).candidates.map((c) => [c.fileId, c]));
     // Never pull a file away from under someone who is watching it.
     const playing = new Set(ctx.streams.active().map((s) => s.mediaFileId));
     const allowed = fileIds.filter((id) => !playing.has(id));
     const lang = requestLanguage(request);
-    const results = [...deleteFiles(db, allowed, candidates, lang), ...fileIds.filter((id) => playing.has(id)).map((id) => ({ fileId: id, libraryId: null, path: null, size: 0, ok: false, error: tr(lang, 'Someone is watching this file right now.') }))];
+    const results: DeleteResult[] = [...deleteFiles(db, allowed, candidates, lang), ...fileIds.filter((id) => playing.has(id)).map((id) => ({ fileId: id, libraryId: null, path: null, size: 0, ok: false, error: tr(lang, 'Someone is watching this file right now.') }))];
     const deleted = results.filter((x) => x.ok);
     for (const r of deleted) ctx.audit.record('cleanup.deleted', { actor: request.user, ip: request.ip, target: r.path, detail: `${(r.size / 1024 ** 3).toFixed(2)} GB` });
-    // A normal scan then removes the deleted files from the library (and keeps their watch history aside).
-    for (const libraryId of new Set(deleted.map((r) => r.libraryId!))) ctx.scans.enqueue(libraryId);
+    // A normal scan then removes the deleted files from the library (and keeps their watch history aside),
+    // and sees what else changed on the drive.
+    for (const libraryId of new Set(results.filter((r) => r.ok || r.stale).map((r) => r.libraryId!))) ctx.scans.enqueue(libraryId);
     return { results };
   });
 

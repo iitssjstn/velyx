@@ -699,8 +699,10 @@ export interface Library {
   path: string;
   createdAt: number;
   lastScanAt: number | null;
-  /** 'empty': the folder was empty while files were known; they were kept until the administrator confirms. */
+  /** 'empty': the folder (or one below it) was empty while files were known; they were kept until the administrator confirms. */
   lastScanStatus: 'ok' | 'error' | 'running' | 'empty' | null;
+  /** With 'empty': how many files were kept, and which folders were empty. */
+  lastScanKept?: { files: number; folders: string[] } | null;
   lastScanMessage: string | null;
   itemCount: number;
   fileCount: number;

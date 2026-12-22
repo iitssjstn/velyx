@@ -228,7 +228,7 @@ export class ScanManager {
       const empty = summary.keptEmpty > 0;
       this.db
         .update(libraries)
-        .set({ lastScanAt: Date.now(), lastScanStatus: empty ? 'empty' : 'ok', lastScanMessage: empty ? `${summary.keptEmpty} files kept` : parts.join(', '), lastSuccessAt: Date.now(), lastScanDurationMs: summary.durationMs })
+        .set({ lastScanAt: Date.now(), lastScanStatus: empty ? 'empty' : 'ok', lastScanMessage: empty ? `${summary.keptEmpty} files kept` : parts.join(', '), lastScanKept: empty ? { files: summary.keptEmpty, folders: summary.emptyFolders } : null, lastSuccessAt: Date.now(), lastScanDurationMs: summary.durationMs })
         .where(eq(libraries.id, job.libraryId))
         .run();
       this.hooks.onScanDone?.(job.libraryId, summary);
