@@ -39,6 +39,7 @@ import { HeavyWork } from './services/heavy-work.js';
 import { EmbeddedSubtitleExtractor } from './services/subtitles.js';
 import { SubtitlePrefetcher } from './services/subtitle-prefetch.js';
 import { ThumbnailMaker, ThumbnailStore } from './services/thumbnails.js';
+import { EpisodeStills } from './services/episode-stills.js';
 import { inMaintenanceWindow } from './services/maintenance-window.js';
 import { LibraryAccess } from './services/access.js';
 import { AuditLog } from './services/audit.js';
@@ -104,6 +105,8 @@ export interface AppContext {
   tmdb: TmdbClient;
   people: PeopleLookup;
   images: ImageCache;
+  /** Pictures from the episode itself, for episodes TMDB has none of. */
+  stills: EpisodeStills;
   metadata: MetadataService;
   /** Fresh metadata for a movie or show when its page is opened (at most once an hour). */
   freshMetadata: FreshMetadata;
@@ -243,6 +246,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
       cleanupScheduler.run();
       subtitlePrefetch.poke();
       thumbnails.poke();
+      void stills.prune().catch((err: unknown) => log.warn(`Could not clean up episode pictures: ${(err as Error).message}`));
       sweepRequests();
     },
     onScanDone: (libraryId, summary) => {
@@ -304,6 +308,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     inWindow: () => inMaintenanceWindow(new Date(), settings.get().maintenanceStart, settings.get().maintenanceEnd),
     outsideWindow: () => settings.get().maintenanceOutside,
   });
+  const stills: EpisodeStills = new EpisodeStills(db, config.ffmpegPath, path.join(config.dataDir, 'cache', 'stills'), async () => (transcoding.support ?? (await transcoding.detect())).toneMap === true);
   const storage = new StorageService(db, config);
   // Critically low disk space pauses scans (which write artwork and rows); they resume on their own.
   const disk = new DiskMonitor(storage, (level, info) => {
@@ -372,7 +377,7 @@ export function createContext(config: AppConfig, db: DB, opts: BuildOptions = {}
     void musicbrainz.run();
   };
   discover.states = requests;
-  return { config, db, settings, sessions, setupCode: new SetupCode(config.dataDir), tmdb, people: new PeopleLookup(db, tmdb), images, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, lidarr, musicRequests, musicbrainz, listenbrainz, musicDiscovery, fetchImpl: opts.fetchImpl, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
+  return { config, db, settings, sessions, setupCode: new SetupCode(config.dataDir), tmdb, people: new PeopleLookup(db, tmdb), images, stills, metadata, freshMetadata: new FreshMetadata(db, metadata), trailers: new TrailerLookup(tmdb, seerr), scanner, scans, watcher, playback, subtitleExtractor, heavy: new HeavyWork(), subtitlePrefetch, thumbnails, access: new LibraryAccess(db), audit, backups, storage, disk, streams, analyzer: new DetailAnalyzer(db, probe), updates, probe, segments, openSubtitles, notifications, cleanupScheduler, cloud, sharedDetection, seerr, discover, arr, bazarr, lidarr, musicRequests, musicbrainz, listenbrainz, musicDiscovery, fetchImpl: opts.fetchImpl, historyImport: new HistoryImport({ db, fetchImpl: opts.fetchImpl }), requests, notices, transcoding, optimizations, hls, startedAt: Date.now() };
 }
 
 export function requireUser(request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void): void {

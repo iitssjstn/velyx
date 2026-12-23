@@ -57,7 +57,7 @@ Vidalune is a lightweight, Docker-first, self-hosted media server for movies and
 ## Features
 
 - **Movies and TV shows** — automatic detection of titles, years, seasons and episodes (`S01E02`, `s01e02`, `1x02`, season folders).
-- **Metadata from TMDB** — posters, backdrops, descriptions, genres, cast, directors, ratings, episode titles and stills. Artwork is cached locally, so the library keeps working when TMDB is unreachable.
+- **Metadata from TMDB** — posters, backdrops, descriptions, genres, cast, directors, ratings, episode titles and stills. Artwork is cached locally, so the library keeps working when TMDB is unreachable. An episode TMDB has no still of (a new or lesser-known show) gets a picture from the episode itself: the server takes one the first time someone opens the list (after the intro, passing over black pictures), shows it only to people who may see that episode, and uses TMDB's as soon as there is one.
 - **Fix Match** — items Vidalune cannot identify confidently are listed for review; pick the right title with a confidence score per candidate.
 - **Incremental scanning** — only new or changed files (path, size, modification time) are analysed with FFprobe. Removed files disappear, and a library whose drive is not mounted is never wiped. The same goes for a drive mounted in a folder below the library: when that folder is there but empty and held more than one title, its titles stay until an administrator confirms under **Admin → Libraries** that they are really gone.
 - **Custom video player** — resume, seeking, subtitles (external `.srt`/`.vtt` and embedded text tracks), subtitle size, playback speed, audio track switching in every browser, auto-play next episode with countdown, fullscreen and keyboard shortcuts.
@@ -829,7 +829,7 @@ Everything Vidalune stores lives in the data folder (`./data`, mounted at `/data
 | Path | Contents |
 | --- | --- |
 | `velyx.db` | Database: users, libraries, metadata, progress, watchlists, favorites, settings |
-| `cache/` | Artwork and extracted subtitles (can be rebuilt) |
+| `cache/` | Artwork, pictures taken from episodes and extracted subtitles (can be rebuilt) |
 | `subtitles/` | Subtitles fetched from OpenSubtitles |
 | `avatars/` | Profile pictures |
 | `backups/` | Backups created by Vidalune |

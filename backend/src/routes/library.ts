@@ -35,6 +35,7 @@ import { visibleCollections } from '../services/collections.js';
 import { assertEpisode, assertMovie, assertShow, canSee, scopeCondition } from '../services/access.js';
 import { COMPLETION_THRESHOLD } from './user-data.js';
 import { nextToAir, today, upcomingOf } from '../services/upcoming.js';
+import { episodeStill, ownStillPath } from '../services/episode-stills.js';
 
 type FileRow = typeof mediaFiles.$inferSelect;
 
@@ -154,7 +155,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       id: row.e.id,
       title: row.s.title,
       subtitle: `${upNext ? 'Next: ' : ''}S${row.e.seasonNumber} E${row.e.episodeNumber}${row.e.title ? ` · ${row.e.title}` : ''}`,
-      imagePath: row.e.stillPath ?? row.s.backdropPath,
+      imagePath: row.e.stillPath ?? row.s.backdropPath ?? episodeStill(db, row.e.id),
       posterPath: row.s.posterPath,
       showId: row.s.id,
       seasonNumber: row.e.seasonNumber,
@@ -621,7 +622,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
       watchedCount,
       percentWatched: pct(watchedCount, eps.length),
       upNext: upNext
-        ? { id: upNext.id, seasonNumber: upNext.seasonNumber, episodeNumber: upNext.episodeNumber, title: upNext.title, stillPath: upNext.stillPath, durationSec: upNextDuration, progress: progress.get(upNext.id) ?? null }
+        ? { id: upNext.id, seasonNumber: upNext.seasonNumber, episodeNumber: upNext.episodeNumber, title: upNext.title, stillPath: upNext.stillPath ?? episodeStill(db, upNext.id), durationSec: upNextDuration, progress: progress.get(upNext.id) ?? null }
         : null,
       favorite,
       watchlist: inWatchlist(userId, { showId: id }),
@@ -650,7 +651,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
     const progress = catalog.episodeProgress(userId, eps.map((e) => e.id));
     const files = eps.length
       ? db
-          .select({ id: mediaFiles.id, episodeId: mediaFiles.episodeId, durationSec: mediaFiles.durationSec, width: mediaFiles.width, height: mediaFiles.height, size: mediaFiles.size, probeError: mediaFiles.probeError, videoCodec: mediaFiles.videoCodec })
+          .select({ id: mediaFiles.id, episodeId: mediaFiles.episodeId, durationSec: mediaFiles.durationSec, width: mediaFiles.width, height: mediaFiles.height, size: mediaFiles.size, mtimeMs: mediaFiles.mtimeMs, probeError: mediaFiles.probeError, videoCodec: mediaFiles.videoCodec })
           .from(mediaFiles)
           .where(inArray(mediaFiles.episodeId, eps.map((e) => e.id)))
           .orderBy(desc(mediaFiles.height), desc(mediaFiles.size))
@@ -674,7 +675,8 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
           airDate: e.airDate,
           runtime: e.runtime ?? (f?.durationSec ? Math.round(f.durationSec / 60) : null),
           rating: e.rating,
-          stillPath: e.stillPath,
+          // TMDB has no still of it: a picture from the episode itself.
+          stillPath: e.stillPath ?? ownStillPath(files.filter((x) => x.episodeId === e.id)),
           fileId: f?.id ?? null,
           files: files.filter((x) => x.episodeId === e.id).map((x) => ({ id: x.id, height: x.height, size: x.size })),
           durationSec: f?.durationSec ?? null,
@@ -740,7 +742,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
             seasonNumber: next.seasonNumber,
             episodeNumber: next.episodeNumber,
             title: localized(next, request.user!.language).title,
-            stillPath: next.stillPath,
+            stillPath: next.stillPath ?? episodeStill(db, next.id),
             overview: localized(next, request.user!.language).overview,
             runtime: next.runtime,
             durationSec: db.select({ d: mediaFiles.durationSec }).from(mediaFiles).where(eq(mediaFiles.episodeId, next.id)).orderBy(desc(mediaFiles.height)).limit(1).get()?.d ?? null,
@@ -847,7 +849,7 @@ export async function libraryRoutes(app: FastifyInstance, ctx: AppContext): Prom
         seasonNumber: r.e.seasonNumber,
         episodeNumber: r.e.episodeNumber,
         title: r.e.title,
-        stillPath: r.e.stillPath ?? r.showBackdrop,
+        stillPath: r.e.stillPath ?? r.showBackdrop ?? episodeStill(db, r.e.id),
         progress: epProgress.get(r.e.id) ?? null,
       })),
     };

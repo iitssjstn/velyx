@@ -87,7 +87,7 @@ describe('series page', () => {
   it('works without metadata and leaves out seasons without episodes', async () => {
     // No TMDB in tests: titles are empty, season names generated.
     const season = await get(`/api/shows/${showId}/seasons/1`);
-    expect(season.episodes[0]).toMatchObject({ episodeNumber: 1, title: null, stillPath: null, overview: null });
+    expect(season.episodes[0]).toMatchObject({ episodeNumber: 1, title: null, stillPath: expect.stringMatching(/^\/episode-/), overview: null });
     env.ctx.db.insert(seasons).values({ showId, seasonNumber: 5, name: 'Season 5' }).run();
     const show = await get(`/api/shows/${showId}`);
     expect(show.seasons.map((s: { seasonNumber: number }) => s.seasonNumber)).toEqual([1, 2, 0]);
@@ -105,7 +105,7 @@ describe('series page', () => {
 
   it('tells the player enough about the next episode for its card', async () => {
     const e = await get(`/api/episodes/${ep(1, 2)}`);
-    expect(e.next).toEqual({ id: ep(2, 1), seasonNumber: 2, episodeNumber: 1, title: null, stillPath: null, overview: null, runtime: null, durationSec: 3600 });
+    expect(e.next).toEqual({ id: ep(2, 1), seasonNumber: 2, episodeNumber: 1, title: null, stillPath: expect.stringMatching(/^\/episode-/), overview: null, runtime: null, durationSec: 3600 });
     expect((await get(`/api/episodes/${ep(2, 3)}`)).next).toBeNull();
   });
 });
