@@ -38,8 +38,13 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   - Release `v0.20.58` (eigenaar 23 dec: "Het is niet goed gegaan"): de Debian-test op Ubuntu begon niet, omdat Amazon ECR de
     test-image weigerde ("Data limit exceeded", niet onze code); daardoor geen `.deb`'s en geen accountservice-image. Mislukte
     stappen opnieuw gestart: compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`, accountservice-image). De Kotlin-code is echt
-    gebouwd. Op 16 dec weigerde Docker Hub ook al. Voorstel, nog niet bouwen tot de eigenaar het zegt: in `deb.yml` de
-    test-image een paar keer proberen en daarna bij een andere bron halen.
+    gebouwd. Op 16 dec weigerde Docker Hub ook al. Reservebron ingebouwd (zie hieronder).
+- **Reservebron voor de Debian-test** (eigenaar 23 dec: "Bouw reservebron in"; branch `claude/dazzling-einstein-c1hf7k`, geen
+  eigen versie: alleen de releasebouw verandert, gaat mee met de eerstvolgende versie, 0.20.59). `.github/scripts/pull-image.sh`
+  haalt de test-image bij Amazon ECR, anders bij Google (`mirror.gcr.io`), anders bij Docker Hub, drie rondes (na 15 en 45 s
+  opnieuw). Ook de emulatie voor de arm64-test (kwam altijd van Docker Hub) heeft nu Google als reserve. Getest met een
+  eigen Docker: alle bronnen geven dezelfde image, een weigerend register, alles weigert (stap faalt met een duidelijke fout).
+  Niet aangepast: de basisimage `node:22` van de Docker-images zelf komt nog alleen van Docker Hub (zelfde risico).
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".

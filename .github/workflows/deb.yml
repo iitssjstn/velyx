@@ -74,13 +74,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Images from the Docker Official Images mirror on Amazon ECR: on 16 dec Docker Hub refused
-      # anonymous pulls from the runners ("authentication required"), which left the release without .deb's.
       matrix:
         include:
-          - { image: 'public.ecr.aws/docker/library/debian:12', arch: amd64 }
-          - { image: 'public.ecr.aws/docker/library/ubuntu:24.04', arch: amd64 }
-          - { image: 'public.ecr.aws/docker/library/debian:12', arch: arm64 }
+          - { image: 'debian:12', arch: amd64 }
+          - { image: 'ubuntu:24.04', arch: amd64 }
+          - { image: 'debian:12', arch: arm64 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -96,15 +94,33 @@ jobs:
           name: apt-repo
           path: repo
 
+      # The same official images are on Amazon ECR, Google's mirror and Docker Hub; see the script for why.
+      - name: Get the test images
+        id: images
+        env:
+          IMAGE: ${{ matrix.image }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image=$(bash .github/scripts/pull-image.sh "linux/$ARCH" "public.ecr.aws/docker/library/$IMAGE" "mirror.gcr.io/library/$IMAGE" "docker.io/library/$IMAGE")
+          echo "test=$image" >> "$GITHUB_OUTPUT"
+          if [ "$ARCH" = arm64 ]; then
+            qemu=$(bash .github/scripts/pull-image.sh linux/amd64 docker.io/tonistiigi/binfmt:latest mirror.gcr.io/tonistiigi/binfmt:latest)
+            echo "qemu=$qemu" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         if: matrix.arch == 'arm64'
+        with:
+          image: ${{ steps.images.outputs.qemu }}
 
       - name: Install, run, upgrade and remove on ${{ matrix.image }} (${{ matrix.arch }})
+        env:
+          IMAGE: ${{ steps.images.outputs.test }}
         run: |
           deb=$(ls out/*_${{ matrix.arch }}.deb)
           flags=""
           if [ -f repo/InRelease ]; then flags="-e EXPECT_APT_SOURCE=1 -e REPO_DIR=/w/repo"; fi
-          docker run --rm --platform linux/${{ matrix.arch }} $flags -v "$PWD:/w" -w /w ${{ matrix.image }} sh packaging/deb/test-install.sh "$deb"
+          docker run --rm --pull never --platform linux/${{ matrix.arch }} $flags -v "$PWD:/w" -w /w "$IMAGE" sh packaging/deb/test-install.sh "$deb"
 
   release:
     needs: test
