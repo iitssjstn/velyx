@@ -8,7 +8,7 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; hij merget zelf): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
+- **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release niet gevolgd): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
   Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,
   website, app en accountservice (tv-speler) veranderen.
