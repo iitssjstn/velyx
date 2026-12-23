@@ -40,7 +40,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     stappen opnieuw gestart: compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`, accountservice-image). De Kotlin-code is echt
     gebouwd. Op 16 dec weigerde Docker Hub ook al. Reservebron ingebouwd (zie hieronder).
 - **Reservebron voor de Debian-test** (eigenaar 23 dec: "Bouw reservebron in"; branch `claude/dazzling-einstein-c1hf7k`, geen
-  eigen versie: alleen de releasebouw verandert; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR", zonder
+  eigen versie: alleen de releasebouw verandert; PR #254 gemerged 23 dec ("Merge als alles groen is"; alle checks groen), zonder
   versienummer, dus de merge maakt geen release; de release van 0.20.59 gebruikt het als eerste). `.github/scripts/pull-image.sh`
   haalt de test-image bij Amazon ECR, anders bij Google (`mirror.gcr.io`), anders bij Docker Hub, drie rondes (na 15 en 45 s
   opnieuw). Ook de emulatie voor de arm64-test (kwam altijd van Docker Hub) heeft nu Google als reserve. Getest met een
@@ -53,8 +53,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `cloud-image.yml` en `ci.yml`: bouwer en emulatie via `pull-image.sh` (Docker Hub, anders Google), basisimage en uitbreiding
   via spiegels in BuildKit (Google, dan Amazon ECR, dan Docker Hub zelf). Nagebootst met een eigen Docker en een proxy die
   registers weigert, build voor amd64 en arm64: alles werkt, Docker Hub weigert, Google weigert (alle drie slagen); alles
-  weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Nog
-  niet op GitHub gedraaid: deze workflows publiceren meteen, dus de checks van de volgende PR zijn de eerste echte test.
+  weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Op
+  GitHub geslaagd in de checks van PR #254 (amd64); arm64 en publiceren draaien voor het eerst op `main` na de merge.
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
