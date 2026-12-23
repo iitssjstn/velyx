@@ -23,7 +23,10 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   toont bij nieuwe pagina's een fout en probeert die niet opnieuw.
   Voorstel: tunnels meteen netjes sluiten bij stoppen; server na een herstart elke seconde opnieuw; verzoeken laten wachten
   tot de tunnel terug is en nooit 401 als alleen de tunnel weg is; website en app proberen een korte storing zelf opnieuw;
-  een oud tabblad laadt één keer vanzelf opnieuw. Vidalune.com zelf is dan nog een paar seconden weg; helemaal zonder gat kan
+  een oud tabblad laadt één keer vanzelf opnieuw. Idee eigenaar (23 dec: eerst lokaal opslaan, later doorsturen): de server doet
+  dat al (kijkvoortgang, lijsten en gebruikers staan op de server zelf, niet bij vidalune.com). Wel toevoegen op het toestel van
+  de kijker: website en app gooien een plek die niet verstuurd kan worden nu weg; bewaren en later alsnog sturen, zonder een
+  nieuwere plek van een ander toestel te overschrijven. Vidalune.com zelf is dan nog een paar seconden weg; helemaal zonder gat kan
   alleen met twee containers naast elkaar (veel meer werk).
 - **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release compleet na één herstart, zie onder): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
