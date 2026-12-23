@@ -8,7 +8,8 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): een update van vidalune.com gooit niemand
+- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
+  PR"): een update van vidalune.com gooit niemand
   er meer uit. Eigenaar (23 dec): "We moeten eigenlijk kijken dat niemand hun verbinding verliest als ik de cloud server
   update"; na het onderzoek en zijn idee om eerst lokaal op te slaan: "Bouw 0.20.59". Server, website, accountservice en app
   veranderen; bevat ook de reservebronnen van PR #254 (eerste release die ze gebruikt).
@@ -82,7 +83,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   via spiegels in BuildKit (Google, dan Amazon ECR, dan Docker Hub zelf). Nagebootst met een eigen Docker en een proxy die
   registers weigert, build voor amd64 en arm64: alles werkt, Docker Hub weigert, Google weigert (alle drie slagen); alles
   weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Op
-  GitHub geslaagd in de checks van PR #254 (amd64); arm64 en publiceren draaien voor het eerst op `main` na de merge.
+  GitHub geslaagd in de checks van PR #254 (amd64); arm64 en publiceren geslaagd op `main` na de merge.
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
