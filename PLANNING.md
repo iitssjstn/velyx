@@ -8,6 +8,11 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
+  compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
+  (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
+  - Op zijn screenshot te zien: de afleveringen hebben ingebakken zwarte balken (breedbeeld), en die staan ook op het
+    beeld. Voorstel aan de eigenaar: de balken wegsnijden. Nog niet bouwen tot hij het zegt.
 - **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
   PR"; hij merget zelf): een plaatje uit de aflevering zelf als TMDB er geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
   hij dit niet in"; na het voorstel "Bouw 0.20.57". Nagekeken op themoviedb.org (serie 340615): alle drie de afleveringen
@@ -23,7 +28,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     achtergrond van de serie en nemen het beeld alleen als die er ook niet is.
   - Niet: afleveringen die nog niet op de server staan, en ingebakken zwarte balken worden niet weggesneden.
   - Gemeten met nagemaakte bestanden: 0,1 tot 0,6 s per aflevering (1080p, dvd-formaat in MPEG-TS, 4K HDR); in een browser
-    bekeken. Op de NAS van de eigenaar te bevestigen. Tests: `episode-stills.test.ts` (9, echte FFmpeg).
+    bekeken. Op de NAS van de eigenaar bevestigd (23 dec). Tests: `episode-stills.test.ts` (9, echte FFmpeg).
 - **0.20.56 uitgebracht**: PR #251 (met #250) gemerged 22 dec ("Merge als alles groen is"; alle checks groen). Eigenaar
   (22 dec): alles bijgewerkt, de app wacht op goedkeuring van Google. Release `v0.20.56` compleet (APK, `.aab`, beide
   `.deb`'s, `setup.exe`).
