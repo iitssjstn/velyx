@@ -12,7 +12,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
   - Op zijn screenshot te zien: de afleveringen hebben ingebakken zwarte balken (breedbeeld), en die staan ook op het
-    beeld. Voorstel aan de eigenaar: de balken wegsnijden. Nog niet bouwen tot hij het zegt.
+    beeld. Wegsnijden voorgesteld; besluit eigenaar (23 dec): "Nee dat is niet nodig". Niet opnieuw voorstellen.
 - **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
   PR"; hij merget zelf): een plaatje uit de aflevering zelf als TMDB er geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
   hij dit niet in"; na het voorstel "Bouw 0.20.57". Nagekeken op themoviedb.org (serie 340615): alle drie de afleveringen
