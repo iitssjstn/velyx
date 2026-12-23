@@ -8,6 +8,23 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Update van de accountservice gooit kijkers eruit** (eigenaar 23 dec: "We moeten eigenlijk kijken dat niemand hun verbinding
+  verliest als ik de cloud server update"; onderzocht, **nog niet gebouwd**, voorstel als 0.20.59). Nagebootst met de echte
+  accountservice, een echte server, een proxy als Nginx en een browser op app.vidalune.com. Eén update: 17 s weg. Gevonden:
+  1. **Stopt niet op verzoek**: zodra één server verbonden is, wacht `app.close()` op de tunnels, die pas daarna dicht zouden
+     gaan (`onClose` in `cloud/src/app.ts`). Docker breekt hem na 10 s af; al die tijd geeft vidalune.com al 502.
+  2. **Kijker uitgelogd, film weg**: is vidalune.com terug maar de tunnel van de server nog niet, dan geeft app.vidalune.com
+     401 "Choose a server first" (`chosenServer` eist `relay.connected`). De website leest dat als uitgelogd en sluit de
+     speler: een lopende film stopte en het inlogscherm kwam. Gebeurt dus ook als de server zelf even herstart.
+  3. **Server komt traag terug**: pogingen na 1, 2, 4, 8 s en verder, ook na een gewone herstart van vidalune.com.
+  4. **Tabblad van vóór de update**: een pagina of speler die nog niet geladen was heeft in de nieuwe versie een andere
+     bestandsnaam; dan "Er ging iets mis" tot je opnieuw laadt.
+  Video zelf loopt niet via vidalune.com en speelt door. De app logt niet uit (502, code gelezen, niet nagebootst) maar
+  toont bij nieuwe pagina's een fout en probeert die niet opnieuw.
+  Voorstel: tunnels meteen netjes sluiten bij stoppen; server na een herstart elke seconde opnieuw; verzoeken laten wachten
+  tot de tunnel terug is en nooit 401 als alleen de tunnel weg is; website en app proberen een korte storing zelf opnieuw;
+  een oud tabblad laadt één keer vanzelf opnieuw. Vidalune.com zelf is dan nog een paar seconden weg; helemaal zonder gat kan
+  alleen met twee containers naast elkaar (veel meer werk).
 - **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release compleet na één herstart, zie onder): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
   Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,
