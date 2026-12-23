@@ -46,7 +46,14 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   eigen Docker: alle bronnen geven dezelfde image, een weigerend register, alles weigert (stap faalt met een duidelijke fout).
   Echt gedraaid op GitHub (23 dec, op de branch, niets uitgebracht): alle drie de tests groen; Amazon gaf de images nu gewoon,
   dus het overstappen zelf is alleen nagebootst.
-  Niet aangepast: de basisimage `node:22` van de Docker-images zelf komt nog alleen van Docker Hub (zelfde risico).
+- **Reservebron voor de Docker-images zelf** (eigenaar 23 dec: "Ook de basisimage"; zelfde branch, ook mee met 0.20.59). Een
+  Docker-build haalde vier dingen alleen van Docker Hub: de basisimage `node:22`, de Dockerfile-uitbreiding, de bouwer
+  (BuildKit) en de arm64-emulatie. Nu één gedeelde stap (`.github/actions/docker-builder`) voor `docker-build.yml`,
+  `cloud-image.yml` en `ci.yml`: bouwer en emulatie via `pull-image.sh` (Docker Hub, anders Google), basisimage en uitbreiding
+  via spiegels in BuildKit (Google, dan Amazon ECR, dan Docker Hub zelf). Nagebootst met een eigen Docker en een proxy die
+  registers weigert, build voor amd64 en arm64: alles werkt, Docker Hub weigert, Google weigert (alle drie slagen); alles
+  weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Nog
+  niet op GitHub gedraaid: deze workflows publiceren meteen, dus de checks van de volgende PR zijn de eerste echte test.
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
