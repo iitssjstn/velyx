@@ -8,7 +8,7 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release niet gevolgd): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
+- **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release compleet na één herstart, zie onder): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
   Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,
   website, app en accountservice (tv-speler) veranderen.
@@ -35,6 +35,11 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     Backend 963, frontend 602, cloud 262, app 608 tests; typechecks, lint (0 fouten) en de Android-bundel slagen. Versie in alle
     `package.json`'s, `app/app.json` (versionCode 20058) en beide lockfiles; README bijgewerkt. Kotlin wordt pas bij de release echt
     gebouwd. Na de release: accountservice, server en app bijwerken.
+  - Release `v0.20.58` (eigenaar 23 dec: "Het is niet goed gegaan"): de Debian-test op Ubuntu begon niet, omdat Amazon ECR de
+    test-image weigerde ("Data limit exceeded", niet onze code); daardoor geen `.deb`'s en geen accountservice-image. Mislukte
+    stappen opnieuw gestart: compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`, accountservice-image). De Kotlin-code is echt
+    gebouwd. Op 16 dec weigerde Docker Hub ook al. Voorstel, nog niet bouwen tot de eigenaar het zegt: in `deb.yml` de
+    test-image een paar keer proberen en daarna bij een andere bron halen.
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
