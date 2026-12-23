@@ -44,6 +44,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   haalt de test-image bij Amazon ECR, anders bij Google (`mirror.gcr.io`), anders bij Docker Hub, drie rondes (na 15 en 45 s
   opnieuw). Ook de emulatie voor de arm64-test (kwam altijd van Docker Hub) heeft nu Google als reserve. Getest met een
   eigen Docker: alle bronnen geven dezelfde image, een weigerend register, alles weigert (stap faalt met een duidelijke fout).
+  Echt gedraaid op GitHub (23 dec, op de branch, niets uitgebracht): alle drie de tests groen; Amazon gaf de images nu gewoon,
+  dus het overstappen zelf is alleen nagebootst.
   Niet aangepast: de basisimage `node:22` van de Docker-images zelf komt nog alleen van Docker Hub (zelfde risico).
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
