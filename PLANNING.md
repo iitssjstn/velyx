@@ -8,8 +8,8 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): een plaatje uit de aflevering zelf als TMDB er
-  geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
+- **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
+  PR"; hij merget zelf): een plaatje uit de aflevering zelf als TMDB er geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
   hij dit niet in"; na het voorstel "Bouw 0.20.57". Nagekeken op themoviedb.org (serie 340615): alle drie de afleveringen
   hebben daar geen plaatje; laden was dus niet stuk. Alleen de server verandert; website en de bestaande app (telefoon en
   tv) vragen het beeld op via dezelfde route als andere plaatjes, dus geen nieuwe app nodig.
