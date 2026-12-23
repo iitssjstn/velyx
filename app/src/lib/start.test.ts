@@ -28,6 +28,9 @@ describe('the server name and version shown in the app', () => {
   it('changes nothing when it is the same, or when the answer is not usable', () => {
     expect(withServerInfo(s, { name: 'Vidalune', version: '0.19.6' })).toBeNull();
     expect(withServerInfo(s, {})).toBeNull();
+    // Its own id (from 0.20.59 on), once.
+    expect(withServerInfo(s, { id: 'abc' })).toEqual({ ...s, serverId: 'abc' });
+    expect(withServerInfo({ ...s, serverId: 'abc' }, { id: 'abc' })).toBeNull();
     expect(withServerInfo(s, { name: '', version: 42 })).toBeNull();
   });
 });

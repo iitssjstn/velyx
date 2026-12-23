@@ -5,7 +5,7 @@
  */
 
 /** How often an unreachable server is tried again while the app is open. */
-export const RECONNECT_EVERY_MS = 5000;
+export const RECONNECT_EVERY_MS = 2000;
 /** How long one try may take. */
 export const PROBE_TIMEOUT_MS = 6000;
 

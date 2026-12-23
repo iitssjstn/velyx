@@ -40,6 +40,8 @@ export interface ProfileList {
 }
 
 export interface ServerInfo {
+  /** Which server this is, the same at every address (not from servers before 0.20.59). */
+  id?: string;
   name: string;
   product: string;
   tagline: string;

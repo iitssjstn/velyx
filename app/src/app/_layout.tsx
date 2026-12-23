@@ -11,6 +11,7 @@ import { LaunchSplash } from '../components/LaunchSplash';
 import { MusicPlayerProvider } from '../components/MusicPlayer';
 import { TvIdleReset } from '../components/TvIdleReset';
 import { TV, appOrientation } from '../components/screen';
+import { askAgain, retryPause } from '../lib/connection';
 import { SessionProvider } from '../lib/session';
 import { colors } from '../lib/theme';
 
@@ -27,7 +28,8 @@ export default function RootLayout() {
           queries: {
             staleTime: 30_000,
             // Errors the server answered (e.g. 404) are final; only network trouble is retried.
-            retry: (count, err) => (err as { status?: number }).status === 0 && count < 2,
+            retry: askAgain,
+            retryDelay: retryPause,
             // Kept for half an hour, so what was loaded stays visible while the connection is gone.
             gcTime: 30 * 60_000,
           },

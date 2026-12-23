@@ -208,7 +208,15 @@ through.
 **When a server cannot be reached**, a relay address answers with the reason, in Dutch or English
 (the visitor's language): offline (the server is off or has no internet), the relay is off or remote
 access is not active, busy, or too large. Browsers get a short page; the web interface and the app
-get JSON (`{ "error": "…", "relay": "offline" }`) and show the message.
+get JSON (`{ "error": "…", "relay": "offline" }`) and show the message, or try again by themselves
+when the server is only away for a moment.
+
+**Updating this service** (`docker compose pull && docker compose up -d`) signs nobody out and stops no
+film: video never passes through here. It stops at once, linked servers try to come back about every
+second for two minutes, and requests for a server that was here just before (or that reported in during
+the last quarter of an hour, right after a start) wait up to ten seconds for it instead of failing.
+While the container itself is replaced, for a few seconds, vidalune.com does not answer; the web
+interface and the app bridge that themselves.
 
 In Nginx Proxy Manager:
 

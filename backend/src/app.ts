@@ -655,6 +655,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       if (file.startsWith(frontendDir + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
         return reply.sendFile(path.relative(frontendDir, file));
       }
+      // A script or style of another version (a tab from before an update) is missing, not a page.
+      if (request.url.startsWith('/assets/')) return reply.code(404).send({ error: tr(requestLanguage(request), 'Not found.') });
       return reply.type('text/html').header('Cache-Control', 'no-cache').send(fs.readFileSync(indexPath, 'utf8'));
     });
   } else {

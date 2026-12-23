@@ -8,6 +8,35 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
+  PR"): een update van vidalune.com gooit niemand
+  er meer uit. Eigenaar (23 dec): "We moeten eigenlijk kijken dat niemand hun verbinding verliest als ik de cloud server
+  update"; na het onderzoek en zijn idee om eerst lokaal op te slaan: "Bouw 0.20.59". Server, website, accountservice en app
+  veranderen; bevat ook de reservebronnen van PR #254 (eerste release die ze gebruikt).
+  - **Wat er misging** (nagebootst: echte accountservice en server, een proxy als Nginx, een browser met een lopende film; 17 s
+    weg, film gestopt, inlogscherm): `app.close()` wachtte op de tunnels, dus Docker brak hem na 10 s af; zonder tunnel gaf
+    app.vidalune.com 401 en de website las dat als uitgelogd; de server kwam met steeds langere pauzes terug; een tabblad van
+    vóór de update miste zijn oude bestanden ("Er ging iets mis").
+  - **Accountservice**: sluit eerst de tunnels (`preClose`), stopt in 0,1 s. Is een server net weg (hooguit 90 s, of gemeld in
+    het kwartier vóór een herstart), dan wachten verzoeken hooguit 10 s op zijn tunnel (`Relay.ready`); daarna 502 `offline`,
+    nooit 401. Een ontbrekend script geeft 404 in plaats van de pagina (ook de server zelf).
+  - **Server**: een tunnel die wegviel wordt twee minuten lang ongeveer elke seconde opnieuw geprobeerd. `/api/server/info` geeft
+    `id` (vast, zegt verder niets). `/api/progress` neemt `ageSec`: een plek van eerder overschrijft nooit een nieuwere.
+  - **Website**: 502/503/504 van een proxy of de relay is "even weg" (`isUnreachable`), geen fout: ongeveer 20 s opnieuw
+    proberen, na 2 s een kleine melding ("Verbinding even kwijt…", niet over de speler), daarna laadt vanzelf wat mislukte.
+    Een oud tabblad laadt zichzelf één keer opnieuw (`pageFile`). De pagina "Vidalune is niet bereikbaar" komt nu ook bij een
+    502 van de proxy en gaat vanzelf verder; `offline.js` (knop, Nederlandse tekst) staat nu ook in de cache.
+  - **App (telefoon en tv)**: zelfde herkenning; de speler wacht bij het openen op de server in plaats van een fout te tonen; de
+    balk pas na 2 s.
+  - **Plek in de film op het toestel bewaren** (idee eigenaar; `pendingProgress.ts`, zelfde bestand in website en app): lukt
+    versturen niet, dan bewaard per server en profiel (hooguit 12 titels, 30 dagen) en later verstuurd.
+  - Nagemeten met dezelfde nabootsing: 4,2 s weg waarvan 3 s nagebootste containerwissel; film speelt door, niemand uitgelogd,
+    plek komt na sluiten alsnog aan. Ook de eerste update (server en website nog 0.20.58) houdt de film aan, maar duurt nog 17 s.
+  - Niet: helemaal zonder gat (twee containers naast elkaar), en een knop die je precies in die seconden indrukt geeft nog een
+    foutmelding. De schermen van de app hebben geen testomgeving: op telefoon en tv te bekijken.
+  - Backend 967, frontend 620, cloud 267, app 617 tests; typechecks, lint (0 fouten) en de Android-bundel slagen. Versie in alle
+    `package.json`'s, `app/app.json` (versionCode 20059) en beide lockfiles; README's bijgewerkt. Na de release: eerst de
+    accountservice, dan server en app.
 - **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release compleet na één herstart, zie onder): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
   Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,
@@ -40,7 +69,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     stappen opnieuw gestart: compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`, accountservice-image). De Kotlin-code is echt
     gebouwd. Op 16 dec weigerde Docker Hub ook al. Reservebron ingebouwd (zie hieronder).
 - **Reservebron voor de Debian-test** (eigenaar 23 dec: "Bouw reservebron in"; branch `claude/dazzling-einstein-c1hf7k`, geen
-  eigen versie: alleen de releasebouw verandert; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR", zonder
+  eigen versie: alleen de releasebouw verandert; PR #254 gemerged 23 dec ("Merge als alles groen is"; alle checks groen), zonder
   versienummer, dus de merge maakt geen release; de release van 0.20.59 gebruikt het als eerste). `.github/scripts/pull-image.sh`
   haalt de test-image bij Amazon ECR, anders bij Google (`mirror.gcr.io`), anders bij Docker Hub, drie rondes (na 15 en 45 s
   opnieuw). Ook de emulatie voor de arm64-test (kwam altijd van Docker Hub) heeft nu Google als reserve. Getest met een
@@ -53,8 +82,8 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   `cloud-image.yml` en `ci.yml`: bouwer en emulatie via `pull-image.sh` (Docker Hub, anders Google), basisimage en uitbreiding
   via spiegels in BuildKit (Google, dan Amazon ECR, dan Docker Hub zelf). Nagebootst met een eigen Docker en een proxy die
   registers weigert, build voor amd64 en arm64: alles werkt, Docker Hub weigert, Google weigert (alle drie slagen); alles
-  weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Nog
-  niet op GitHub gedraaid: deze workflows publiceren meteen, dus de checks van de volgende PR zijn de eerste echte test.
+  weigert (stopt met een duidelijke fout). Publiceren gaat nooit naar een spiegel (getest met twee lokale registers). Op
+  GitHub geslaagd in de checks van PR #254 (amd64); arm64 en publiceren geslaagd op `main` na de merge.
 - **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
   compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
   (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".

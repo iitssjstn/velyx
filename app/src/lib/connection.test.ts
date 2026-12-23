@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionState, errorMessage, noAnswerMessage } from './connection';
+import { askAgain, connectionState, errorMessage, noAnswerMessage, isUnreachable } from './connection';
 
 describe('connectionState', () => {
   it('is offline when the device has no network, whatever the server did last', () => {
@@ -35,5 +35,22 @@ describe('errorMessage', () => {
   it('falls back to a general error', () => {
     expect(errorMessage({ status: 500, message: 'HTTP 500' }, t)).toBe('<common.error>');
     expect(errorMessage(null, t)).toBe('<common.error>');
+  });
+});
+
+describe('a server that is away for a moment', () => {
+  it('is told apart from an error the server itself gives', () => {
+    expect(isUnreachable(502, null)).toBe(true);
+    expect(isUnreachable(502, { error: 'x', relay: 'offline' })).toBe(true);
+    expect(isUnreachable(502, { error: 'Sonarr did not answer.' })).toBe(false);
+    expect(isUnreachable(502, { error: 'x', relay: 'off' })).toBe(false);
+    expect(isUnreachable(500, null)).toBe(false);
+  });
+
+  it('is asked again for about twenty seconds; a timeout twice, an answer never', () => {
+    const away = { status: 0, message: 'unreachable' };
+    expect([0, 7, 8].map((n) => askAgain(n, away))).toEqual([true, true, false]);
+    expect([1, 2].map((n) => askAgain(n, { status: 0, message: 'timeout' }))).toEqual([true, false]);
+    expect(askAgain(0, { status: 404, message: 'x' })).toBe(false);
   });
 });

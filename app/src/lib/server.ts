@@ -3,6 +3,8 @@ import type { MessageKey } from './i18n';
 export const SUPPORTED_API_VERSION = 1;
 
 export interface ServerInfo {
+  /** Which server this is, the same at every address (not from servers before 0.20.59). */
+  id?: string;
   name: string;
   product: string;
   version: string;

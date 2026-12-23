@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, onUnauthorized } from './api';
+import { ApiError, api, askAgain, onUnauthorized } from './api';
 import type { Profile, ServerInfo, User } from './types';
 import { markProfileChosen } from './profiles';
 import { currentLanguage, isLanguage, setLanguage } from '../i18n';
 import { markSignedOut } from './vidalune';
 import { syncSubtitlePrefs } from './prefs';
+import { spotOwner } from './pendingProgress';
+import { flushSpots, spots } from './progress';
 
 /** Switches the interface to the signed-in user's language (their choice wins over the browser's). */
 async function applyLanguage(user: Pick<User, 'language'>): Promise<void> {
@@ -45,7 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     staleTime: 5 * 60_000,
-    retry: false,
+    // Only a server that is away for a moment: that is not the same as being signed out.
+    retry: (count, err) => err instanceof ApiError && err.unreachable && askAgain(count, err),
   });
 
   const setUser = useCallback(
@@ -61,6 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (userId) return syncSubtitlePrefs();
   }, [userId]);
+
+  // Progress that could not be sent before (the page was closed while the server was away).
+  const serverId = server.data?.id;
+  useEffect(() => {
+    spots.owner = spotOwner(serverId, userId);
+    void flushSpots().then((n) => {
+      if (n > 0) void qc.invalidateQueries({ queryKey: ['home'] });
+    });
+  }, [serverId, userId, qc]);
 
   useEffect(() => {
     onUnauthorized(() => {

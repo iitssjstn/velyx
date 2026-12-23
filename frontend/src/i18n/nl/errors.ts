@@ -4,6 +4,7 @@ export const errors: Messages['errors'] = {
   requestFailed: 'Verzoek mislukt ({status})',
   generic: 'Er ging iets mis.',
   notReachable: 'Vidalune is niet bereikbaar',
+  connectionLost: 'Verbinding even kwijt. Vidalune probeert het vanzelf opnieuw…',
   notFound: 'Niet gevonden',
   tryAgainText: 'Probeer het opnieuw.',
   diagnostics: 'Technische details (zichtbaar voor beheerders)',

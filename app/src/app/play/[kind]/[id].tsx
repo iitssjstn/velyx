@@ -26,6 +26,8 @@ import { Button, styles } from '../../../components/ui';
 import { castSettled, castStartAt, castStatus } from '../../../lib/castStatus';
 import { applyCastTextTrackStyle, castLoadFailed, castLoadRequest, castTrackIds, followTv, loadCastWithCurrentSubtitle, sessionUsable, tvChanged, tvFilePosition, tvMedia, tvSubtitleKey, waitForCastReady, type CastSession, type TvSeen } from '../../../lib/cast';
 import { episodeCode, formatClock, imagePath } from '../../../lib/format';
+import { NO_ANSWER } from '../../../lib/api';
+import { sendSpot } from '../../../lib/progress';
 import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, fallbackCaps, withHls, withoutHls, withoutAudio, beyondPassthrough, passedThrough, copiesDolby, retryAt, playbackCaps, playerAudioPosition, preferredAudio, stillLoading, streamFrom, subtitleRequest, delayPath, savedDelay, type MediaEndpoint, type PlaybackAnswer, type PlaybackCaps, type SubtitleOption } from '../../../lib/playback';
 import { defaultOnlineLanguage, languageCycle, languageName, nextLanguage, onlineLines } from '../../../lib/onlineSubtitles';
 import { IMPROVE_ACTIONS, improveLines, nextOf, targetLanguages, withImproved } from '../../../lib/improveSubtitles';
@@ -600,9 +602,10 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
         searching.current = null;
         setReconnecting(false);
       } catch (err) {
-        // No address of the server answers (its connection or address is gone for a moment): keep
-        // looking every few seconds, for ten minutes, instead of showing an error straight away.
-        if (err instanceof NoEndpointError) {
+        // No address of the server answers (its connection or address is gone for a moment), or the
+        // server is away (an update, a restart): keep looking every few seconds, for ten minutes,
+        // instead of showing an error straight away.
+        if (err instanceof NoEndpointError || (err as { status?: number } | null)?.status === NO_ANSWER) {
           const since = searching.current ?? Date.now();
           searching.current = since;
           if (Date.now() - since < RECONNECT_FOR_MS) {
@@ -972,12 +975,8 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       lastSave.current = Date.now();
       // A new stream that has not reached its place yet says 0: the place it is going to counts.
       const at = castingRef.current ? pos : carryPosition(heldAt.current, pendingSeek.current, pos);
-      try {
-        await api.post('/api/progress', { [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.round(at), durationSec: Math.round(duration) });
-        savedPos.current = Math.round(at);
-      } catch {
-        /* saved again at the next moment */
-      }
+      // Not sent now: kept on the device, and saved again at the next moment.
+      if (await sendSpot(api, { [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.round(at), durationSec: Math.round(duration) })) savedPos.current = Math.round(at);
     },
     [api, duration, item.kind, item.id],
   );

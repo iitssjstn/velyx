@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -147,7 +148,11 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
     }
   });
 
+  // Which server this is (the same after a restart, telling nothing else): a device that keeps
+  // something for later gives it back to the right one, whatever address it is opened at.
+  const serverId = crypto.createHash('sha256').update(`server-id:${ctx.config.sessionSecret}`).digest('hex').slice(0, 24);
   app.get('/api/server/info', async (request) => ({
+    id: serverId,
     name: ctx.settings.serverName(),
     product: APP_NAME,
     tagline: APP_TAGLINE,

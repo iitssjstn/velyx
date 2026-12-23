@@ -1,3 +1,5 @@
+import { isUnreachable } from './connection';
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -19,13 +21,16 @@ export interface ApiConfig {
   fetchImpl?: Fetch;
   /** Called when the server no longer accepts the token (signed out elsewhere, account disabled). */
   onUnauthorized?: () => void;
-  /** Called after every request: whether the server answered at all (any HTTP status counts). */
+  /** Called after every request: whether the server itself answered (whatever it said). */
   onReachable?: (reachable: boolean) => void;
   /** A request without an answer after this many milliseconds counts as unreachable (default 15 s). */
   timeoutMs?: number;
 }
 
-/** Status 0: no answer — the device is offline, the server is down, or it took too long. */
+/**
+ * Status 0: no answer — the device is offline, the server is down, it took too long, or what stands
+ * in front of the server (the relay, a proxy) says it is away for a moment.
+ */
 export const NO_ANSWER = 0;
 
 export interface Api {
@@ -81,13 +86,17 @@ export function createApi(config: ApiConfig): Api {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
     }
-    config.onReachable?.(true);
     let data: unknown = null;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
       data = null;
     }
+    if (isUnreachable(res.status, data)) {
+      config.onReachable?.(false);
+      throw new ApiError('unreachable', NO_ANSWER);
+    }
+    config.onReachable?.(true);
     if (!res.ok) {
       if (res.status === 401 && config.token) config.onUnauthorized?.();
       const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : `HTTP ${res.status}`;

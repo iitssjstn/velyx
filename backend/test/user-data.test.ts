@@ -45,6 +45,22 @@ describe('watch progress', () => {
     expect(home.continueWatching[0]).toMatchObject({ type: 'movie', id: movieId, progress: { positionSec: 2244 } });
   });
 
+  it('takes a spot kept on a device later, but never over a newer one', async () => {
+    const spot = async () => (await get('/api/progress')).find((p: { movieId: number }) => p.movieId === movieId);
+    // Watched ten minutes ago while the server could not be reached.
+    expect((await post('/api/progress', { movieId, positionSec: 900, durationSec: 10140, ageSec: 600 })).statusCode).toBe(200);
+    expect((await spot()).positionSec).toBe(900);
+    expect(Date.now() - (await spot()).updatedAt).toBeGreaterThan(590_000);
+    // Watched on since, on another device: that stays.
+    await post('/api/progress', { movieId, positionSec: 2000, durationSec: 10140 });
+    const late = await post('/api/progress', { movieId, positionSec: 1200, durationSec: 10140, ageSec: 300 });
+    expect(late.json()).toMatchObject({ positionSec: 2000, completed: false });
+    expect((await spot()).positionSec).toBe(2000);
+    // Also a finished one from before does not mark it watched.
+    expect((await post('/api/progress', { movieId, positionSec: 10_100, durationSec: 10140, ageSec: 300 })).json().completed).toBe(false);
+    expect((await post('/api/progress', { movieId, positionSec: 1, durationSec: 10140, ageSec: -5 })).statusCode).toBe(400);
+  });
+
   it('marks items watched at 90% and resets the resume point', async () => {
     await post('/api/progress', { movieId, positionSec: 8800, durationSec: 10000 });
     expect((await get(`/api/movies/${movieId}`)).progress).toMatchObject({ completed: false, positionSec: 8800 });

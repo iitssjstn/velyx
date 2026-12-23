@@ -17,9 +17,14 @@ console.log(`Vidalune account service on http://${config.host}:${config.port} ($
 // Where mail goes: the Control Center's settings first, else the environment's.
 console.log(app.mailStatus());
 
+// Stops within a few seconds (Docker breaks it off after ten): an update of this service is only a
+// short gap. The tunnels go first; whoever is still downloading something is cut off.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    void app.close().then(() => {
+  process.once(signal, () => {
+    // Connections kept open for a next request: closed as soon as their last answer is out.
+    setInterval(() => app.server.closeIdleConnections(), 50).unref();
+    setTimeout(() => app.server.closeAllConnections(), 2000).unref();
+    void app.close().finally(() => {
       db.$client.close();
       process.exit(0);
     });

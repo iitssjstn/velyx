@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { ApiError } from './lib/api';
 import { useAuth } from './lib/auth';
+import { pageFile } from './lib/pageFile';
 import { Layout } from './components/Layout';
 import { FullscreenLoader, ErrorState } from './components/States';
 import { HomePage } from './pages/Home';
@@ -22,7 +24,7 @@ import { shouldAskProfile } from './lib/profiles';
 import { ProfilesPage } from './pages/Profiles';
 
 // The admin area is loaded on demand to keep the initial bundle small (the player too, see PlayerHost).
-const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
+const AdminLayout = lazy(() => pageFile(() => import('./pages/admin/AdminLayout')));
 // Pages that are not the first thing someone sees come in their own files: the first script stays
 // small. They are fetched ahead once the first screen stands (see below), so opening one does not wait.
 const pages = {
@@ -39,19 +41,19 @@ const pages = {
   musicArtist: () => import('./pages/MusicArtist'),
   musicGenre: () => import('./pages/MusicGenre'),
 };
-const SetupPage = lazy(() => pages.setup().then((m) => ({ default: m.SetupPage })));
-const LoginPage = lazy(() => pages.login().then((m) => ({ default: m.LoginPage })));
-const RequestsPage = lazy(() => pages.requests().then((m) => ({ default: m.RequestsPage })));
-const RequestPage = lazy(() => pages.request().then((m) => ({ default: m.RequestPage })));
-const SettingsPage = lazy(() => pages.settings().then((m) => ({ default: m.SettingsPage })));
-const OldSettingsRedirect = lazy(() => pages.settings().then((m) => ({ default: m.OldSettingsRedirect })));
-const GenresPage = lazy(() => pages.genres().then((m) => ({ default: m.GenresPage })));
-const DiscoverRowPage = lazy(() => pages.discoverRow().then((m) => ({ default: m.DiscoverRowPage })));
-const PersonPage = lazy(() => pages.person().then((m) => ({ default: m.PersonPage })));
-const MusicPage = lazy(() => pages.music().then((m) => ({ default: m.MusicPage })));
-const MusicAlbumPage = lazy(() => pages.musicAlbum().then((m) => ({ default: m.MusicAlbumPage })));
-const MusicArtistPage = lazy(() => pages.musicArtist().then((m) => ({ default: m.MusicArtistPage })));
-const MusicGenrePage = lazy(() => pages.musicGenre().then((m) => ({ default: m.MusicGenrePage })));
+const SetupPage = lazy(() => pageFile(pages.setup).then((m) => ({ default: m.SetupPage })));
+const LoginPage = lazy(() => pageFile(pages.login).then((m) => ({ default: m.LoginPage })));
+const RequestsPage = lazy(() => pageFile(pages.requests).then((m) => ({ default: m.RequestsPage })));
+const RequestPage = lazy(() => pageFile(pages.request).then((m) => ({ default: m.RequestPage })));
+const SettingsPage = lazy(() => pageFile(pages.settings).then((m) => ({ default: m.SettingsPage })));
+const OldSettingsRedirect = lazy(() => pageFile(pages.settings).then((m) => ({ default: m.OldSettingsRedirect })));
+const GenresPage = lazy(() => pageFile(pages.genres).then((m) => ({ default: m.GenresPage })));
+const DiscoverRowPage = lazy(() => pageFile(pages.discoverRow).then((m) => ({ default: m.DiscoverRowPage })));
+const PersonPage = lazy(() => pageFile(pages.person).then((m) => ({ default: m.PersonPage })));
+const MusicPage = lazy(() => pageFile(pages.music).then((m) => ({ default: m.MusicPage })));
+const MusicAlbumPage = lazy(() => pageFile(pages.musicAlbum).then((m) => ({ default: m.MusicAlbumPage })));
+const MusicArtistPage = lazy(() => pageFile(pages.musicArtist).then((m) => ({ default: m.MusicArtistPage })));
+const MusicGenrePage = lazy(() => pageFile(pages.musicGenre).then((m) => ({ default: m.MusicGenrePage })));
 /** What a signed-in user can open from the first screen. */
 const AHEAD = [pages.requests, pages.request, pages.settings, pages.genres, pages.discoverRow];
 
@@ -110,6 +112,8 @@ export function App() {
       </Suspense>
     );
   }
+  // The server went away before it could say who this is: not signed out (it is asked again).
+  if (!user && error instanceof ApiError && error.unreachable) return <ErrorState title={t('errors.notReachable')} error={error} fullscreen />;
   if (!user) {
     const next = location.pathname !== '/' && location.pathname !== '/login' ? `?next=${encodeURIComponent(location.pathname + location.search)}` : '';
     return (

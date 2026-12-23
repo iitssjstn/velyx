@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { usePlaybackSession } from '../lib/playback-session';
+import { pageFile } from '../lib/pageFile';
 import { FullscreenLoader } from './States';
 
 // Loaded on demand to keep the initial bundle small.
-const Player = lazy(() => import('../pages/Player'));
+const Player = lazy(() => pageFile(() => import('../pages/Player')));
 
 /**
  * The /play/:kind/:id route. It only tells the host what to play; the host renders the player

@@ -22,6 +22,15 @@ const MAX_WAIT_MS = 10_000;
 /** Largest request body passed on (servers take JSON and small uploads). */
 const MAX_REQUEST_BODY = 8 * 1024 * 1024;
 const PING_MS = 25_000;
+/**
+ * A server whose tunnel fell away a moment ago (this service was updated, the server restarted) is
+ * on its way back: requests for it wait this long for the tunnel instead of failing at once. After
+ * RETURN_MS without a tunnel it counts as off.
+ */
+const HOLD_MS = 10_000;
+const RETURN_MS = 90_000;
+/** Servers report in every five minutes: one heard this recently was on before this service restarted. */
+const HEARD_MS = 15 * 60_000;
 /** How often the current speed is measured, and how often amounts are written down. */
 const SAMPLE_MS = 5000;
 const FLUSH_EVERY = 12;
@@ -306,8 +315,14 @@ class Tunnel {
     this.onClose();
   }
 
-  close() {
-    this.ws.close(1001, 'replaced');
+  close(code = 1001, reason = 'replaced') {
+    this.ws.close(code, reason);
+  }
+
+  /** This service stops: the server hears why (it comes back at once), and nothing waits for its goodbye. */
+  shutdown() {
+    this.close(1012, 'restarting');
+    setTimeout(() => this.ws.terminate(), 500).unref();
   }
 }
 
@@ -467,6 +482,11 @@ export class Relay {
   private samples = 0;
   /** Each tunnel's speed at every sample of the last five minutes (for averages and peaks). */
   private readonly recent: Array<Map<string, number>> = [];
+  private readonly startedAt = Date.now();
+  private closing = false;
+  /** When a server's tunnel fell away by itself, and what waits for it to come back. */
+  private readonly lost = new Map<string, number>();
+  private readonly holding = new Map<string, Set<(back: boolean) => void>>();
 
   constructor(
     private readonly opts: {
@@ -488,6 +508,8 @@ export class Relay {
       /** A server's own limit in Mbit/s (0: none). */
       limitMbps?: (serverId: string) => number;
       now?: () => number;
+      /** For tests: how long a request waits for a tunnel that is on its way back. */
+      holdMs?: number;
     },
   ) {
     this.shaper = new Shaper({ totalBps: () => mbpsToBps(this.opts.maxMbps ?? 0), now: opts.now });
@@ -522,6 +544,8 @@ export class Relay {
     // Kept for about a year.
     const cutoff = new Date((this.opts.now?.() ?? Date.now()) - 400 * 86_400_000).toISOString().slice(0, 10);
     this.opts.db.delete(relayTraffic).where(lt(relayTraffic.day, cutoff)).run();
+    const t = Date.now();
+    if (t - this.startedAt > RETURN_MS) for (const [id, at] of this.lost) if (t - at > RETURN_MS) this.lost.delete(id);
   }
 
   private write(t: Tunnel) {
@@ -561,6 +585,47 @@ export class Relay {
     return this.tunnels.has(serverId);
   }
 
+  /** Whether a server without a tunnel is expected back any moment: it was here just now, or before this service restarted. */
+  private returning(serverId: string): boolean {
+    if (this.closing) return false;
+    const t = Date.now();
+    const lostAt = this.lost.get(serverId);
+    if (lostAt !== undefined) return t - lostAt < RETURN_MS;
+    if (t - this.startedAt >= RETURN_MS) return false;
+    const seen = this.opts.db.select({ at: servers.lastSeenAt }).from(servers).where(eq(servers.id, serverId)).get()?.at ?? 0;
+    return (this.opts.now?.() ?? t) - seen < HEARD_MS;
+  }
+
+  /**
+   * Whether a server's tunnel is open, waiting a little for one that is on its way back. `res`: the
+   * visitor's answer (nothing waits for a visitor who left).
+   */
+  async ready(serverId: string, res?: ServerResponse): Promise<boolean> {
+    if (this.tunnels.has(serverId)) return true;
+    if (!this.returning(serverId)) return false;
+    const queue = this.holding.get(serverId) ?? new Set();
+    if (queue.size >= MAX_WAITING) return false;
+    this.holding.set(serverId, queue);
+    return new Promise((resolve) => {
+      const done = (back: boolean) => {
+        clearTimeout(timer);
+        res?.off('close', left);
+        queue.delete(done);
+        if (!queue.size && this.holding.get(serverId) === queue) this.holding.delete(serverId);
+        resolve(back);
+      };
+      const left = () => done(false);
+      const timer = setTimeout(left, this.opts.holdMs ?? HOLD_MS);
+      timer.unref();
+      res?.on('close', left);
+      queue.add(done);
+    });
+  }
+
+  private release(serverId: string, back: boolean) {
+    for (const done of [...(this.holding.get(serverId) ?? [])]) done(back);
+  }
+
   /** Since when a server's tunnel is open (null: not connected). */
   connectedSince(serverId: string): number | null {
     return this.tunnels.get(serverId)?.since ?? null;
@@ -585,13 +650,15 @@ export class Relay {
     return /^[a-z0-9]{4,32}$/.test(slug) && !RESERVED.has(slug) ? slug : null;
   }
 
-  handleRequest(req: IncomingMessage, res: ServerResponse, slug: string): void {
+  async handleRequest(req: IncomingMessage, res: ServerResponse, slug: string): Promise<void> {
     const row = this.opts.db.select({ id: servers.id, enabled: servers.relayEnabled, accountId: servers.accountId }).from(servers).where(eq(servers.relaySlug, slug)).get();
     if (!row?.enabled || !this.opts.allowed(row.id, row.accountId)) {
       if (row) this.recordError(row.id);
       return unavailable(req, res, 'off');
     }
     if (isRelayedMediaBytes(req.method ?? '', req.url)) return rejectRelayedMedia(res, req.headers['accept-language']);
+    await this.ready(row.id, res);
+    if (res.destroyed) return;
     const tunnel = this.tunnels.get(row.id);
     if (!tunnel) {
       this.recordError(row.id);
@@ -639,11 +706,12 @@ export class Relay {
   /** A server opens its tunnel: wss://<domain>/api/server/tunnel with its secret. */
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const deny = (status: number) => {
-      const reason = { 401: 'Unauthorized', 402: 'Payment Required', 403: 'Forbidden' }[status] ?? 'Forbidden';
+      const reason = { 401: 'Unauthorized', 402: 'Payment Required', 403: 'Forbidden', 503: 'Service Unavailable' }[status] ?? 'Forbidden';
       socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
     if (!req.url?.startsWith('/api/server/tunnel')) return deny(403);
+    if (this.closing) return deny(503);
     const m = /^Server ([\w-]{1,64}):([\w-]{20,200})$/.exec(req.headers.authorization ?? '');
     const row = m ? this.opts.db.select().from(servers).where(eq(servers.id, m[1])).get() : undefined;
     if (!row || !m || !crypto.timingSafeEqual(Buffer.from(row.secretHash), Buffer.from(sha256(m[2])))) return deny(401);
@@ -661,12 +729,15 @@ export class Relay {
           if (this.tunnels.get(row.id) === tunnel) {
             this.tunnels.delete(row.id);
             this.shaper.forget(row.id);
+            this.lost.set(row.id, Date.now());
           }
         },
         this.shaper,
         this.capOf(row.id),
       );
       this.tunnels.set(row.id, tunnel);
+      this.lost.delete(row.id);
+      this.release(row.id, true);
     });
   }
 
@@ -674,6 +745,9 @@ export class Relay {
   drop(serverId: string): void {
     this.tunnels.get(serverId)?.close();
     this.tunnels.delete(serverId);
+    // On purpose: nothing waits for it.
+    this.lost.set(serverId, 0);
+    this.release(serverId, false);
   }
 
   /** Closes the tunnels of servers whose owner no longer has remote access. */
@@ -684,10 +758,17 @@ export class Relay {
     }
   }
 
+  /**
+   * Closes every tunnel and answers what still waits. Called before the web server closes: that
+   * waits for every open connection, the tunnels included.
+   */
   close(): void {
+    if (this.closing) return;
+    this.closing = true;
     clearInterval(this.sampler);
     this.flush();
-    for (const t of this.tunnels.values()) t.close();
+    for (const id of [...this.holding.keys()]) this.release(id, false);
+    for (const t of this.tunnels.values()) t.shutdown();
     this.tunnels.clear();
     this.wss.close();
   }
