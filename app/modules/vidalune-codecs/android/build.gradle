@@ -13,3 +13,9 @@ android {
     versionName '1.0.0'
   }
 }
+
+dependencies {
+  // The player's own library, brought by expo-video (keep the version the same as there): it is asked
+  // what the TV or soundbar takes, so the answer is exactly what the player will do.
+  compileOnly "androidx.media3:media3-exoplayer:1.9.0"
+}

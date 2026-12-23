@@ -26,7 +26,7 @@ import { Button, styles } from '../../../components/ui';
 import { castSettled, castStartAt, castStatus } from '../../../lib/castStatus';
 import { applyCastTextTrackStyle, castLoadFailed, castLoadRequest, castTrackIds, followTv, loadCastWithCurrentSubtitle, sessionUsable, tvChanged, tvFilePosition, tvMedia, tvSubtitleKey, waitForCastReady, type CastSession, type TvSeen } from '../../../lib/cast';
 import { episodeCode, formatClock, imagePath } from '../../../lib/format';
-import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, fallbackCaps, withHls, withoutHls, retryAt, playbackCaps, playerAudioPosition, preferredAudio, stillLoading, streamFrom, subtitleRequest, delayPath, savedDelay, type MediaEndpoint, type PlaybackAnswer, type PlaybackCaps, type SubtitleOption } from '../../../lib/playback';
+import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, fallbackCaps, withHls, withoutHls, withoutAudio, beyondPassthrough, passedThrough, copiesDolby, retryAt, playbackCaps, playerAudioPosition, preferredAudio, stillLoading, streamFrom, subtitleRequest, delayPath, savedDelay, type MediaEndpoint, type PlaybackAnswer, type PlaybackCaps, type SubtitleOption } from '../../../lib/playback';
 import { defaultOnlineLanguage, languageCycle, languageName, nextLanguage, onlineLines } from '../../../lib/onlineSubtitles';
 import { IMPROVE_ACTIONS, improveLines, nextOf, targetLanguages, withImproved } from '../../../lib/improveSubtitles';
 import { startChoice } from '../../../lib/resume';
@@ -311,13 +311,16 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
   const begun = useRef(false);
   /** Counts loads: a seek that started later wins, whichever stream answer comes back first. */
   const loads = useRef(0);
+  /** What the device and the TV or soundbar behind it play, asked once per title (a soundbar can be switched on or off). */
+  const [decoders] = useState(deviceDecoders);
   /** The caps of the current stream; after a failed first try, the safer second-try caps. */
-  const capsRef = useRef<PlaybackCaps>({ ...playbackCaps(deviceDecoders()), ...(device.surround ? { audioChannels: 'surround' as const } : {}), quality: device.quality });
+  const capsRef = useRef<PlaybackCaps>({ ...playbackCaps(decoders), ...(device.surround ? { audioChannels: 'surround' as const } : {}), quality: device.quality });
   /** Another quality was chosen: the server picks the stored copy (or none) again instead of keeping the current one. */
   const newQuality = useRef(false);
   /** The countdown to the next episode, or null when it does not start by itself (Account → Playback). */
   const autoNext = nextCountdown(device);
   const triedFallback = useRef(false);
+  const triedConverted = useRef(false);
   const autoSkipped = useRef(new Set<string>());
   /** The last skip, so its button does not come back while the stream lands just before where it went. */
   const doneSkip = useRef<DoneSkip | null>(null);
@@ -561,6 +564,12 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
           const audio = preferredAudio(a.file.audioTracks, language, a.decision.audioIndex);
           if (audio !== undefined) a = await api.post<PlaybackAnswer>(`/api/media/${item.fileId}/playback`, { ...caps, audioIndex: audio });
         }
+        // More channels than the TV or soundbar takes: converted after all, instead of no sound.
+        const beyond = beyondPassthrough(a, decoders);
+        if (beyond) {
+          capsRef.current = withoutAudio(capsRef.current, [beyond]);
+          a = await api.post<PlaybackAnswer>(`/api/media/${item.fileId}/playback`, { ...withoutAudio(caps, [beyond]), ...(a.decision.audioIndex !== null ? { audioIndex: a.decision.audioIndex } : {}) });
+        }
         if (a.analysis.mode === 'unsupported') {
           setProblem([t('player.cannotPlay'), ...a.analysis.problems].join('\n\n'));
           return;
@@ -612,7 +621,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
         setProblem(problemText(err));
       }
     },
-    [api, item.fileId, answer, load, castLoad, player, t, prefs?.audioLanguage],
+    [api, item.fileId, answer, load, castLoad, player, t, prefs?.audioLanguage, decoders],
   );
   decideRef.current = decide;
 
@@ -793,6 +802,13 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       // app was in the background): continue from the same spot.
       // Also a stream opened again while the connection is still gone: keep waiting.
       if ((streamReady.current || retrying.current) && continueAt(position)) return;
+      // The original Dolby track did not play: once, the same stream with the audio converted.
+      if (answer && copiesDolby(answer) && !triedConverted.current) {
+        triedConverted.current = true;
+        capsRef.current = withoutAudio(capsRef.current, ['ac3', 'eac3']);
+        void decide(position, audioIndex ?? undefined);
+        return;
+      }
       // The pieces did not play on this device: the live stream from the same spot, for the rest of this title.
       if (answer?.decision.hls && !noHls.current) {
         noHls.current = true;
@@ -1345,6 +1361,20 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
     player.pause();
     void decide(at, audioIndex ?? undefined);
   };
+  /**
+   * Another speed. Sound that goes to the TV or soundbar untouched only plays at its own speed, so
+   * then the server converts it for the rest of this title.
+   */
+  const chooseSpeed = (next: number) => {
+    if (next === speed) return;
+    setSpeed(next);
+    if (next === 1 || castingRef.current || !passedThrough(answer, decoders)) return;
+    capsRef.current = withoutAudio(capsRef.current, Object.keys(decoders?.passthrough ?? {}));
+    const at = holdPosition();
+    switchEvent({ type: 'start', reason: 'sound' });
+    player.pause();
+    void decide(at, audioIndex ?? undefined);
+  };
   const qualityNames = { auto: t('player.quality.auto'), original: t('player.quality.original') };
   const qualityNow = `${t('player.quality')}: ${qualityText(quality, answer?.quality, qualityNames)}`;
   const skipNow = () => {
@@ -1437,7 +1467,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
       else if (line === 'language' && targets.length) improve.setChoice({ ...c, language: nextOf(targets.map((x) => x.code), c.language) });
       else if (line === 'start' && improve.ready) improve.start.mutate();
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === speedLine(audioTracks.length)) {
-      setSpeed((v) => nextSpeed(v));
+      chooseSpeed(nextSpeed(speed));
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === qualityLine(audioTracks.length)) {
       chooseQuality(nextQuality(quality));
     } else if (a?.type === 'pick' && a.tab === 'audio' && a.index === reportLine(audioTracks.length, episode)) {
@@ -1750,7 +1780,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                 options={SEEK_STEPS.map((s) => [String(s), `${s} s`] as [string, string])}
               />
               <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{t('player.speed')}</Text>
-              <Segmented label={t('player.speed')} value={String(speed)} onChange={(v) => setSpeed(Number(v))} options={SPEEDS.map((n) => [String(n), speedLabel(n, language)] as [string, string])} />
+              <Segmented label={t('player.speed')} value={String(speed)} onChange={(v) => chooseSpeed(Number(v))} options={SPEEDS.map((n) => [String(n), speedLabel(n, language)] as [string, string])} />
               <Text style={[styles.label, { marginTop: 16, marginBottom: 4 }]}>{qualityNow}</Text>
               <Segmented
                 label={t('player.quality')}

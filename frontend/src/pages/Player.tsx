@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError, errorMessage, request } from '../lib/api';
-import { detectCapabilities } from '../lib/codecs';
+import { detectCapabilities, isDolby, withoutDolby } from '../lib/codecs';
 import { channelLabel, codecName, episodeCode, formatClock, imageUrl } from '../lib/format';
 import { AUDIO_MODES, audioModeOf, audioModePrefs, getPrefs, normalizeLanguage, sameLanguage, setPrefs, usePrefs, type PlaybackPrefs } from '../lib/prefs';
 import { addSeek, creditsPlaying, initialSubtitle, movieEndWindow, isTyping, onPlaybackEndpoint, preferredAudioIndex, SEEK_COMBINE_MS, selectDirectPlayback, skipAt, startPosition, subtitleDelayUrl, subtitleName, upNextStart, withParam, type EpisodeSegments, type LanguagePreferences, type PendingSeek, type SkipAction } from '../lib/player';
@@ -228,7 +228,10 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
 
   const audioPrefs = { audioChannels: prefs.audioOutput, boostVoices: prefs.boostVoices, levelVolume: prefs.levelVolume };
   const optimizationIds = useRef(new Map<number, number>());
-  const playbackKey = ['playback', file?.id, audioChoice, audioPrefs.audioChannels, audioPrefs.boostVoices, audioPrefs.levelVolume, prefs.quality];
+  // The file whose original Dolby track did not play here: the server converts its audio instead.
+  const [dolbyFailedFor, setDolbyFailedFor] = useState<number | null>(null);
+  const convertDolby = Boolean(file) && dolbyFailedFor === file?.id;
+  const playbackKey = ['playback', file?.id, audioChoice, audioPrefs.audioChannels, audioPrefs.boostVoices, audioPrefs.levelVolume, prefs.quality, convertDolby];
   const playback = useQuery({
     queryKey: playbackKey,
     enabled: Boolean(file) && audioChoice !== null,
@@ -238,7 +241,7 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
     queryFn: async () => {
       const optimizationId = optimizationIds.current.get(file!.id);
       const answer = await api.post<PlaybackInfo>(`/api/media/${file!.id}/playback`, {
-        ...detectCapabilities(),
+        ...withoutDolby(detectCapabilities(), convertDolby),
         ...audioPrefs,
         // This browser's quality: Automatic lets the server decide (the original at home).
         quality: prefs.quality,
@@ -390,6 +393,10 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
   // Only use a stream that belongs to the current decision (avoids loading a stale URL after an audio switch).
   const current = stream && info && stream.base === streamBase ? stream : null;
   const offset = live && current ? current.offset : 0;
+  // The browser gets the original Dolby track (it said it plays that), and it has not failed yet.
+  const playsDolby = Boolean(info?.analysis && info.analysis.audio.action !== 'convert' && isDolby(info.analysis.audio.codec)) && !convertDolby;
+  const playsDolbyRef = useRef(playsDolby);
+  playsDolbyRef.current = playsDolby;
   // What the subtitle files were shifted for, and what is still to be made up when showing them.
   const cueOffset = live && current ? current.cues : 0;
   const cueShift = cueOffset - offset;
@@ -439,7 +446,9 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       if (destroyed) return;
       const at = v.currentTime > 0 ? v.currentTime : pendingSeekRef.current;
       resumeAtRef.current = at && at > 0 ? at : null;
-      setHlsBrokenFor(fileId ?? null);
+      // With the original Dolby track: that is what this browser stumbles over most likely.
+      if (playsDolbyRef.current) setDolbyFailedFor(fileId ?? null);
+      else setHlsBrokenFor(fileId ?? null);
     };
     void loadHls().then(({ default: Hls }) => {
       if (destroyed) return;
@@ -1102,6 +1111,13 @@ export default function Player({ kind, id, search, mini, onMinimize, onRestore, 
       else if (gone) {
         setError(gone);
         setErrorGone(true);
+      } else if (playsDolby && file) {
+        // The browser promised Dolby but does not play this: once more with the audio converted.
+        const at = v && v.currentTime > 0 ? v.currentTime + offset : pendingSeekRef.current;
+        resumeAtRef.current = at && at > 0 ? at : null;
+        setBuffering(true);
+        switchEvent({ type: 'start', reason: 'sound' });
+        setDolbyFailedFor(file.id);
       } else if (info?.analysis) setDecodeFailed(true);
       else setError(reasons.length ? t('player.errors.cannotPlay', { reasons: reasons.join('; ') }) : t('player.errors.cannotDecode'));
     } else if (code === 2) {

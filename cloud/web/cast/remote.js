@@ -231,7 +231,7 @@ export function loadRequestFor(session, { base, at = 0, style, subtitleLanguage 
       ...(item?.subtitle ? { subtitle: item.subtitle } : {}),
       ...(item?.posterPath ? { images: [{ url: castUrl(base, `/api/images/w342/${String(item.posterPath).replace(/^\//, '')}`, session.token) }] } : {}),
     },
-    customData: { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', session.token), offset: 0, durationSec: session.decision.durationSec, fileId: item?.fileId ?? null, item: item ? { kind: item.kind, id: item.id } : null, audioIndex } },
+    customData: { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', session.token), offset: 0, durationSec: session.decision.durationSec, fileId: item?.fileId ?? null, item: item ? { kind: item.kind, id: item.id } : null, audioIndex, ...(session.dolby ? { dolby: { url: castUrl(base, session.dolby.streamUrl, session.token), codec: session.dolby.codec } } : {}) } },
     tracks: session.subtitles.map((sub, i) => ({ trackId: i + 1, type: 'TEXT', trackContentId: castUrl(base, sub.url, session.token), trackContentType: 'text/vtt', subtype: 'SUBTITLES', name: sub.label, ...(sub.language ? { language: sub.language } : {}) })),
     ...(style ? { textTrackStyle: style } : {}),
   };

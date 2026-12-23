@@ -12,6 +12,7 @@ import { ProgressSaver, progressReport, progressTarget, SAVE_EVERY_MS, SETTLE_AF
 import { needsTracks, showsSplash, startOptions } from '../web/cast/screen.js';
 import { barVisible, ccLabel, cssColor, cueCss, fileTimes, formatTime, SHOW_FOR_MS, SubtitleLoad, SUBTITLE_ERROR_FOR_MS, SUBTITLE_LOADING_AFTER_MS } from '../web/cast/overlay.js';
 import { HOME_CHECK_MS, HOME_REMEMBER_MS, homeChecker, homeOf, preferHome, rewrite } from '../web/cast/home.js';
+import { REFUSED_FOR_MS, dolbyError, dolbyOf, playsDolby, refusals, takeDolby } from '../web/cast/dolby.js';
 import { castStyle, castUrl, controlsFor, cycleStyle, DEFAULT_TV_STYLE, initialState, keyOf, loadRequestFor, press, segmentMarks, serverOf, skipAt, tabsFor, tvStyleFrom, upNextStart, words, type RemoteState } from '../web/cast/remote.js';
 
 let dir: string;
@@ -61,7 +62,7 @@ describe('cast.vidalune.com', () => {
     expect(page.body).not.toContain('<cast-media-player>');
     for (const id of ['splash', 'bar', 'title', 'played', 'paused', 'waiting', 'cue-style', 'controls', 'menu', 'skip', 'upnext', 'keys', 'subload', 'cc']) expect(page.body, id).toContain(`id="${id}"`);
     expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'");
-    for (const [file, type] of [['receiver.js', 'text/javascript'], ['progress.js', 'text/javascript'], ['screen.js', 'text/javascript'], ['overlay.js', 'text/javascript'], ['remote.js', 'text/javascript'], ['home.js', 'text/javascript'], ['cast.css', 'text/css'], ['logo.svg', 'image/svg+xml']]) {
+    for (const [file, type] of [['receiver.js', 'text/javascript'], ['progress.js', 'text/javascript'], ['screen.js', 'text/javascript'], ['overlay.js', 'text/javascript'], ['remote.js', 'text/javascript'], ['home.js', 'text/javascript'], ['dolby.js', 'text/javascript'], ['cast.css', 'text/css'], ['logo.svg', 'image/svg+xml']]) {
       const res = await get('cast.vidalune.example', `/${file}`);
       expect(res.status, file).toBe(200);
       expect(res.type, file).toContain(type);
@@ -82,7 +83,7 @@ describe('cast.vidalune.com', () => {
     expect((await get('cast.vidalune.example', '/', 'GET', '')).status).toBe(404);
     expect((await get('cast.vidalune.example', '/', 'GET', 'Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Safari/537.36 CrKey/1.54.250320')).status).toBe(200);
     // Not the account service, not other files, not a relay address.
-    for (const url of ['/api/account', '/account', '/progress.d.ts', '/overlay.d.ts', '/remote.d.ts', '/../index.html', '/%2e%2e/index.html', '/admin']) expect((await get('cast.vidalune.example', url)).status, url).toBe(404);
+    for (const url of ['/api/account', '/account', '/progress.d.ts', '/overlay.d.ts', '/remote.d.ts', '/dolby.d.ts', '/../index.html', '/%2e%2e/index.html', '/admin']) expect((await get('cast.vidalune.example', url)).status, url).toBe(404);
     expect((await get('cast.vidalune.example', '/', 'POST')).status).toBe(404);
     expect(app.relay.slugOf({ headers: { host: 'cast.vidalune.example' } } as http.IncomingMessage)).toBeNull();
     // The website itself is unchanged.
@@ -557,5 +558,75 @@ describe('music on the cast player', () => {
     const receiver = fs.readFileSync(new URL('../web/cast/receiver.js', import.meta.url), 'utf8');
     for (const id of ['music', 'music-cover', 'music-title', 'music-artist', 'music-played', 'music-next']) expect(page).toContain(`id="${id}"`);
     expect(receiver).toContain("from './music.js'");
+  });
+});
+
+describe('the original Dolby track on the TV', () => {
+  const plain = 'https://s.example/api/media/5/hls/index.m3u8?audio=1&ch=2&cast=t';
+  const url = 'https://s.example/api/media/5/hls/index.m3u8?audio=1&copy=1&cast=t';
+  const load = (dolby: unknown = { url, codec: 'eac3' }) => ({ media: { contentId: plain, customData: { vidalune: { dolby } } } as { contentId: string; contentUrl?: string } });
+
+  it('is taken only when the TV says it plays it; senders keep recognising the title', () => {
+    const request = load();
+    const taken = takeDolby(request, (codec) => codec === 'eac3');
+    expect(request.media).toMatchObject({ contentId: plain, contentUrl: url });
+    expect(taken).toMatchObject({ plain, loaded: false, seconds: 0 });
+    const other = load();
+    expect(takeDolby(other, () => false)).toBeNull();
+    expect(other.media.contentUrl).toBeUndefined();
+    expect(takeDolby(load(null), () => true)).toBeNull();
+    expect(takeDolby({}, () => true)).toBeNull();
+  });
+
+  it('only from the server the title comes from, and only for the formats it knows', () => {
+    expect(dolbyOf(load().media)).toEqual({ url, codec: 'eac3' });
+    expect(dolbyOf(load({ url: 'https://evil.example/x.m3u8', codec: 'eac3' }).media)).toBeNull();
+    expect(dolbyOf(load({ url: 'javascript:alert(1)', codec: 'eac3' }).media)).toBeNull();
+    for (const codec of ['dts', 'constructor', undefined]) expect(dolbyOf(load({ url, codec }).media)).toBeNull();
+  });
+
+  it('asks Google\u2019s framework, and the browser when it can tell', () => {
+    const asked: unknown[] = [];
+    const context = (ok: boolean) => ({ canDisplayType: (...args: unknown[]) => (asked.push(args), ok) });
+    expect(playsDolby('eac3', context(true))).toBe(true);
+    expect(playsDolby('ac3', context(true), { isTypeSupported: (t: string) => t === 'audio/mp4; codecs="ac-3"' })).toBe(true);
+    expect(asked).toEqual([['audio/mp4', 'ec-3'], ['audio/mp4', 'ac-3']]);
+    expect(playsDolby('eac3', context(false))).toBe(false);
+    expect(playsDolby('eac3', context(true), { isTypeSupported: () => false })).toBe(false);
+    expect(playsDolby('dts', context(true))).toBe(false);
+    // An older framework without the question, or one that throws: the converted audio.
+    expect(playsDolby('eac3', {})).toBe(false);
+    expect(playsDolby('eac3', { canDisplayType: () => { throw new Error('no'); } })).toBe(false);
+  });
+
+  it('goes back to the converted audio on an error, and blames Dolby only when it never played', () => {
+    expect(dolbyError({ detailedErrorCode: 104 }, false)).toEqual({ back: true, refuse: true });
+    expect(dolbyError(undefined, false)).toEqual({ back: true, refuse: true });
+    // The connection, or an error after it played for a while.
+    expect(dolbyError({ detailedErrorCode: 301 }, false)).toEqual({ back: true, refuse: false });
+    expect(dolbyError({ detailedErrorCode: 104 }, true)).toEqual({ back: true, refuse: false });
+    // Another title being loaded, a subtitle, or something the framework solves itself.
+    for (const event of [{ detailedErrorCode: 904 }, { detailedErrorCode: 600 }, { detailedErrorCode: 104, severity: 1 }]) expect(dolbyError(event, false)).toEqual({ back: false, refuse: false });
+  });
+
+  it('is not tried again for a week on a TV where it failed', () => {
+    const kept = new Map<string, string>();
+    let now = 1_000;
+    const memory = refusals({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }, () => now);
+    expect(memory.active()).toBe(false);
+    memory.remember();
+    expect(memory.active()).toBe(true);
+    now += REFUSED_FOR_MS;
+    expect(memory.active()).toBe(false);
+    const broken = refusals({ getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    broken.remember();
+    expect(broken.active()).toBe(false);
+  });
+
+  it('comes along when the TV starts the next episode itself', () => {
+    const session = { token: 'new', contentType: 'application/vnd.apple.mpegurl', decision: { streamUrl: '/api/media/8/hls/index.m3u8?audio=1&ch=2', durationSec: 60 }, subtitles: [], dolby: { streamUrl: '/api/media/8/hls/index.m3u8?audio=1&copy=1', codec: 'ac3' } };
+    const request = loadRequestFor(session, { base: 'https://s.example' });
+    expect(dolbyOf(request.media)).toEqual({ url: 'https://s.example/api/media/8/hls/index.m3u8?audio=1&copy=1&cast=new', codec: 'ac3' });
+    expect(dolbyOf(loadRequestFor({ ...session, dolby: null }, { base: 'https://s.example' }).media)).toBeNull();
   });
 });

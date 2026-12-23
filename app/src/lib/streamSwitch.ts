@@ -4,7 +4,7 @@
  * the new stream really plays (also another quality). The same rules on the website, the phone and the TV.
  */
 
-export type SwitchReason = 'voices' | 'audio' | 'seek' | 'load' | 'quality';
+export type SwitchReason = 'voices' | 'audio' | 'sound' | 'seek' | 'load' | 'quality';
 
 export interface Switching {
   reason: SwitchReason;

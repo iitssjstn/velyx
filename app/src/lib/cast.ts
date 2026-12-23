@@ -75,6 +75,8 @@ export interface CastSession {
   contentType: string;
   decision: { engine: string; streamUrl: string; seek: 'range' | 'restart'; durationSec: number | null; optimized?: { id: number; profile: 'compat-720p' | 'compat-1080p' } };
   subtitles: CastSubtitle[];
+  /** The same stream with the original Dolby track, which the TV takes itself when it plays that (null: none). */
+  dolby?: { streamUrl: string; codec: 'ac3' | 'eac3' } | null;
   /** The server's id at vidalune.com (null when not linked). */
   serverId?: string | null;
   /**
@@ -126,7 +128,7 @@ export interface CastLoadRequest {
     textTrackStyle: ReturnType<typeof castTextTrackStyle>;
     metadata: { type: 'generic'; title: string; subtitle?: string; images?: { url: string }[] };
     /** For Vidalune's own cast player: where it saves the TV's progress itself. */
-    customData: { vidalune: { progressUrl: string; offset: number; durationSec: number | null; fileId: number | null; audioIndex: number | null; serverId: string | null; title: { kind: 'movie' | 'episode'; id: number } | null; subtitleKey: string | null; home?: { from: string; to: string } } };
+    customData: { vidalune: { progressUrl: string; offset: number; durationSec: number | null; fileId: number | null; audioIndex: number | null; serverId: string | null; title: { kind: 'movie' | 'episode'; id: number } | null; subtitleKey: string | null; dolby?: { url: string; codec: 'ac3' | 'eac3' }; home?: { from: string; to: string } } };
     mediaTracks: { id: number; type: 'text'; subtype: 'subtitles'; contentId: string; contentType: string; name: string; language?: string }[];
   };
 }
@@ -195,7 +197,8 @@ export function castLoadRequest(opts: {
         ...(s.decision.durationSec ? { streamDuration: Math.max(0, s.decision.durationSec - offset) } : {}),
         // Vidalune's cast player saves where the TV is itself, also with the app in the background.
         // The Vidalune app on a Google TV opens the title itself, on the same server (serverId, title, subtitle).
-        customData: { vidalune: { progressUrl: castAddress(url('/api/cast/progress'), s.token), offset, durationSec: s.decision.durationSec, fileId: opts.fileId ?? null, audioIndex: opts.audioIndex ?? null, serverId: s.serverId ?? null, title: opts.item ?? null, subtitleKey: opts.subtitleKey, ...(s.directUrl && s.serverUrl === s.directUrl && castHome(s.serverUrl, s) ? { home: castHome(s.serverUrl, s) } : {}) } },
+        // `dolby`: the original track, which only the TV can tell whether it plays (cast.vidalune.com, dolby.js).
+        customData: { vidalune: { progressUrl: castAddress(url('/api/cast/progress'), s.token), offset, durationSec: s.decision.durationSec, fileId: opts.fileId ?? null, audioIndex: opts.audioIndex ?? null, serverId: s.serverId ?? null, title: opts.item ?? null, subtitleKey: opts.subtitleKey, ...(s.dolby && !restart ? { dolby: { url: castAddress(url(s.dolby.streamUrl), s.token), codec: s.dolby.codec } } : {}), ...(s.directUrl && s.serverUrl === s.directUrl && castHome(s.serverUrl, s) ? { home: castHome(s.serverUrl, s) } : {}) } },
         metadata: {
           type: 'generic',
           title: opts.title,

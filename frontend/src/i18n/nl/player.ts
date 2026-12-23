@@ -72,6 +72,7 @@ export const player: Messages['player'] = {
   switching: {
     voices: 'Stemmen aanpassen…',
     audio: 'Audiospoor wisselen…',
+    sound: 'Geluid aanpassen…',
     seek: 'Laden vanaf hier…',
     quality: 'Kwaliteit wisselen…',
     load: 'Laden…',

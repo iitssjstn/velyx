@@ -103,7 +103,7 @@ export const settings: Messages['settings'] = {
   audio: {
     description: 'Gebruikt als Vidalune audio omzet (Dolby/DTS in browsers, of als stemmen versterkt worden).',
     sound: 'Geluid',
-    soundHint: 'Surround behoudt tot 5.1 kanalen; stereo mengt terug voor speakers en koptelefoons.',
+    soundHint: 'Gebruikt als Vidalune het geluid omzet: surround behoudt tot 5.1 kanalen, stereo mengt terug voor speakers en koptelefoons. Geluid dat dit apparaat zelf aankan, zoals Dolby, blijft zoals het is.',
     surround: 'Surround 5.1',
     voices: 'Stemmen',
     voicesHint: 'Stemmen versterken maakt dialogen duidelijker; nachtstand maakt ook harde scènes zachter. Zet de audio om; bewaard bij je account (website, app en tv).',

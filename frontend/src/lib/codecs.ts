@@ -48,6 +48,14 @@ export interface Capabilities {
   hdr: boolean;
 }
 
+/** Dolby Digital (Plus): handed over untouched when the browser says it plays it. */
+export const isDolby = (codec: string | null | undefined): boolean => codec === 'ac3' || codec === 'eac3';
+
+/** What the browser reports, without Dolby when that did not play after all (the server then converts it). */
+export function withoutDolby(caps: Capabilities, failed = true): Capabilities {
+  return failed ? { ...caps, audioCodecs: caps.audioCodecs.filter((c) => !isDolby(c)) } : caps;
+}
+
 let cached: Capabilities | null = null;
 
 export function detectCapabilities(videoEl?: Pick<HTMLVideoElement, 'canPlayType'>, ua?: string, hdrScreen?: boolean): Capabilities {
