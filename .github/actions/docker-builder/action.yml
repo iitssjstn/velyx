@@ -1,0 +1,39 @@
+name: Docker builder
+description: Sets up Docker Buildx (and arm64 emulation) without depending on Docker Hub alone.
+
+# A build gets four things from Docker Hub: the emulator, BuildKit itself, the Dockerfile syntax and
+# the Node.js base image. Docker Hub refused the runners before (16 dec), and then no release starts.
+# So the first two come from the first registry that hands them out, and BuildKit asks the mirrors
+# below for the others, in this order, before Docker Hub itself.
+inputs:
+  arm64:
+    description: Also build for arm64 (sets up the emulator).
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Get the builder images
+      id: images
+      shell: bash
+      env:
+        ARM64: ${{ inputs.arm64 }}
+      run: |
+        buildkit=$(bash .github/scripts/pull-image.sh linux/amd64 docker.io/moby/buildkit:buildx-stable-1 mirror.gcr.io/moby/buildkit:buildx-stable-1)
+        echo "buildkit=$buildkit" >> "$GITHUB_OUTPUT"
+        if [ "$ARM64" = true ]; then
+          qemu=$(bash .github/scripts/pull-image.sh linux/amd64 docker.io/tonistiigi/binfmt:latest mirror.gcr.io/tonistiigi/binfmt:latest)
+          echo "qemu=$qemu" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      if: inputs.arm64 == 'true'
+      with:
+        image: ${{ steps.images.outputs.qemu }}
+
+    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      with:
+        driver-opts: image=${{ steps.images.outputs.buildkit }}
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io", "public.ecr.aws/docker"]
