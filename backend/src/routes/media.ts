@@ -17,6 +17,7 @@ import { parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type
 import { heightQuery, levelFor, levelOfProfile, profileFor, qualitySchema, resolveQuality, scaledEncode, type AppliedQuality, type QualityLevel } from '../playback/quality.js';
 import { encodeFor } from '../playback/transcode.js';
 import { thumbnailVersion } from '../services/thumbnails.js';
+import { episodeStill, parseOwnStill } from '../services/episode-stills.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
 import { HourlyQuota, IMAGE_DOWNLOADS_PER_HOUR, isValidImageRequest } from '../services/images.js';
 import { languageName } from '../services/parser.js';
@@ -386,7 +387,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       title: localized(row.s, lang).title ?? row.s.title,
       subtitle: `${code(row.e.seasonNumber, row.e.episodeNumber)}${title ? ` — ${title}` : ''}`,
       posterPath: row.s.posterPath,
-      stillPath: row.e.stillPath,
+      stillPath: row.e.stillPath ?? episodeStill(db, row.e.id),
       resumeAt: progress && !progress.completed ? progress.positionSec : 0,
     };
   };
@@ -755,6 +756,15 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
   app.get<{ Params: { size: string; file: string } }>('/api/images/:size/:file', { preHandler: requireUser }, async (request, reply) => {
     const { size, file } = request.params;
     if (!isValidImageRequest(size, file)) throw notFound('Image');
+    // A picture from an episode here (TMDB has none of it): only for who may see that episode.
+    const own = parseOwnStill(file);
+    if (own) {
+      const row = db.select({ libraryId: mediaFiles.libraryId }).from(mediaFiles).where(eq(mediaFiles.id, own.fileId)).get();
+      if (!row || !canSeeFile(db, ctx.access.scope(request.user!), row.libraryId, own.fileId)) throw notFound('Image');
+      const still = await ctx.stills.get(own.fileId, own.version, size);
+      if (!still) throw notFound('Image');
+      return reply.type('image/jpeg').header('Cache-Control', 'private, max-age=604800, immutable').send(fs.createReadStream(still));
+    }
     // Pictures that are here already are free; new downloads from TMDB count per account, so one
     // account cannot fill the disk with made-up artwork. Browsing the whole catalog stays far below.
     if (!fs.existsSync(ctx.images.localPath(size, file)) && !imageDownloads.take(accountOf(request.user!))) {

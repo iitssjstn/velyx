@@ -8,6 +8,25 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): een plaatje uit de aflevering zelf als TMDB er
+  geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
+  hij dit niet in"; na het voorstel "Bouw 0.20.57". Nagekeken op themoviedb.org (serie 340615): alle drie de afleveringen
+  hebben daar geen plaatje; laden was dus niet stuk. Alleen de server verandert; website en de bestaande app (telefoon en
+  tv) vragen het beeld op via dezelfde route als andere plaatjes, dus geen nieuwe app nodig.
+  - `services/episode-stills.ts`: `stillPath` is dan `/episode-<bestand>-<versie>.jpg` (niet in de database, dus TMDB gaat
+    vanzelf voor zodra daar een plaatje is). `/api/images/:size/:file` herkent die naam, controleert de toegang
+    (bibliotheek, kinderprofiel) en maakt het beeld bij de eerste keer: keyframe op 15 % van de aflevering, anders 25, 35,
+    50 of 65 % als het zwart, wit of leeg is. Twee maten (500 en 1280) in `data/cache/stills/`, één tegelijk met lagere
+    prioriteit; HDR met tone mapping. Lukt het niet, dan het gekleurde vlak en na een uur opnieuw. Na een scan gaan
+    beelden van vervangen of verdwenen bestanden weg.
+  - Waar: afleveringenlijst, "Volgende aflevering" (ook de tv-speler van de Chromecast). Verder kijken en Zoeken houden de
+    achtergrond van de serie en nemen het beeld alleen als die er ook niet is.
+  - Niet: afleveringen die nog niet op de server staan, en ingebakken zwarte balken worden niet weggesneden.
+  - Gemeten met nagemaakte bestanden: 0,1 tot 0,6 s per aflevering (1080p, dvd-formaat in MPEG-TS, 4K HDR); in een browser
+    bekeken. Op de NAS van de eigenaar te bevestigen. Tests: `episode-stills.test.ts` (9, echte FFmpeg).
+- **0.20.56 uitgebracht**: PR #251 (met #250) gemerged 22 dec ("Merge als alles groen is"; alle checks groen). Eigenaar
+  (22 dec): alles bijgewerkt, de app wacht op goedkeuring van Google. Release `v0.20.56` compleet (APK, `.aab`, beide
+  `.deb`'s, `setup.exe`).
 - **Versie 0.20.56** (22 dec, eigenaar: "Neem de openstaande PR mee"; branch `claude/request-tvdb-progress`): #247, #248 en #249
   (al op `main`, nog niet uitgebracht), de voortgang van series zonder TVDB-ID, de opruimfixes en `handoff.md` van #250.
   Versie in alle `package.json`'s, `app/app.json` (versionCode 20056) en beide lockfiles. Server, website, accountservice en
