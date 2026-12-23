@@ -27,6 +27,20 @@ describe('API client', () => {
     expect(api.url('/api/images/w342/a.jpg')).toBe('http://vidalune.local/api/images/w342/a.jpg');
   });
 
+  it('takes a proxy or relay that says the server is away as no answer, not as an error or signed out', async () => {
+    const reached: boolean[] = [];
+    const onUnauthorized = vi.fn();
+    const away = [{ status: 502 }, { status: 502, body: { error: 'x', relay: 'offline' } }];
+    for (const answer of away) {
+      const api = createApi({ baseUrl: 'http://vidalune.local', token: 'abc', userAgent: 'x', fetchImpl: server(() => answer).fetchImpl, onUnauthorized, onReachable: (ok) => reached.push(ok) });
+      await expect(api.get('/api/movies')).rejects.toMatchObject({ status: 0, message: 'unreachable' });
+    }
+    const own = createApi({ baseUrl: 'http://vidalune.local', token: 'abc', userAgent: 'x', fetchImpl: server(() => ({ status: 502, body: { error: 'Sonarr did not answer.' } })).fetchImpl, onReachable: (ok) => reached.push(ok) });
+    await expect(own.get('/api/admin/arr')).rejects.toMatchObject({ status: 502, message: 'Sonarr did not answer.' });
+    expect(reached).toEqual([false, false, true]);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('turns server errors into their message, and reports a token that stopped working', async () => {
     const onUnauthorized = vi.fn();
     const { fetchImpl } = server((url) => (url.endsWith('/me') ? { status: 401, body: { error: 'Not signed in.' } } : { status: 404, body: { error: 'Movie not found.' } }));

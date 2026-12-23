@@ -23,6 +23,17 @@ afterEach(async () => {
 const get = (url: string) => env.app.inject({ url });
 
 describe('installing Vidalune as an app', () => {
+  it('answers a script of the version before as missing, not with the page', async () => {
+    expect((await get('/assets/Player-old.js')).statusCode).toBe(404);
+    expect((await get('/movies/1')).body).toContain('<title>Vidalune</title>');
+  });
+
+  it('says which server it is, the same every time and at every address', async () => {
+    const { id } = (await get('/api/server/info')).json();
+    expect(id).toMatch(/^[0-9a-f]{24}$/);
+    expect((await env.app.inject({ url: '/api/server/info', headers: { host: 'elsewhere.example' } })).json().id).toBe(id);
+  });
+
   it('serves the app manifest and icons without signing in', async () => {
     const manifest = await get('/manifest.webmanifest');
     expect(manifest.statusCode).toBe(200);

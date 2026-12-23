@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
 
+const SHOW_AFTER_MS = 2000;
+
 /**
  * A bar at the top while the device is offline or the server does not answer. What was loaded
  * stays usable underneath. The app looks for the server again by itself (see the session) and the
@@ -26,7 +28,15 @@ export function ConnectionBanner() {
     if (before.current !== 'ok' && connection === 'ok') void qc.refetchQueries({ type: 'active' });
     before.current = connection;
   }, [connection, qc]);
-  if (connection === 'ok' || !signedIn || pathname.startsWith('/play')) return null;
+  // A gap of a moment (an update of vidalune.com) is over before it is worth a bar.
+  const [lasts, setLasts] = useState(false);
+  useEffect(() => {
+    setLasts(false);
+    if (connection === 'ok') return;
+    const timer = setTimeout(() => setLasts(true), SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [connection]);
+  if (connection === 'ok' || !lasts || !signedIn || pathname.startsWith('/play')) return null;
   const offline = connection === 'offline';
   return (
     <View

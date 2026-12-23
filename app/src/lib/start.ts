@@ -26,9 +26,10 @@ export function keepsSession(s: { cloudServerId?: string | null } | null): boole
   return Boolean(s?.cloudServerId);
 }
 
-/** The server's current name and version (they change with an update), or null when nothing changed. */
-export function withServerInfo<S extends { serverName: string; serverVersion: string }>(s: S, info: { name?: unknown; version?: unknown }): S | null {
+/** The server's current name and version (they change with an update) and its own id, or null when nothing changed. */
+export function withServerInfo<S extends { serverName: string; serverVersion: string; serverId?: string | null }>(s: S, info: { name?: unknown; version?: unknown; id?: unknown }): S | null {
   const name = typeof info.name === 'string' && info.name ? info.name : s.serverName;
   const version = typeof info.version === 'string' && info.version ? info.version : s.serverVersion;
-  return name === s.serverName && version === s.serverVersion ? null : { ...s, serverName: name, serverVersion: version };
+  const id = typeof info.id === 'string' && info.id ? { serverId: info.id } : {};
+  return name === s.serverName && version === s.serverVersion && (!id.serverId || id.serverId === s.serverId) ? null : { ...s, serverName: name, serverVersion: version, ...id };
 }

@@ -3,6 +3,7 @@ export const errors = {
   requestFailed: 'Request failed ({status})',
   generic: 'Something went wrong.',
   notReachable: 'Vidalune is not reachable',
+  connectionLost: 'Connection lost for a moment. Vidalune keeps trying…',
   notFound: 'Not found',
   tryAgainText: 'Try again.',
   diagnostics: 'Diagnostic details (visible to admins)',

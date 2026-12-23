@@ -17,6 +17,8 @@ const progressBody = z
     episodeId: z.number().int().positive().optional(),
     positionSec: z.number().min(0).max(60 * 60 * 24),
     durationSec: z.number().min(0).max(60 * 60 * 24),
+    /** A spot kept on the device while the server could not be reached: how many seconds ago it was. */
+    ageSec: z.number().min(0).max(60 * 60 * 24 * 60).optional(),
   })
   .refine((b) => Boolean(b.movieId) !== Boolean(b.episodeId), 'Provide either movieId or episodeId.');
 
@@ -40,12 +42,15 @@ export function saveProgress(
   target: { movieId?: number; episodeId?: number },
   positionSec: number,
   durationSec: number,
+  /** When it was watched. A spot from before the one saved (on another device, say) changes nothing. */
+  at = Date.now(),
 ) {
   const db = ctx.db;
   const where = target.movieId
     ? and(eq(watchProgress.userId, userId), eq(watchProgress.movieId, target.movieId))
     : and(eq(watchProgress.userId, userId), eq(watchProgress.episodeId, target.episodeId!));
   const existing = db.select().from(watchProgress).where(where).get();
+  if (existing && at < existing.updatedAt && at < Date.now() - 1000) return existing;
   const reached = durationSec > 0 && positionSec / durationSec >= COMPLETION_THRESHOLD;
   const completed = reached || (existing?.completed ?? false);
   // Finished for the first time, or finished again after watching it once more from an earlier point.
@@ -62,7 +67,7 @@ export function saveProgress(
         durationSec: durationSec || existing.durationSec,
         completed,
         playCount: existing.playCount + (justCompleted ? 1 : 0),
-        updatedAt: Date.now(),
+        updatedAt: at,
       })
       .where(eq(watchProgress.id, existing.id))
       .returning()
@@ -78,7 +83,7 @@ export function saveProgress(
       durationSec,
       completed,
       playCount: justCompleted ? 1 : 0,
-      updatedAt: Date.now(),
+      updatedAt: at,
     })
     .returning()
     .get();
@@ -136,8 +141,9 @@ export async function userDataRoutes(app: FastifyInstance, ctx: AppContext): Pro
     const scope = ctx.access.scope(request.user!);
     if (body.movieId) assertMovie(db, scope, body.movieId);
     if (body.episodeId) assertEpisode(db, scope, body.episodeId);
-    const row = saveProgress(ctx, request.user!.id, body, body.positionSec, body.durationSec);
-    ctx.streams.progress(request.user!.id, body, body.positionSec);
+    const row = saveProgress(ctx, request.user!.id, body, body.positionSec, body.durationSec, Date.now() - (body.ageSec ?? 0) * 1000);
+    // One that comes in later is not someone watching now.
+    if (!body.ageSec) ctx.streams.progress(request.user!.id, body, body.positionSec);
     return { positionSec: row.positionSec, durationSec: row.durationSec, completed: row.completed };
   });
 

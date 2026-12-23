@@ -9,10 +9,22 @@
   if (/^nl/i.test(lang)) {
     document.documentElement.lang = 'nl';
     document.getElementById('title').textContent = 'Vidalune is niet bereikbaar';
-    document.getElementById('text').textContent = 'Controleer je internetverbinding of dat de server draait, en probeer het opnieuw.';
+    document.getElementById('text').textContent = 'De verbinding is even weg. Vidalune probeert het vanzelf opnieuw. Duurt het lang, controleer dan je internetverbinding of dat de server draait.';
     document.getElementById('retry').textContent = 'Opnieuw proberen';
   }
   document.getElementById('retry').addEventListener('click', function () {
     location.reload();
   });
+  // Back by itself once the server (or what stands in front of it) answers again.
+  (function again() {
+    setTimeout(function () {
+      fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then(
+        function (res) {
+          if (res.status < 502 || res.status > 504) location.reload();
+          else again();
+        },
+        again,
+      );
+    }, 2000);
+  })();
 })();

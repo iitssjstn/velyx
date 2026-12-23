@@ -28,6 +28,11 @@ export interface RelayClientStatus {
 /** How often the tunnel is checked, and how long it may stay silent before it counts as gone. */
 const CHECK_MS = 20_000;
 const STALE_MS = 70_000;
+/**
+ * An open tunnel that closed (vidalune.com was updated, the network hiccuped) is tried again about
+ * every second for this long: people are watching through it. After that with growing pauses.
+ */
+const QUICK_MS = 2 * 60_000;
 
 /**
  * Keeps a tunnel open to the Vidalune relay and answers what comes through it by asking this
@@ -46,6 +51,8 @@ export class RelayClient {
   private watch: NodeJS.Timeout | null = null;
   /** Last sign of life from the relay (a message, ping or pong). */
   private heard = 0;
+  /** When an open tunnel last closed (null: none did since it last opened). */
+  private lostAt: number | null = null;
 
   constructor(
     private readonly opts: {
@@ -83,6 +90,7 @@ export class RelayClient {
     this.ws = null;
     this.resetAll();
     this.lastError = null;
+    this.lostAt = null;
   }
 
   private connect() {
@@ -90,9 +98,12 @@ export class RelayClient {
     const url = `${this.opts.cloudUrl.replace(/^http/, 'ws')}/api/server/tunnel`;
     const ws = new WebSocket(url, { headers: { Authorization: this.auth }, maxPayload: CHUNK + 1024, handshakeTimeout: 15_000 });
     this.ws = ws;
+    let opened = false;
     ws.on('open', () => {
       this.delay = 1000;
       this.lastError = null;
+      this.lostAt = null;
+      opened = true;
       this.heard = Date.now();
       this.startWatch(ws);
       log.info('Relay tunnel open');
@@ -123,9 +134,12 @@ export class RelayClient {
       this.resetAll();
       if (!this.wanted) return;
       this.lastError ??= 'closed';
-      this.retry = setTimeout(() => this.connect(), this.delay);
+      if (opened) this.lostAt = Date.now();
+      const quick = this.lastError !== 'refused' && this.delay < 60_000 && this.lostAt !== null && Date.now() - this.lostAt < QUICK_MS;
+      // Not every server at the same instant.
+      this.retry = setTimeout(() => this.connect(), quick ? 500 + Math.random() * 700 : this.delay);
       this.retry.unref();
-      this.delay = Math.min(this.delay * 2, 60_000);
+      if (!quick) this.delay = Math.min(this.delay * 2, 60_000);
     });
   }
 

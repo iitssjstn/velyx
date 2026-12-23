@@ -219,6 +219,8 @@ export interface CloudAppOptions {
   directCertificateIssuer?: Pick<DirectCertificateIssuer, 'issue'>;
   /** How long a certificate request waits for the issuance before answering "pending" (tests: 0). */
   directCertificateWaitMs?: number;
+  /** For tests: how long a request waits for a server that is on its way back (see Relay). */
+  relayHoldMs?: number;
   /** How long a heartbeat answer waits for DNS and the port check (tests shorten it). */
   heartbeatWaitMs?: number;
   /** Where mail goes instead of the SMTP service (tests). */
@@ -341,7 +343,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   /** A server may use the relay when its owner has remote access, or someone who uses it has it for themselves. */
   const relayUsable = (serverId: string, accountId: number | null): boolean => accountId !== null && (ownerHasRemote(accountId) || remoteUsers(serverId).length > 0);
   const controlAllowed = (_serverId: string, accountId: number | null): boolean => accountId !== null && db.select({ suspendedAt: accounts.suspendedAt }).from(accounts).where(eq(accounts.id, accountId)).get()?.suspendedAt === null;
-  const relay = new Relay({ db, domain: config.relayDomain, scheme: publicUrl.protocol, port: publicUrl.port, trustProxy: hops, allowed: relayUsable, controlAllowed, appUrl: config.frontendDir ? `${publicUrl.protocol}//app.${config.relayDomain}${publicUrl.port ? `:${publicUrl.port}` : ''}` : null, maxMbps: config.relayMaxMbps, limitMbps: (id) => db.select({ limit: servers.relayLimitMbps }).from(servers).where(eq(servers.id, id)).get()?.limit ?? config.relayServerMbps, now });
+  const relay = new Relay({ db, domain: config.relayDomain, scheme: publicUrl.protocol, port: publicUrl.port, trustProxy: hops, allowed: relayUsable, controlAllowed, appUrl: config.frontendDir ? `${publicUrl.protocol}//app.${config.relayDomain}${publicUrl.port ? `:${publicUrl.port}` : ''}` : null, maxMbps: config.relayMaxMbps, limitMbps: (id) => db.select({ limit: servers.relayLimitMbps }).from(servers).where(eq(servers.id, id)).get()?.limit ?? config.relayServerMbps, now, holdMs: opts.relayHoldMs });
   /** app.vidalune.com: the Vidalune web interface for whichever server its visitor chose. */
   const appHost = `app.${config.relayDomain}`;
   /** Where app.vidalune.com is (null: this service does not serve the web interface there). */
@@ -411,7 +413,8 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
         const slug = relay.slugOf(req);
         if (slug) {
           if (requestPath === '/robots.txt') return denyRobots(res);
-          return relay.handleRequest(req, res, slug);
+          void relay.handleRequest(req, res, slug).catch(() => res.destroy());
+          return;
         }
         if (isAppHost(req) && config.frontendDir) {
           const url = req.url ?? '/';
@@ -423,7 +426,10 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
           // The account pages (sign in, choose a server) are this service itself…
           if (url.startsWith(`${APP_PREFIX}/`)) req.url = url.slice(APP_PREFIX.length);
           // …the chosen server's API goes through its tunnel…
-          else if (/^\/(api\/|sso(\?|$))/.test(url)) return proxyToChosen(req, res);
+          else if (/^\/(api\/|sso(\?|$))/.test(url)) {
+            void proxyToChosen(req, res).catch(() => res.destroy());
+            return;
+          }
           // …and the rest is the Vidalune web interface, from here (never a server's own files).
           else req.url = `/_app${url}`;
         }
@@ -460,16 +466,15 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
   /** Cookies a server sets on app.vidalune.com are kept apart per server under this prefix. */
   const cookiePrefix = (serverId: string) => `s${serverId.replace(/[^a-z0-9]/gi, '').slice(0, 12)}_`;
 
-  /** app.vidalune.com: who is visiting, and the server they chose there, if they may open it through the relay. */
+  /** app.vidalune.com: who is visiting, and the server they chose there, if they may open it (its tunnel may be away). */
   const chosenServer = (token: string | undefined, serverId: string | undefined) => {
     const me = accountByToken(token);
     if (!me || !serverId) return { me, server: null };
-    const server = accessible(me.id).find((s) => s.id === serverId && relay.connected(s.id)) ?? null;
-    return { me, server };
+    return { me, server: accessible(me.id).find((s) => s.id === serverId) ?? null };
   };
 
   /** Passes /api and /sso on app.vidalune.com to the chosen server, through its tunnel. */
-  function proxyToChosen(req: http.IncomingMessage, res: http.ServerResponse) {
+  async function proxyToChosen(req: http.IncomingMessage, res: http.ServerResponse) {
     const requestPath = (req.url ?? '/').split('?', 1)[0]!;
     if ((req.method === 'GET' || req.method === 'HEAD') && isMediaBytesPath(requestPath)) {
       res.writeHead(409, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Vidalune-Direct-Playback': 'required' })
@@ -479,7 +484,9 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     const cookies = cookiesOf(req);
     const get = (name: string) => cookies.find(([n]) => n === name)?.[1];
     const { me, server } = chosenServer(get(sessionCookie), get(SERVER_COOKIE));
-    if (!server) {
+    const online = server ? await relay.ready(server.id, res) : false;
+    if (res.destroyed) return;
+    if (!server || (!online && (req.url ?? '').startsWith('/sso'))) {
       if ((req.url ?? '').startsWith('/sso')) {
         res.writeHead(302, { Location: `${APP_PREFIX}/servers${me ? '?choose' : ''}` }).end();
       } else {
@@ -511,12 +518,15 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
         headers['x-content-type-options'] = 'nosniff';
       },
     };
+    // The server is away for a moment: said as such (502), never as "sign in" (401), which would end
+    // what the visitor is watching.
     if (!relay.forwardTo(server.id, req, res, rewrite)) {
       relay.recordError(server.id);
       res.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Vidalune-Relay': 'offline' }).end(JSON.stringify({ error: relayMessage('offline', req.headers['accept-language']), relay: 'offline' }));
     }
   }
-  app.addHook('onClose', async () => relay.close());
+  // Before the web server closes: it waits for every open connection, the tunnels included.
+  app.addHook('preClose', async () => relay.close());
   const limiter = new RateLimiter(10, 60_000);
   /** Mail to one address or account: a few messages per ten minutes, so nobody can flood someone's inbox. */
   const mailLimiter = new RateLimiter(3, 10 * 60_000);
@@ -972,7 +982,7 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     const id = wanted ?? request.cookies[SERVER_COOKIE];
     const s = id ? accessible(me.id).find((x) => x.id === id) : undefined;
     // Not (any more) theirs, or not reachable through the relay: choose again.
-    if (!s || !relay.connected(s.id)) return reply.redirect(`${APP_PREFIX}/servers?choose${s ? `&offline=${encodeURIComponent(s.id)}` : ''}`);
+    if (!s || !(await relay.ready(s.id, reply.raw))) return reply.redirect(`${APP_PREFIX}/servers?choose${s ? `&offline=${encodeURIComponent(s.id)}` : ''}`);
     reply.setCookie(SERVER_COOKIE, s.id, { path: '/', httpOnly: true, sameSite: 'lax', secure: secureCookie, maxAge: 365 * 86_400 });
     return reply.header('Cache-Control', 'no-store').redirect(`/sso?ticket=${encodeURIComponent(newTicket(s.id, me.id))}`);
   });
@@ -1778,11 +1788,11 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
     });
   }
   /** A page of the web interface: the app itself, once there is a server to show; else choose one. */
-  const appPage = (request: FastifyRequest, reply: FastifyReply) => {
+  const appPage = async (request: FastifyRequest, reply: FastifyReply) => {
     const cookies = cookiesOf(request.raw);
     const get = (name: string) => cookies.find(([cookieName]) => cookieName === name)?.[1];
     const { server } = chosenServer(get(sessionCookie), get(SERVER_COOKIE));
-    if (!server) return reply.redirect(`${APP_PREFIX}/servers`);
+    if (!server || !(await relay.ready(server.id, reply.raw))) return reply.redirect(`${APP_PREFIX}/servers`);
     return reply.type('text/html').header('Cache-Control', 'no-cache').header('Content-Security-Policy', appCsp(config.directDomain, server.url)).send(fs.readFileSync(path.join(frontendDir!, 'index.html')));
   };
   if (frontendDir) {
@@ -1791,8 +1801,9 @@ export async function buildCloudApp(config: CloudConfig, db: DB, opts: CloudAppO
       return appPage(request, reply);
     });
   }
-  app.setNotFoundHandler((request, reply) => {
-    if (frontendDir && request.method === 'GET' && request.url.startsWith('/_app/') && isAppHost(request.raw)) return appPage(request, reply);
+  app.setNotFoundHandler(async (request, reply) => {
+    // A script or style of another version (a tab from before an update) is missing, not a page.
+    if (frontendDir && request.method === 'GET' && request.url.startsWith('/_app/') && !request.url.startsWith('/_app/assets/') && isAppHost(request.raw)) return appPage(request, reply);
     return reply.code(404).send({ error: 'Not found.' });
   });
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { carryPosition, nextSwitch, switchLabel } from '../lib/streamSwitch';
+import { sendSpot } from '../lib/progress';
 import { QUALITIES, qualityName, qualityText } from '../lib/quality';
 import { LONG_PAUSE_MS, savesOnLeave, watchedElsewhere } from '../lib/resumeGuard';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -178,9 +179,8 @@ type AudioTrackList = { length: number; [index: number]: BrowserAudioTrack; addE
 
 function saveProgress(item: LoadedItem, position: number, duration: number, keepalive = false) {
   if (!duration || !Number.isFinite(duration)) return;
-  const body = JSON.stringify({ [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.floor(position), durationSec: Math.floor(duration) });
   // keepalive lets the request finish when the page is being closed or navigated away from.
-  return fetch('/api/progress', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body, keepalive }).catch(() => undefined);
+  return sendSpot({ [item.kind === 'movie' ? 'movieId' : 'episodeId']: item.id, positionSec: Math.floor(position), durationSec: Math.floor(duration) }, keepalive);
 }
 
 export interface PlayerProps {

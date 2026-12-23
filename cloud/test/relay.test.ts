@@ -64,7 +64,7 @@ beforeEach(async () => {
   const config = loadConfig({ DATA_DIR: dir, PUBLIC_URL: 'http://relay.test', TRUST_PROXY: '1', ADMIN_EMAILS: 'boss@example.com', FRONTEND_DIR: frontend });
   db = openDatabase(config.dbPath);
   payingOn(db);
-  cloud = await buildCloudApp(config, db);
+  cloud = await buildCloudApp(config, db, { relayHoldMs: 200 });
   await cloud.listen({ port: 0, host: '127.0.0.1' });
   cloudPort = (cloud.server.address() as AddressInfo).port;
 

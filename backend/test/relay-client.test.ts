@@ -59,6 +59,22 @@ describe('relay tunnel', () => {
     expect(client.status().connected).toBe(true);
   });
 
+  it('keeps trying about every second after the relay was away for a while (an update of vidalune.com)', async () => {
+    const { url, opened } = await relay();
+    client = new RelayClient({ cloudUrl: url, localPort: 1 });
+    client.start('Server srv-1:secret');
+    await until(() => opened.length === 1 && client!.status().connected);
+    const { port } = wss!.address() as AddressInfo;
+    for (const ws of wss!.clients) ws.close(1012);
+    await new Promise<void>((r) => wss!.close(() => r()));
+    // Away long enough for a few failed tries: growing pauses (1, 2, 4, 8 s) would now wait for seconds.
+    await new Promise((r) => setTimeout(r, 4500));
+    wss = new WebSocketServer({ port, host: '127.0.0.1' });
+    const back = Date.now();
+    await until(() => client!.status().connected, 4000);
+    expect(Date.now() - back).toBeLessThan(1800);
+  }, 15_000);
+
   it('opens one tunnel when started again with other credentials', async () => {
     const { url, opened } = await relay();
     client = new RelayClient({ cloudUrl: url, localPort: 1, checkMs: 50, staleMs: 300 });

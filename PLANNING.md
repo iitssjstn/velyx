@@ -8,26 +8,34 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Update van de accountservice gooit kijkers eruit** (eigenaar 23 dec: "We moeten eigenlijk kijken dat niemand hun verbinding
-  verliest als ik de cloud server update"; onderzocht, **nog niet gebouwd**, voorstel als 0.20.59). Nagebootst met de echte
-  accountservice, een echte server, een proxy als Nginx en een browser op app.vidalune.com. Eén update: 17 s weg. Gevonden:
-  1. **Stopt niet op verzoek**: zodra één server verbonden is, wacht `app.close()` op de tunnels, die pas daarna dicht zouden
-     gaan (`onClose` in `cloud/src/app.ts`). Docker breekt hem na 10 s af; al die tijd geeft vidalune.com al 502.
-  2. **Kijker uitgelogd, film weg**: is vidalune.com terug maar de tunnel van de server nog niet, dan geeft app.vidalune.com
-     401 "Choose a server first" (`chosenServer` eist `relay.connected`). De website leest dat als uitgelogd en sluit de
-     speler: een lopende film stopte en het inlogscherm kwam. Gebeurt dus ook als de server zelf even herstart.
-  3. **Server komt traag terug**: pogingen na 1, 2, 4, 8 s en verder, ook na een gewone herstart van vidalune.com.
-  4. **Tabblad van vóór de update**: een pagina of speler die nog niet geladen was heeft in de nieuwe versie een andere
-     bestandsnaam; dan "Er ging iets mis" tot je opnieuw laadt.
-  Video zelf loopt niet via vidalune.com en speelt door. De app logt niet uit (502, code gelezen, niet nagebootst) maar
-  toont bij nieuwe pagina's een fout en probeert die niet opnieuw.
-  Voorstel: tunnels meteen netjes sluiten bij stoppen; server na een herstart elke seconde opnieuw; verzoeken laten wachten
-  tot de tunnel terug is en nooit 401 als alleen de tunnel weg is; website en app proberen een korte storing zelf opnieuw;
-  een oud tabblad laadt één keer vanzelf opnieuw. Idee eigenaar (23 dec: eerst lokaal opslaan, later doorsturen): de server doet
-  dat al (kijkvoortgang, lijsten en gebruikers staan op de server zelf, niet bij vidalune.com). Wel toevoegen op het toestel van
-  de kijker: website en app gooien een plek die niet verstuurd kan worden nu weg; bewaren en later alsnog sturen, zonder een
-  nieuwere plek van een ander toestel te overschrijven. Vidalune.com zelf is dan nog een paar seconden weg; helemaal zonder gat kan
-  alleen met twee containers naast elkaar (veel meer werk).
+- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): een update van vidalune.com gooit niemand
+  er meer uit. Eigenaar (23 dec): "We moeten eigenlijk kijken dat niemand hun verbinding verliest als ik de cloud server
+  update"; na het onderzoek en zijn idee om eerst lokaal op te slaan: "Bouw 0.20.59". Server, website, accountservice en app
+  veranderen; bevat ook de reservebronnen van PR #254 (eerste release die ze gebruikt).
+  - **Wat er misging** (nagebootst: echte accountservice en server, een proxy als Nginx, een browser met een lopende film; 17 s
+    weg, film gestopt, inlogscherm): `app.close()` wachtte op de tunnels, dus Docker brak hem na 10 s af; zonder tunnel gaf
+    app.vidalune.com 401 en de website las dat als uitgelogd; de server kwam met steeds langere pauzes terug; een tabblad van
+    vóór de update miste zijn oude bestanden ("Er ging iets mis").
+  - **Accountservice**: sluit eerst de tunnels (`preClose`), stopt in 0,1 s. Is een server net weg (hooguit 90 s, of gemeld in
+    het kwartier vóór een herstart), dan wachten verzoeken hooguit 10 s op zijn tunnel (`Relay.ready`); daarna 502 `offline`,
+    nooit 401. Een ontbrekend script geeft 404 in plaats van de pagina (ook de server zelf).
+  - **Server**: een tunnel die wegviel wordt twee minuten lang ongeveer elke seconde opnieuw geprobeerd. `/api/server/info` geeft
+    `id` (vast, zegt verder niets). `/api/progress` neemt `ageSec`: een plek van eerder overschrijft nooit een nieuwere.
+  - **Website**: 502/503/504 van een proxy of de relay is "even weg" (`isUnreachable`), geen fout: ongeveer 20 s opnieuw
+    proberen, na 2 s een kleine melding ("Verbinding even kwijt…", niet over de speler), daarna laadt vanzelf wat mislukte.
+    Een oud tabblad laadt zichzelf één keer opnieuw (`pageFile`). De pagina "Vidalune is niet bereikbaar" komt nu ook bij een
+    502 van de proxy en gaat vanzelf verder; `offline.js` (knop, Nederlandse tekst) staat nu ook in de cache.
+  - **App (telefoon en tv)**: zelfde herkenning; de speler wacht bij het openen op de server in plaats van een fout te tonen; de
+    balk pas na 2 s.
+  - **Plek in de film op het toestel bewaren** (idee eigenaar; `pendingProgress.ts`, zelfde bestand in website en app): lukt
+    versturen niet, dan bewaard per server en profiel (hooguit 12 titels, 30 dagen) en later verstuurd.
+  - Nagemeten met dezelfde nabootsing: 4,2 s weg waarvan 3 s nagebootste containerwissel; film speelt door, niemand uitgelogd,
+    plek komt na sluiten alsnog aan. Ook de eerste update (server en website nog 0.20.58) houdt de film aan, maar duurt nog 17 s.
+  - Niet: helemaal zonder gat (twee containers naast elkaar), en een knop die je precies in die seconden indrukt geeft nog een
+    foutmelding. De schermen van de app hebben geen testomgeving: op telefoon en tv te bekijken.
+  - Backend 967, frontend 620, cloud 267, app 617 tests; typechecks, lint (0 fouten) en de Android-bundel slagen. Versie in alle
+    `package.json`'s, `app/app.json` (versionCode 20059) en beide lockfiles; README's bijgewerkt. Na de release: eerst de
+    accountservice, dan server en app.
 - **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; PR #253 gemerged 23 dec, "Merge als alles groen is", alle checks groen; release compleet na één herstart, zie onder): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
   uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
   Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,

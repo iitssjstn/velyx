@@ -10,6 +10,8 @@ import { createApi, type Api } from './api';
 import { createStoredSession } from './storedSession';
 import { appUserAgent } from './auth';
 import { connectionState, type Connection } from './connection';
+import { spotOwner } from './pendingProgress';
+import { flushSpots, spots } from './progress';
 import { FASTER_TIMEOUT_MS, RECONNECT_EVERY_MS, fasterAddresses, findReachable, reconnectOrder } from './reconnect';
 import { pickLanguage, translator, type Language, type Translate } from './i18n';
 import type { ServerInfo } from './server';
@@ -22,6 +24,8 @@ interface Stored {
   serverUrl: string;
   serverName: string;
   serverVersion: string;
+  /** The server's own id, the same at every address (servers from 0.20.59). */
+  serverId?: string | null;
   token: string | null;
   user: User | null;
   /** The server as the Vidalune account knows it, when it was opened with that account. */
@@ -220,6 +224,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [signedIn, stored, serverReachable, active, deviceOnline, store]);
 
+  // Where someone was in a film while the server was away: sent once it answers (see pendingProgress).
+  const serverId = stored?.serverId;
+  const viewerId = stored?.user?.id;
+  useEffect(() => {
+    spots.owner = signedIn ? spotOwner(serverId, viewerId) : null;
+    if (!spots.owner || !serverReachable || deviceOnline === false) return;
+    void flushSpots(api).then((n) => {
+      if (n > 0) void queryClient.invalidateQueries({ queryKey: [serverUrl] });
+    });
+    // `api` follows the session, which these say enough about.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, serverId, viewerId, serverReachable, deviceOnline]);
+
   const value: SessionValue = {
     ready,
     serverUrl: stored?.serverUrl ?? null,
@@ -235,7 +252,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     appVersion: APP_VERSION,
     t: translator(language),
     language,
-    setServer: (url, info, cloudServerId = null, addresses = []) => save({ serverUrl: url, serverName: info.name, serverVersion: info.version, token: null, user: null, cloudServerId, addresses }),
+    setServer: (url, info, cloudServerId = null, addresses = []) => save({ serverUrl: url, serverName: info.name, serverVersion: info.version, serverId: info.id ?? null, token: null, user: null, cloudServerId, addresses }),
     forgetServer: () => save(null),
     signIn: (token, user) => {
       setSessionEnded(false);
