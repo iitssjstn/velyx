@@ -11,8 +11,13 @@ import { encodeFor } from './transcode.js';
 
 const log = createLogger('remux');
 
-/** Audio codecs that can be copied into MP4 when the browser decodes them; everything else becomes AAC. */
-const COPYABLE_AUDIO = new Set(['aac', 'mp3']);
+/**
+ * Dolby Digital (Plus): handed over untouched to a device that says it plays it, so a soundbar or
+ * receiver gets the original surround sound (Atmos included) instead of a conversion.
+ */
+export const DOLBY_AUDIO = new Set(['ac3', 'eac3']);
+/** Audio codecs that can be copied into MP4 when the device decodes them; everything else becomes AAC. */
+const COPYABLE_AUDIO = new Set(['aac', 'mp3', ...DOLBY_AUDIO]);
 
 const MAX_PROCESSES = 6;
 /** A seek never lands more than this after the target (a few keyframe intervals); further means a misread. */
@@ -21,6 +26,8 @@ const MAX_LANDING_AFTER_TARGET_SEC = 10;
 export interface RemuxPlan {
   audioIndex: number | null;
   copyAudio: boolean;
+  /** The copied audio is Dolby: the MP4 needs its header written later (see remuxArgs). */
+  dolby?: boolean;
   /** Output channels when converting (2 = stereo, 6 = 5.1). */
   channels?: number;
   /** Source channel count of the selected track (used to pick the right filters). */
@@ -69,10 +76,13 @@ export function planAudio(file: MediaFileRow, caps: ClientCapabilities, options:
   const track = tracks.find((t) => t.index === audioIndex);
   const codec = track?.codec ?? null;
   const processing = wantsAudioProcessing(options);
-  const copyAudio = !processing && Boolean(codec && COPYABLE_AUDIO.has(codec) && (caps.audioCodecs ?? ['aac', 'mp3']).includes(codec));
+  const dolby = Boolean(codec && DOLBY_AUDIO.has(codec));
+  const copyAudio =
+    !processing && Boolean(codec && COPYABLE_AUDIO.has(codec) && (caps.audioCodecs ?? ['aac', 'mp3']).includes(codec)) && !(dolby && options.passDolby === false);
   return {
     audioIndex,
     copyAudio,
+    ...(copyAudio && dolby ? { dolby } : {}),
     channels: outputChannels(track?.channels, options.audioChannels),
     sourceChannels: track?.channels ?? null,
     boostVoices: Boolean(options.boostVoices),
@@ -143,7 +153,11 @@ export function remuxArgs(input: string, videoCodec: string | null, plan: RemuxP
     '-f',
     'mp4',
     '-movflags',
-    'frag_keyframe+empty_moov+default_base_moof',
+    // Copied Dolby: FFmpeg only knows what to write in the header once it has seen a packet
+    // (delay_moov). That would also turn on edit lists, which shift the stream's times: off, so the
+    // stream begins exactly where it does with other audio.
+    `frag_keyframe+empty_moov+default_base_moof${plan.dolby ? '+delay_moov' : ''}`,
+    ...(plan.dolby ? ['-use_editlist', '0'] : []),
     'pipe:1',
   );
   return args;
@@ -179,10 +193,12 @@ export function parseRemuxQuery(file: MediaFileRow, q: RemuxQuery): { plan: Remu
   const track = tracks.find((t) => t.index === audioIndex);
   const codec = track?.codec ?? null;
   if (q.ch !== undefined && q.ch !== '2' && q.ch !== '6') return { error: 'Invalid channel count.' };
+  const copyAudio = q.copy === '1' && Boolean(codec && COPYABLE_AUDIO.has(codec));
   return {
     plan: {
       audioIndex,
-      copyAudio: q.copy === '1' && Boolean(codec && COPYABLE_AUDIO.has(codec)),
+      copyAudio,
+      ...(copyAudio && codec && DOLBY_AUDIO.has(codec) ? { dolby: true } : {}),
       // Never upmix: 5.1 only when the source has at least six channels.
       channels: q.ch === '6' ? outputChannels(track?.channels, 'surround') : 2,
       sourceChannels: track?.channels ?? null,
@@ -215,7 +231,7 @@ export function parseFramemd5Start(output: string): number | null {
 /**
  * Plays files whose video the browser can decode but whose audio (EAC3, AC3, DTS, TrueHD, …) or
  * container it cannot, and lets any browser switch audio tracks. The video stream is copied as-is
- * (almost no CPU); only the selected audio track is converted to AAC stereo when needed. Output is
+ * (almost no CPU); only the selected audio track is converted to AAC when the device does not play it. Output is
  * fragmented MP4 streamed live, so seeking restarts FFmpeg at the nearest keyframe.
  */
 /** How many landings are kept (oldest go first). */

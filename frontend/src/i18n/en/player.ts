@@ -71,6 +71,7 @@ export const player = {
   switching: {
     voices: 'Changing voices…',
     audio: 'Changing audio track…',
+    sound: 'Changing the sound…',
     seek: 'Loading from here…',
     quality: 'Changing quality…',
     load: 'Loading…',

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { applyCastSubtitleStyle, castBase, castHome, castTextTrackStyle, castUrl } from './cast';
+import { applyCastSubtitleStyle, castBase, castDolby, castHome, castTextTrackStyle, castUrl } from './cast';
 
 describe('castHome', () => {
   it('moves the direct name to the home name, only when there is one', () => {
@@ -22,6 +22,17 @@ describe('cast addresses', () => {
   it('carry the token, and a start for repackaged streams', () => {
     expect(castUrl('http://nas:3000', '/api/media/5/stream', 'tok.en')).toBe('http://nas:3000/api/media/5/stream?cast=tok.en');
     expect(castUrl('http://nas:3000', '/api/media/5/remux?audio=aac', 'tok', 61.5)).toBe('http://nas:3000/api/media/5/remux?audio=aac&start=61.500&cast=tok');
+  });
+});
+
+describe('castDolby', () => {
+  it('gives the TV the stream with the original track, with its token, and nothing without one', () => {
+    const dolby = { streamUrl: '/api/media/5/hls/index.m3u8?audio=1&copy=1', codec: 'eac3' as const };
+    expect(castDolby('https://nas:32400', { dolby, token: 'tok' }, 0)).toEqual({ url: 'https://nas:32400/api/media/5/hls/index.m3u8?audio=1&copy=1&cast=tok', codec: 'eac3' });
+    expect(castDolby('https://nas:32400', { dolby: null, token: 'tok' }, 0)).toBeUndefined();
+    // An older server leaves it out; a stream loaded from further in has no twin.
+    expect(castDolby('https://nas:32400', { token: 'tok' }, 0)).toBeUndefined();
+    expect(castDolby('https://nas:32400', { dolby, token: 'tok' }, 61.5)).toBeUndefined();
   });
 });
 
@@ -305,6 +316,7 @@ describe('casting from the player', () => {
       return new Response(JSON.stringify({
         token: `tok${fileId}`, expiresAt: Date.now() + 3_600_000, directUrl: null, serverUrl: null, contentType: 'video/mp4',
         decision: { engine: 'direct', streamUrl: `/api/media/${fileId}/stream`, seek: 'range', durationSec: 2500 }, subtitles: [], serverId: 'srv-1',
+        ...(fileId === 6 ? { dolby: { streamUrl: '/api/media/6/hls/index.m3u8?audio=1&copy=1', codec: 'eac3' } } : {}),
       }), { status: 200 });
     }));
     const { useCast } = await import('./cast');
@@ -321,7 +333,7 @@ describe('casting from the player', () => {
     // Vidalune's own cast player, which saves the TV's progress for the file it was given.
     // A Google TV with the Vidalune app takes the title in the app (Cast Connect): server, title and subtitle.
     expect(sdk.context.setOptions).toHaveBeenCalledWith(expect.objectContaining({ receiverApplicationId: '920BF057', androidReceiverCompatible: true }));
-    expect(sdk.loaded.at(-1)?.customData).toEqual({ vidalune: { progressUrl: `${location.origin}/api/cast/progress?cast=tok6`, offset: 0, durationSec: 2500, fileId: 6, audioIndex: null, serverId: 'srv-1', title: { kind: 'episode', id: 60 }, subtitleKey: null } });
+    expect(sdk.loaded.at(-1)?.customData).toEqual({ vidalune: { progressUrl: `${location.origin}/api/cast/progress?cast=tok6`, offset: 0, durationSec: 2500, fileId: 6, audioIndex: null, serverId: 'srv-1', title: { kind: 'episode', id: 60 }, subtitleKey: null, dolby: { url: `${location.origin}/api/media/6/hls/index.m3u8?audio=1&copy=1&cast=tok6`, codec: 'eac3' } } });
     expect(result.current).toMatchObject({ active: true, fileId: 6, time: 0 });
     unmount();
   });

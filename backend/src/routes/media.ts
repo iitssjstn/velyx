@@ -13,7 +13,7 @@ import { assertEpisode, assertMovie } from '../services/access.js';
 import { delayBody, onlineSubtitleOption, vttQuery } from './online-subtitles.js';
 import { resolveMediaPath } from '../services/paths.js';
 import { readSubtitleAsVtt, shiftVtt } from '../services/subtitles.js';
-import { parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type VideoEncode } from '../playback/remux.js';
+import { DOLBY_AUDIO, parseRemuxQuery, remuxQueryKey, type RemuxEngine, type RemuxQuery, type VideoEncode } from '../playback/remux.js';
 import { heightQuery, levelFor, levelOfProfile, profileFor, qualitySchema, resolveQuality, scaledEncode, type AppliedQuality, type QualityLevel } from '../playback/quality.js';
 import { encodeFor } from '../playback/transcode.js';
 import { thumbnailVersion } from '../services/thumbnails.js';
@@ -293,8 +293,9 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       const ready = profile && loaded.optimization?.profile !== profile ? ctx.optimizations.findReadyVariants(source.sourceFile.id, source.sourceFile.size, source.sourceFile.mtimeMs).find((r) => r.profile === profile) : undefined;
       const copy = ready ? tryCopy(ready) : null;
       // A stored copy plays already (this device needs it): its own number for the same audio track.
+      // Someone who wants a smaller stream gets small audio too, not the original Dolby track.
       const copyAudio = loaded.optimization && audioIndex !== undefined ? variantAudioIndex(source.sourceFile, file, audioIndex) : undefined;
-      const converted = copy ? null : ctx.playback.get('transcode')?.decide(file, caps, typeof copyAudio === 'number' ? { ...options, audioIndex: copyAudio } : options);
+      const converted = copy ? null : ctx.playback.get('transcode')?.decide(file, caps, { ...options, ...(typeof copyAudio === 'number' ? { audioIndex: copyAudio } : {}), passDolby: false });
       if (copy) {
         loaded = copy.candidate;
         file = copy.candidate.file;
@@ -496,7 +497,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     let file = await ensureVideoDetails(loaded.file, loaded.abs);
     if (body.audioIndex !== undefined && !(file.audioTracks ?? []).some((t) => t.index === body.audioIndex)) throw new HttpError(400, 'Unknown audio track.');
     const lang = requestLanguage(request);
-    const options = { audioIndex: body.audioIndex, audioChannels: 'stereo' as const, ...accountAudio(request.user!.id), lang };
+    const options = { audioIndex: body.audioIndex, audioChannels: 'stereo' as const, ...accountAudio(request.user!.id), passDolby: false, lang };
     let decision = ctx.playback.decide(file, CHROMECAST_CAPS, options);
     if (!loaded.optimization && needsCompatibilityCopy(decision)) {
       for (const ready of ctx.optimizations.findReadyVariants(file.id, file.size, file.mtimeMs)) {
@@ -515,9 +516,14 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     }
     if (!decision || decision.compatible === false) throw new HttpError(415, 'This file cannot be played on a Chromecast without converting the video. An administrator can turn on video conversion (Admin → Playback).');
     if (loaded.optimization) decision = withOptimization(decision, loaded.optimization);
-    const castDecision = decision.engine === 'direct'
-      ? decision
-      : { ...decision, streamUrl: decision.streamUrl.replace(/\/remux(?=\?)/, '/hls/index.m3u8'), seek: 'range' as const };
+    const inPieces = <D extends { streamUrl: string }>(d: D) => ({ ...d, streamUrl: d.streamUrl.replace(/\/remux(?=\?)/, '/hls/index.m3u8'), seek: 'range' as const });
+    const castDecision = decision.engine === 'direct' ? decision : inPieces(decision);
+    // The same stream with the Dolby track untouched. A Chromecast only plays that when the TV or
+    // receiver behind it does, which only the TV can tell: it picks this one itself (cast/dolby.js),
+    // everyone else keeps the converted audio.
+    const dolbyCodec = decision.engine === 'direct' ? null : ((file.audioTracks ?? []).find((t) => t.index === decision!.audioIndex)?.codec ?? null);
+    const withDolby = dolbyCodec && DOLBY_AUDIO.has(dolbyCodec) ? ctx.playback.get(decision.engine)?.decide(file, CHROMECAST_CAPS, { ...options, audioIndex: decision.audioIndex ?? undefined, passDolby: true }) : null;
+    const dolby = withDolby?.streamUrl.includes('copy=1') ? { streamUrl: inPieces(loaded.optimization ? withOptimization(withDolby, loaded.optimization) : withDolby).streamUrl, codec: dolbyCodec as 'ac3' | 'eac3' } : null;
     // Copied video in pieces needs the file's keyframes for its list of pieces, read from the whole
     // file (minutes on a NAS). A TV gives up long before that: the read starts now, the sender waits.
     let preparing = castNeedsKeyframes(castDecision) && !ctx.hls.ready(keyframesKey(file));
@@ -550,6 +556,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
       homeUrl,
       serverUrl: publicDirectUrl || publicServerUrl,
       decision: castDecision,
+      dolby,
       // Load it on the TV once GET /api/cast/ready says so.
       preparing,
       contentType: decision.engine === 'direct' ? (file.container === 'webm' ? 'video/webm' : 'video/mp4') : 'application/vnd.apple.mpegurl',

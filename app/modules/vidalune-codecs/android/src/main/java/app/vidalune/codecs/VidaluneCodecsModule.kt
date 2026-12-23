@@ -6,6 +6,11 @@ import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.Display
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -41,8 +46,36 @@ class VidaluneCodecsModule : Module() {
         "videoCodecs" to video.toList(),
         "tenBitCodecs" to tenBit.toList(),
         "audioCodecs" to audio.toList(),
+        "passthrough" to passthrough(),
         "hdr" to hasHdrScreen()
       )
+    }
+  }
+
+  /**
+   * Surround formats the TV, soundbar or receiver behind this device takes untouched over HDMI, with
+   * the most channels it takes. The device itself often has no decoder for them. Asked of the player's
+   * own library, so nothing is promised that it would then play without sound. Empty when it cannot tell.
+   */
+  @OptIn(UnstableApi::class)
+  @Suppress("DEPRECATION")
+  private fun passthrough(): Map<String, Int> {
+    val context: Context = appContext.reactContext ?: return emptyMap()
+    return try {
+      val attributes = AudioAttributes.DEFAULT
+      val capabilities = AudioCapabilities.getCapabilities(context, attributes, null)
+      val found = linkedMapOf<String, Int>()
+      for ((mime, codec) in PASSTHROUGH) {
+        val channels = CHANNELS.firstOrNull { count ->
+          val format = Format.Builder().setSampleMimeType(mime).setChannelCount(count).setSampleRate(48000).build()
+          capabilities.isPassthroughPlaybackSupported(format, attributes)
+        }
+        if (channels != null) found[codec] = channels
+      }
+      found
+    } catch (e: Throwable) {
+      // Also when the library is another version than expected: the decoders above still count.
+      emptyMap()
     }
   }
 
@@ -87,6 +120,17 @@ class VidaluneCodecsModule : Module() {
       "audio/true-hd" to "truehd",
       "audio/raw" to "pcm_s16le"
     )
+
+    /** Formats that can go to the TV untouched, as the server names them. */
+    private val PASSTHROUGH = mapOf(
+      "audio/ac3" to "ac3",
+      "audio/eac3" to "eac3",
+      "audio/vnd.dts" to "dts",
+      "audio/true-hd" to "truehd"
+    )
+
+    /** 7.1, 5.1 and stereo, most first. */
+    private val CHANNELS = listOf(8, 6, 2)
 
     /** Profiles that decode more than 8 bits per colour. */
     private val TEN_BIT = mapOf(

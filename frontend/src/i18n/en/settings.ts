@@ -102,7 +102,7 @@ export const settings = {
   audio: {
     description: 'Used when Vidalune converts audio (Dolby/DTS in browsers, or when voices are boosted).',
     sound: 'Sound',
-    soundHint: 'Surround keeps up to 5.1 channels; stereo mixes down for speakers and headphones.',
+    soundHint: 'Used when Vidalune converts the audio: surround keeps up to 5.1 channels, stereo mixes down for speakers and headphones. Sound this device plays itself, such as Dolby, stays as it is.',
     surround: 'Surround 5.1',
     voices: 'Voices',
     voicesHint: 'Boost voices makes dialogue clearer; night mode also makes loud scenes softer. Converts the audio; stored with your account (website, app and TV).',

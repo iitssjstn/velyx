@@ -53,6 +53,8 @@ export interface CastSession {
   contentType: string;
   decision: { engine: string; streamUrl: string; seek: 'range' | 'restart'; durationSec: number | null; optimized?: { id: number; profile: 'compat-720p' | 'compat-1080p' } };
   subtitles: CastSubtitle[];
+  /** The same stream with the original Dolby track, which the TV takes itself when it plays that (null: none). */
+  dolby?: { streamUrl: string; codec: 'ac3' | 'eac3' } | null;
   /** The server's id at vidalune.com (null when not linked). */
   serverId?: string | null;
   /**
@@ -100,6 +102,14 @@ export function castHome(base: string | null, s: { homeUrl?: string | null }): {
   const to = s.homeUrl?.replace(/\/+$/, '');
   const from = base?.replace(/\/+$/, '');
   return to && from && to !== from ? { from, to } : undefined;
+}
+
+/**
+ * The same stream with the original Dolby track, for the TV to take when the TV or soundbar behind the
+ * Chromecast plays it (only the TV can tell). A stream loaded from a later start has no such twin.
+ */
+export function castDolby(base: string, s: Pick<CastSession, 'dolby' | 'token'>, start: number): { url: string; codec: 'ac3' | 'eac3' } | undefined {
+  return s.dolby && start === 0 ? { url: castUrl(base, s.dolby.streamUrl, s.token), codec: s.dolby.codec } : undefined;
 }
 
 /** An address for the Chromecast: absolute, with the cast token (and a start for repackaged streams). */
@@ -403,8 +413,9 @@ export function useCast(item: CastItem | null) {
       // Vidalune's cast player saves where the TV is itself, also with this page closed.
       // The Vidalune app on a Google TV opens the title itself, on the same server (serverId, title, subtitle).
       // Only when the TV plays from the server's public direct name: that is what moves home.
+      const dolby = castDolby(base, s, start);
       const home = s.directUrl && base === s.directUrl.replace(/\/+$/, '') ? castHome(base, s) : undefined;
-      media.customData = { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', s.token), offset: offset.current, durationSec: s.decision.durationSec, fileId: it.fileId, audioIndex, serverId: s.serverId ?? null, title: it.item ?? null, subtitleKey: subtitleKey.current, ...(home ? { home } : {}) } };
+      media.customData = { vidalune: { progressUrl: castUrl(base, '/api/cast/progress', s.token), offset: offset.current, durationSec: s.decision.durationSec, fileId: it.fileId, audioIndex, serverId: s.serverId ?? null, title: it.item ?? null, subtitleKey: subtitleKey.current, ...(dolby ? { dolby } : {}), ...(home ? { home } : {}) } };
       media.tracks = s.subtitles.map((sub, i) => {
         const track = new chromeCast.media.Track(i + 1, chromeCast.media.TrackType.TEXT);
         // The same clock as the stream (a repackaged one counts from its start).

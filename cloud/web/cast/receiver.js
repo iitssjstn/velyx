@@ -1,6 +1,7 @@
 import { musicOf, musicWords, nextLine } from './music.js';
 import { ProgressSaver, progressTarget, START_SLACK_SEC } from './progress.js';
 import { homeChecker, preferHome } from './home.js';
+import { dolbyError, playsDolby, refusals, takeDolby } from './dolby.js';
 import { needsTracks, showsSplash, startOptions } from './screen.js';
 import { SubtitleLoad, barVisible, ccLabel, cueCss, fileTimes, formatTime } from './overlay.js';
 import {
@@ -51,6 +52,8 @@ const now = () => [player.getCurrentTimeSec(), player.getDurationSec()];
 let wantedStart = 0;
 // The subtitle the sender asked for: the framework can drop it while loading (HLS), so it is put back.
 let wantedTracks = [];
+// Where the title was a second ago (the framework forgets it when a stream fails).
+let lastPlayed = 0;
 let target = null;
 // The server and cast token of what plays, and what the server told the TV about it (/api/cast/tv).
 let server = null;
@@ -130,6 +133,7 @@ const learn = async () => {
 
 /** Everything a new title needs, from the TV's own load or a sender's. */
 const prepare = (request) => {
+  loads += 1;
   // What played before is saved first.
   saver.finish(...now());
   const media = request.media;
@@ -167,6 +171,14 @@ const prepare = (request) => {
   void learn();
 };
 
+/* ---- Dolby untouched, when this TV (or the soundbar behind it) takes it (dolby.js). ---- */
+const noDolby = refusals({ getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) });
+const canDolby = (codec) => !noDolby.active() && playsDolby(codec, context, window.MediaSource);
+// The title loaded with its original Dolby track (how to go back, and how long it played), else null.
+let dolby = null;
+// Counts loads, so going back never replaces a title that was loaded in the meantime.
+let loads = 0;
+
 // A load the TV starts itself (next episode, other audio) is prepared before it goes out.
 let ownLoad = null;
 const homeAnswers = homeChecker();
@@ -178,6 +190,7 @@ player.setMessageInterceptor(MessageType.LOAD, async (request) => {
   // A sender at home: over the home network when the server's home name answers (see home.js). The
   // TV's own loads after it follow, as they use the address this one ends up with.
   await preferHome(request, homeAnswers);
+  dolby = takeDolby(request, canDolby);
   prepare(request);
   return request;
 });
@@ -197,6 +210,7 @@ if (MessageType.EDIT_TRACKS_INFO)
 // Should the player begin at the start of the stream anyway, it is sent there once the title has loaded.
 if (EventType.PLAYER_LOAD_COMPLETE)
   player.addEventListener(EventType.PLAYER_LOAD_COMPLETE, () => {
+    if (dolby) dolby.loaded = true;
     if (wantedStart > START_SLACK_SEC && player.getCurrentTimeSec() + START_SLACK_SEC < wantedStart) player.seek(wantedStart);
     restoreTracks();
     loadingNext = false;
@@ -276,10 +290,42 @@ const loadSession = (session, { at, audio = null }) => {
   request.currentTime = built.currentTime;
   request.autoplay = built.autoplay;
   request.activeTrackIds = built.activeTrackIds;
+  dolby = takeDolby(request, canDolby);
   prepare(request);
   ownLoad = request.media.contentId;
   return player.load(request);
 };
+
+// The original Dolby track did not play after all: the same title again, from the same spot, with the
+// converted audio (once; that one plays anywhere).
+if (EventType.ERROR)
+  player.addEventListener(EventType.ERROR, (event) => {
+    if (!dolby) return;
+    // An error after it played for a while is not Dolby's doing (the connection, the file).
+    const played = dolby.seconds >= 2;
+    const { back, refuse } = dolbyError(event, played);
+    if (!back) return;
+    if (refuse) noDolby.remember();
+    const { media, plain } = dolby;
+    dolby = null;
+    const at = played ? player.getCurrentTimeSec() || lastPlayed : wantedStart;
+    const active = textTracks()[activeText()]?.trackId;
+    const tracks = active ? [active] : wantedTracks;
+    const load = loads;
+    // Once the framework is done with the failed title (it still reports it as finished).
+    setTimeout(() => {
+      if (load !== loads) return;
+      media.contentUrl = plain;
+      const request = new cast.framework.messages.LoadRequestData();
+      request.media = media;
+      request.currentTime = at;
+      request.autoplay = true;
+      request.activeTrackIds = tracks;
+      prepare(request);
+      ownLoad = media.contentId;
+      void player.load(request).catch(() => undefined);
+    }, 300);
+  });
 
 const askSession = async (body) => {
   if (!server) return null;
@@ -512,6 +558,9 @@ setInterval(render, 250);
 setInterval(() => {
   const state = player.getPlayerState();
   if (state === PlayerState.PLAYING) {
+    lastPlayed = player.getCurrentTimeSec();
+    // Not while the title before it still plays.
+    if (dolby?.loaded) dolby.seconds += 1;
     // Still before the resume point (the framework ignored the start time): sent there again.
     const to = saver.startSeek(player.getCurrentTimeSec());
     if (to !== null) player.seek(to);

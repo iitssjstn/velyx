@@ -8,6 +8,8 @@ export interface Decoders {
   videoCodecs: string[];
   tenBitCodecs: string[];
   audioCodecs: string[];
+  /** Surround formats the TV, soundbar or receiver behind the device takes untouched, with the most channels it takes. */
+  passthrough?: Record<string, number>;
   hdr: boolean;
 }
 
@@ -39,7 +41,7 @@ export function playbackCaps(decoders: Decoders | null, audioIndex?: number): Pl
     containers: CONTAINERS,
     videoCodecs: [...new Set(d.videoCodecs)],
     tenBitCodecs: [...new Set(d.tenBitCodecs)],
-    audioCodecs: [...new Set(d.audioCodecs)],
+    audioCodecs: [...new Set([...d.audioCodecs, ...Object.keys(d.passthrough ?? {})])],
     hdr: d.hdr,
     audioTrackSwitching: true,
     // Image-based subtitles (PGS) are not shown by the app yet.
@@ -58,6 +60,40 @@ const SAFE_AUDIO = ['aac', 'mp3', 'opus', 'vorbis', 'flac'];
  */
 export function fallbackCaps(caps: PlaybackCaps): PlaybackCaps {
   return { ...caps, containers: ['mp4'], audioCodecs: caps.audioCodecs.filter((c) => SAFE_AUDIO.includes(c)), audioTrackSwitching: false };
+}
+
+/** The audio track that plays, when the device gets it as it is in the file (not converted by the server). */
+function untouchedTrack(answer: Pick<PlaybackAnswer, 'decision' | 'file'>): AudioTrackInfo | null {
+  if (answer.decision.engine !== 'direct' && !answer.decision.streamUrl.includes('copy=1')) return null;
+  return answer.file.audioTracks.find((t) => t.index === answer.decision.audioIndex) ?? null;
+}
+
+/**
+ * The format to have converted after all, because the track has more channels than the TV or soundbar
+ * takes and the device has no decoder for it either: the player would show the picture without sound.
+ */
+export function beyondPassthrough(answer: Pick<PlaybackAnswer, 'decision' | 'file'>, decoders: Decoders | null): string | null {
+  const track = untouchedTrack(answer);
+  const most = track?.codec ? decoders?.passthrough?.[track.codec] : undefined;
+  if (!track?.codec || most === undefined || decoders!.audioCodecs.includes(track.codec)) return null;
+  return (track.channels ?? 0) > most ? track.codec : null;
+}
+
+/** Whether what plays goes to the TV or soundbar untouched: then the player cannot change its speed. */
+export function passedThrough(answer: Pick<PlaybackAnswer, 'decision' | 'file'> | null, decoders: Decoders | null): boolean {
+  const codec = answer ? untouchedTrack(answer)?.codec : null;
+  return Boolean(codec && decoders?.passthrough?.[codec] !== undefined);
+}
+
+/** Dolby copied into a stream made by the server; when that does not play, it is asked for converted. */
+export function copiesDolby(answer: Pick<PlaybackAnswer, 'decision' | 'file'>): boolean {
+  const codec = answer.decision.engine !== 'direct' ? untouchedTrack(answer)?.codec : null;
+  return codec === 'ac3' || codec === 'eac3';
+}
+
+/** The same formats without these audio codecs: the server converts them. */
+export function withoutAudio(caps: PlaybackCaps, codecs: string[]): PlaybackCaps {
+  return { ...caps, audioCodecs: caps.audioCodecs.filter((c) => !codecs.includes(c)) };
 }
 
 export interface AudioTrackInfo {

@@ -81,4 +81,10 @@ describe('the app on Android TV / Google TV', () => {
     const png = readFileSync(new URL('../../assets/tv-banner.png', import.meta.url));
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([320, 180]);
   });
+
+  it('asks the version of the player library that the player itself uses what the soundbar takes', () => {
+    const own = readFileSync(new URL('../../modules/vidalune-codecs/android/build.gradle', import.meta.url), 'utf8');
+    const player = readFileSync(new URL('../../node_modules/expo-video/android/build.gradle', import.meta.url), 'utf8');
+    expect(/compileOnly "androidx\.media3:media3-exoplayer:([\d.]+)"/.exec(own)?.[1]).toBe(/androidxMedia3Version = "([\d.]+)"/.exec(player)?.[1]);
+  });
 });

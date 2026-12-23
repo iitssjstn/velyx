@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApi } from './api';
-import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, noReadableFile, playbackCaps, retryAt, resumePoint, playerAudioPosition, streamFrom, subtitleRequest, subtitleUrl, savedDelay, delayPath, withHls, withoutHls, type PlaybackAnswer, type SubtitleOption, preferredAudio, endpointOrder } from './playback';
+import { NO_RETRIES, NoEndpointError, captionLabel, RECONNECT_FOR_MS, RECONNECT_MS, endOfStream, noReadableFile, playbackCaps, retryAt, resumePoint, playerAudioPosition, streamFrom, subtitleRequest, subtitleUrl, savedDelay, delayPath, withHls, withoutHls, type PlaybackAnswer, type SubtitleOption, preferredAudio, endpointOrder, beyondPassthrough, copiesDolby, passedThrough, withoutAudio } from './playback';
 import { cueTextAt, parseVtt } from './vtt';
 
 const api = (respond: (url: string) => unknown = () => ({})) =>
@@ -217,6 +217,50 @@ describe('a second try', () => {
     const { fallbackCaps } = await import('./playback');
     const caps = { ...playbackCaps({ videoCodecs: ['h264'], tenBitCodecs: [], audioCodecs: ['aac'], hdr: false }, 2), quality: '720p' as const };
     expect(fallbackCaps(caps).quality).toBe('720p');
+  });
+});
+
+describe('surround sound the TV or soundbar takes untouched', () => {
+  // A TV box without decoders of its own for these, behind it a soundbar that takes them.
+  const device = { videoCodecs: ['h264'], tenBitCodecs: [], audioCodecs: ['aac'], passthrough: { ac3: 6, eac3: 8, dts: 6 }, hdr: false };
+  const playing = (codec: string, channels: number, over: Partial<PlaybackAnswer['decision']> = {}): PlaybackAnswer => {
+    const a = answer('range', '/api/media/7/stream');
+    return { ...a, decision: { ...a.decision, ...over }, file: { ...a.file, audioTracks: [{ index: 1, codec, language: 'eng', channels, title: null, isDefault: true }] } };
+  };
+  const remux = { engine: 'remux', mode: 'remux' as const };
+
+  it('is told to the server next to what the device decodes itself', () => {
+    expect(playbackCaps(device).audioCodecs).toEqual(['aac', 'ac3', 'eac3', 'dts']);
+    // An older build of the app's own module, or a phone: only the decoders.
+    expect(playbackCaps({ ...device, passthrough: undefined }).audioCodecs).toEqual(['aac']);
+    expect(playbackCaps({ ...device, passthrough: {} }).audioCodecs).toEqual(['aac']);
+  });
+
+  it('is converted after all when the track has more channels than the soundbar takes', () => {
+    expect(beyondPassthrough(playing('dts', 8), device)).toBe('dts');
+    expect(beyondPassthrough(playing('dts', 6), device)).toBeNull();
+    expect(beyondPassthrough(playing('eac3', 8), device)).toBeNull();
+    // The device decodes it itself then, or the server converts it already.
+    expect(beyondPassthrough(playing('dts', 8), { ...device, audioCodecs: ['aac', 'dts'] })).toBeNull();
+    expect(beyondPassthrough(playing('dts', 8, { ...remux, streamUrl: '/api/media/7/remux?audio=1&ch=2' }), device)).toBeNull();
+    expect(beyondPassthrough(playing('aac', 8), device)).toBeNull();
+    expect(beyondPassthrough(playing('dts', 8), null)).toBeNull();
+    expect(withoutAudio(playbackCaps(device), ['dts']).audioCodecs).toEqual(['aac', 'ac3', 'eac3']);
+  });
+
+  it('cannot play faster or slower, converted sound can', () => {
+    expect(passedThrough(playing('eac3', 6), device)).toBe(true);
+    expect(passedThrough(playing('eac3', 6, { ...remux, streamUrl: '/api/media/7/hls/index.m3u8?audio=1&copy=1' }), device)).toBe(true);
+    expect(passedThrough(playing('eac3', 6, { ...remux, streamUrl: '/api/media/7/remux?audio=1&ch=2' }), device)).toBe(false);
+    expect(passedThrough(playing('aac', 2), device)).toBe(false);
+    expect(passedThrough(null, device)).toBe(false);
+  });
+
+  it('knows a stream that carries the original Dolby track, to ask for it converted when it fails', () => {
+    expect(copiesDolby(playing('eac3', 6, { ...remux, streamUrl: '/api/media/7/remux?audio=1&copy=1' }))).toBe(true);
+    expect(copiesDolby(playing('aac', 2, { ...remux, streamUrl: '/api/media/7/remux?audio=1&copy=1' }))).toBe(false);
+    // The original file has its own second try.
+    expect(copiesDolby(playing('eac3', 6))).toBe(false);
   });
 });
 

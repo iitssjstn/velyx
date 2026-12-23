@@ -8,6 +8,38 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
+- **Versie 0.20.58** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR"; hij merget zelf): Dolby ongewijzigd doorgeven. Eigenaar (23 dec): "Hoe wordt audio
+  uitgezonden? Is bijvoorbeeld 5.1 surround ook echt surround"; na de uitleg en het voorstel: "Ja als dat de audio nog beter maakt".
+  Tot nu toe werd Dolby (AC3, E-AC3) altijd omgezet zodra een bestand omgepakt werd, ook als het apparaat het aankan. Server,
+  website, app en accountservice (tv-speler) veranderen.
+  - **Server**: Dolby wordt gekopieerd in remux en HLS (ook bij omgezette video op volle grootte) als het apparaat het meldt
+    (`DOLBY_AUDIO` in `remux.ts`), los van de keuze Stereo/Surround; die geldt alleen voor omgezet geluid. Niet bij Stemmen
+    versterken/Nachtstand en niet bij een lagere kwaliteit (`passDolby: false`). FFmpeg weigert Dolby in de live stream zonder
+    `delay_moov`, en dat verschuift de tijden zonder `-use_editlist 0`; allebei staan alleen aan bij Dolby.
+  - **Casten**: `/api/cast/session` geeft naast het omgezette geluid ook `dolby` (adres en codec). Een Chromecast geeft Dolby door
+    aan de tv of soundbar; alleen de tv weet of dat kan. De tv-speler vraagt het (`canDisplayType`, `cloud/web/cast/dolby.js`) en
+    kiest zelf. Speelt het toch niet, dan laadt hij dezelfde titel op dezelfde plek met AAC, en probeert hij Dolby een week niet
+    meer op die tv. Oude accountservice of oude server: zoals voorheen AAC stereo.
+  - **App (telefoon en tv)**: vraagt ook wat de tv, soundbar of receiver achter het apparaat aankan (AC3, E-AC3, DTS, TrueHD;
+    `passthrough` in `modules/vidalune-codecs`, met de bibliotheek van de speler zelf) en krijgt die sporen dan ongewijzigd.
+    Voorheen telden alleen de eigen decoders van het apparaat. Heeft een spoor meer kanalen dan de soundbar aankan, dan toch
+    omzetten (anders beeld zonder geluid). Een andere afspeelsnelheid zet het geluid om voor de rest van de titel (ongewijzigd
+    geluid kan niet sneller).
+  - **Website**: speelt een browser Dolby toch niet, dan één keer opnieuw met omgezet geluid (`withoutDolby`).
+  - Niet aangepast: een MP4 met Dolby die direct gecast wordt (ging altijd al ongewijzigd, zonder vangnet), kopieën van de
+    optimizer (AAC stereo), en DTS naar Dolby omzetten voor een soundbar zonder DTS (kan later: beter dan AAC via optisch/ARC).
+  - Getest: echte FFmpeg (AC3 en E-AC3, kopiëren en omgezette video, spoelen, tijden gelijk aan AAC), de tv-speler in Chromium met
+    een nagebootste Chromecast (7 situaties), de Kotlin-code met een echte compiler (Android 14-klassen, media3 en Expo
+    nagebootst). **Niet op een echte tv, soundbar of Chromecast**: door de eigenaar te bevestigen (film met Dolby: toont de
+    soundbar "Dolby"; casten vanaf de website; andere afspeelsnelheid).
+    Backend 963, frontend 602, cloud 262, app 608 tests; typechecks, lint (0 fouten) en de Android-bundel slagen. Versie in alle
+    `package.json`'s, `app/app.json` (versionCode 20058) en beide lockfiles; README bijgewerkt. Kotlin wordt pas bij de release echt
+    gebouwd. Na de release: accountservice, server en app bijwerken.
+- **0.20.57 uitgebracht**: PR #252 gemerged 23 dec ("Merge als alles groen is"; alle checks groen). Release `v0.20.57`
+  compleet (beide `.deb`'s, `setup.exe`; APK en `.aab` van 0.20.56, de app is niet veranderd). Bevestigd door de eigenaar
+  (23 dec, screenshot van *The Trials of Karen Read*): "Hij heeft ze aangemaakt en dit is ook wel mooier".
+  - Op zijn screenshot te zien: de afleveringen hebben ingebakken zwarte balken (breedbeeld), en die staan ook op het
+    beeld. Wegsnijden voorgesteld; besluit eigenaar (23 dec): "Nee dat is niet nodig". Niet opnieuw voorstellen.
 - **Versie 0.20.57** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
   PR"; hij merget zelf): een plaatje uit de aflevering zelf als TMDB er geen heeft. Eigenaar (23 dec, screenshot van *The Trials of Karen Read*): "bijna elke serie op te halen is maar nu laad
   hij dit niet in"; na het voorstel "Bouw 0.20.57". Nagekeken op themoviedb.org (serie 340615): alle drie de afleveringen
@@ -23,7 +55,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     achtergrond van de serie en nemen het beeld alleen als die er ook niet is.
   - Niet: afleveringen die nog niet op de server staan, en ingebakken zwarte balken worden niet weggesneden.
   - Gemeten met nagemaakte bestanden: 0,1 tot 0,6 s per aflevering (1080p, dvd-formaat in MPEG-TS, 4K HDR); in een browser
-    bekeken. Op de NAS van de eigenaar te bevestigen. Tests: `episode-stills.test.ts` (9, echte FFmpeg).
+    bekeken. Op de NAS van de eigenaar bevestigd (23 dec). Tests: `episode-stills.test.ts` (9, echte FFmpeg).
 - **0.20.56 uitgebracht**: PR #251 (met #250) gemerged 22 dec ("Merge als alles groen is"; alle checks groen). Eigenaar
   (22 dec): alles bijgewerkt, de app wacht op goedkeuring van Google. Release `v0.20.56` compleet (APK, `.aab`, beide
   `.deb`'s, `setup.exe`).

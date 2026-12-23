@@ -32,6 +32,8 @@ export interface PlaybackOptions {
   boostVoices?: boolean;
   /** Even out loud and quiet scenes (dynamic range compression, "night mode"). */
   levelVolume?: boolean;
+  /** false: Dolby audio is converted even when the device plays it (a smaller size, or a TV that must say so first). */
+  passDolby?: boolean;
   /** Language for the reasons and notes in the decision. */
   lang?: Language;
 }

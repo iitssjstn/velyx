@@ -173,6 +173,13 @@ describe('casting from the app', () => {
     });
   });
 
+  it('gives the TV the stream with the original Dolby track to choose, only when there is one', () => {
+    const load = (over: Partial<ReturnType<typeof session>>) => castLoadRequest({ session: { ...session('range'), ...over }, url, title: 'Dune', subtitle: null, artwork: null, at: 600, keyframe: null, subtitleKey: null }).request.mediaInfo.customData.vidalune;
+    expect(load({ dolby: { streamUrl: '/api/media/5/hls/index.m3u8?audio=1&copy=1', codec: 'eac3' } }).dolby).toEqual({ url: 'http://nas:3000/api/media/5/hls/index.m3u8?audio=1&copy=1&cast=tok.en', codec: 'eac3' });
+    expect(load({ dolby: null })).not.toHaveProperty('dolby');
+    expect(load({})).not.toHaveProperty('dolby');
+  });
+
   it('starts a repackaged stream at the keyframe, with subtitles on the same clock', () => {
     const { request, offset } = castLoadRequest({ session: session('restart'), url, title: 'Dune', subtitle: null, artwork: null, at: 600, keyframe: { offset: 598, seek: 598.5 }, subtitleKey: null });
     expect(offset).toBe(598);
