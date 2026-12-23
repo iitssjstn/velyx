@@ -40,13 +40,14 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
     stappen opnieuw gestart: compleet (APK, `.aab`, beide `.deb`'s, `setup.exe`, accountservice-image). De Kotlin-code is echt
     gebouwd. Op 16 dec weigerde Docker Hub ook al. Reservebron ingebouwd (zie hieronder).
 - **Reservebron voor de Debian-test** (eigenaar 23 dec: "Bouw reservebron in"; branch `claude/dazzling-einstein-c1hf7k`, geen
-  eigen versie: alleen de releasebouw verandert, gaat mee met de eerstvolgende versie, 0.20.59). `.github/scripts/pull-image.sh`
+  eigen versie: alleen de releasebouw verandert; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de PR", zonder
+  versienummer, dus de merge maakt geen release; de release van 0.20.59 gebruikt het als eerste). `.github/scripts/pull-image.sh`
   haalt de test-image bij Amazon ECR, anders bij Google (`mirror.gcr.io`), anders bij Docker Hub, drie rondes (na 15 en 45 s
   opnieuw). Ook de emulatie voor de arm64-test (kwam altijd van Docker Hub) heeft nu Google als reserve. Getest met een
   eigen Docker: alle bronnen geven dezelfde image, een weigerend register, alles weigert (stap faalt met een duidelijke fout).
   Echt gedraaid op GitHub (23 dec, op de branch, niets uitgebracht): alle drie de tests groen; Amazon gaf de images nu gewoon,
   dus het overstappen zelf is alleen nagebootst.
-- **Reservebron voor de Docker-images zelf** (eigenaar 23 dec: "Ook de basisimage"; zelfde branch, ook mee met 0.20.59). Een
+- **Reservebron voor de Docker-images zelf** (eigenaar 23 dec: "Ook de basisimage"; zelfde branch en PR). Een
   Docker-build haalde vier dingen alleen van Docker Hub: de basisimage `node:22`, de Dockerfile-uitbreiding, de bouwer
   (BuildKit) en de arm64-emulatie. Nu één gedeelde stap (`.github/actions/docker-builder`) voor `docker-build.yml`,
   `cloud-image.yml` en `ci.yml`: bouwer en emulatie via `pull-image.sh` (Docker Hub, anders Google), basisimage en uitbreiding
