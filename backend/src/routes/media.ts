@@ -20,7 +20,7 @@ import { thumbnailVersion } from '../services/thumbnails.js';
 import { episodeStill, parseOwnStill } from '../services/episode-stills.js';
 import { keyframesKey, playlist as hlsPlaylist, type HlsSource } from '../playback/hls.js';
 import { HourlyQuota, IMAGE_DOWNLOADS_PER_HOUR, isValidImageRequest } from '../services/images.js';
-import { languageName } from '../services/parser.js';
+import { NO_LANGUAGE, languageName } from '../services/parser.js';
 import { HttpError, notFound, parseId } from '../http-error.js';
 import { fileInfo } from './library.js';
 import { canSeeFile } from '../services/access.js';
@@ -393,10 +393,15 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     };
   };
 
-  const audioLabel = (track: AudioTrackInfo) => {
-    const name = track.title?.trim() || (track.language ? languageName(track.language) : null) || `#${track.index}`;
+  /** "Tamil 5.1", with the title the file gives the track (often the name of the release) apart from it. */
+  const audioLine = (track: AudioTrackInfo) => {
+    const title = track.title?.trim() || null;
+    const language = track.language && !NO_LANGUAGE.has(track.language.toLowerCase()) ? languageName(track.language) : null;
     const channels = track.channels === 6 ? '5.1' : track.channels === 8 ? '7.1' : track.channels === 2 ? 'stereo' : track.channels === 1 ? 'mono' : null;
-    return channels ? `${name} · ${channels}` : name;
+    return {
+      label: [language ?? title ?? `#${track.index}`, channels].filter(Boolean).join(' '),
+      note: language && title && title.toLowerCase() !== language.toLowerCase() ? title : null,
+    };
   };
 
   /**
@@ -407,7 +412,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext): Promis
     if (request.castFile === null) throw new HttpError(403, 'Only a Chromecast can ask this.');
     const title = castTitle(request);
     const file = db.select({ audioTracks: mediaFiles.audioTracks }).from(mediaFiles).where(eq(mediaFiles.id, request.castFile)).get();
-    const audio = (file?.audioTracks ?? []).map((track) => ({ index: track.index, label: audioLabel(track), language: track.language }));
+    const audio = (file?.audioTracks ?? []).map((track) => ({ index: track.index, ...audioLine(track), language: track.language }));
     if (title.kind === 'movie') {
       // A movie's credits (skip them, the end of the film): detected for this file only.
       const credits = moviePlaybackSegments(db, title.movie.id);

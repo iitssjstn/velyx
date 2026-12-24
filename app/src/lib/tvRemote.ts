@@ -243,7 +243,7 @@ export function menuRows(height: number): number {
 }
 
 /** The lines of the menu that are drawn: `size` around the focused one, so a long list scrolls along. */
-export function visibleLines(lines: string[], focus: number, size: number): { text: string; index: number; more: { above: boolean; below: boolean } }[] {
+export function visibleLines<T>(lines: T[], focus: number, size: number): { text: T; index: number; more: { above: boolean; below: boolean } }[] {
   const start = Math.max(0, Math.min(focus - Math.floor(size / 2), lines.length - size));
   const shown = lines.slice(start, start + size);
   return shown.map((text, i) => ({ text, index: start + i, more: { above: start > 0, below: start + shown.length < lines.length } }));

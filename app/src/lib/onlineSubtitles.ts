@@ -1,3 +1,4 @@
+import { knownLanguage } from './languageNames';
 import type { SubtitleOption } from './playback';
 import { normalizeLanguage } from './subtitles';
 
@@ -28,15 +29,9 @@ export function defaultOnlineLanguage(...candidates: Array<string | null | undef
   return 'en';
 }
 
-/** "nl" → "Nederlands" (in the app's language), or the code itself where the device has no names. */
+/** "nl" → "Nederlands" (in the app's language), or the code itself for a language without a name here. */
 export function languageName(code: string, appLanguage: string): string {
-  try {
-    const name = new Intl.DisplayNames([appLanguage], { type: 'language' }).of(code);
-    if (name && name.toLowerCase() !== code.toLowerCase()) return name.charAt(0).toUpperCase() + name.slice(1);
-  } catch {
-    /* no language names on this device */
-  }
-  return code.toUpperCase();
+  return knownLanguage(code, appLanguage) ?? code.toUpperCase();
 }
 
 /** One subtitle OpenSubtitles has for the file (as the server lists it). */

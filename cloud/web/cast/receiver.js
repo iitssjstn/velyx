@@ -470,7 +470,7 @@ const drawMenu = () => {
     rows = [{ label: say.off }, ...textTracks().map((t) => ({ label: t.name || t.language || '' }))].map((row, i) => ({ ...row, on: i === active }));
   } else if (remote.tab === 'audio') {
     const active = activeAudio();
-    rows = audioTracks().map((t, i) => ({ label: t.label, on: i === active }));
+    rows = audioTracks().map((t, i) => ({ label: t.label, note: t.note, on: i === active }));
   } else {
     const style = currentStyle();
     rows = STYLE_ROWS.map((row) => ({ label: say[row.key], value: say[style[row.key]] }));
@@ -478,7 +478,7 @@ const drawMenu = () => {
   setHtml(
     $('items'),
     rows
-      .map((row, i) => `<div class="${i === remote.item ? 'focus' : ''}"><span>${esc(row.label)}</span>${row.value ? `<span>${esc(row.value)}</span>` : row.on ? `<b>${ICONS.check}</b>` : ''}</div>`)
+      .map((row, i) => `<div class="${i === remote.item ? 'focus' : ''}"><span>${esc(row.label)}${row.note ? `<small>${esc(row.note)}</small>` : ''}</span>${row.value ? `<span>${esc(row.value)}</span>` : row.on ? `<b>${ICONS.check}</b>` : ''}</div>`)
       .join(''),
   );
 };

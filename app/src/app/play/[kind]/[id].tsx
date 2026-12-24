@@ -47,6 +47,7 @@ import { addSeek, justSkipped, movieEndWindow, SEEK_COMBINE_MS, SEEK_STEPS, skip
 import { colors, radius } from '../../../lib/theme';
 import { tvFocus } from '../../../lib/tvFocus';
 import { AUDIO_MODES, audioMenuPick, isAudioMode, type AudioMode } from '../../../lib/audioMode';
+import { audioTrackLine } from '../../../lib/audioTrack';
 import { carryPosition, nextSwitch, showsPlainSpinner, switchLabel } from '../../../lib/streamSwitch';
 import { idle } from '../../../lib/idleReset';
 import { TV_CONTROLS_MS, initialTvState, pressKey, remoteKey, segmentMarks, tvButtons, tvTabs, type RemoteKey, type TvContext } from '../../../lib/tvRemote';
@@ -1601,7 +1602,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
                 if (improve.start.isError) return errorMessage(improve.start.error, t);
                 return improve.start.isPending ? `… ${t('bazarr.start')}` : t('bazarr.start');
               }),
-              audio: [...audioTracks.map((a) => audioLabel(a, t)), ...AUDIO_MODES.map((m) => `${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
+              audio: [...audioTracks.map((a) => audioTrackLine(a, language, t)), ...AUDIO_MODES.map((m) => `${t('player.voices')} · ${t(`player.voiceMode.${m}`)}`), `${t('player.speed')}: ${speedLabel(speed, language)}`, qualityNow, ...(episode ? [t('report.title')] : [])],
             }}
             selected={tvContext.selected}
             checked={{ audio: [audioTracks.length + AUDIO_MODES.indexOf(audioMode)] }}
@@ -1729,7 +1730,7 @@ function Playback({ item, prefs, device, startAt, resume, onTv, fromBar, given, 
               {audioTracks.map((a) => (
                 <Choice
                   key={a.index}
-                  label={audioLabel(a, t)}
+                  {...audioTrackLine(a, language, t)}
                   selected={a.index === audioIndex}
                   onPress={() => {
                     setMenu(false);
@@ -1952,12 +1953,7 @@ function CastRemotePanel({ rise, title, subtitle, device, artwork, position, dur
   );
 }
 
-type AudioTrack = PlaybackAnswer['file']['audioTracks'][number];
 type Translate = ReturnType<typeof useSession>['t'];
-
-function audioLabel(a: AudioTrack, t: Translate): string {
-  return [a.title || a.languageName || a.language || `#${a.index}`, a.channels ? (a.channels === 6 ? '5.1' : a.channels === 8 ? '7.1' : a.channels === 2 ? 'Stereo' : t('player.channels', { n: a.channels })) : null, a.codec?.toUpperCase()].filter(Boolean).join(' · ');
-}
 
 function subtitleLabel(s: SubtitleOption): string {
   return [s.languageName || s.label, s.title && s.title !== s.languageName ? s.title : null, s.forced ? 'Forced' : null].filter(Boolean).join(' · ');
@@ -1975,7 +1971,7 @@ function IconButton({ name, label, onPress, size = 24 }: { name: React.Component
   );
 }
 
-function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function Choice({ label, note, selected, onPress }: { label: string; note?: string | null; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="radio"
@@ -1984,7 +1980,10 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 8, borderRadius: radius.sm, backgroundColor: selected ? colors.raised : 'transparent' }}
     >
       <Feather name="check" size={16} color={selected ? colors.accent : 'transparent'} />
-      <Text style={{ color: colors.ink, flex: 1 }} numberOfLines={2}>{label}</Text>
+      <Text style={{ color: colors.ink, flex: 1 }} numberOfLines={2}>
+        {label}
+        {note ? <Text style={{ color: colors.muted, fontSize: 12 }}>{`  ${note}`}</Text> : null}
+      </Text>
     </Pressable>
   );
 }

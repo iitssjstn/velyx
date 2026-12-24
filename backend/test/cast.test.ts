@@ -364,6 +364,27 @@ describe('Vidalune\'s cast player operated with a remote', () => {
     return { admin, eps, fileOf };
   }
 
+  it('names the audio tracks by language and channels, the title in the file apart from it', async () => {
+    const { admin, eps, fileOf } = await showSetup();
+    const first = fileOf(eps[0]!.id);
+    const release = 'www.example.org - [DD+ 5.1 - 640Kbps]';
+    const track = { codec: 'eac3', channelLayout: '5.1', channels: 6, isDefault: false };
+    const audioTracks = [
+      { ...track, index: 1, language: 'tam', title: release },
+      { ...track, index: 2, language: 'eng', title: 'English' },
+      { ...track, index: 3, language: 'und', title: 'Original', channels: 2 },
+      { ...track, index: 4, language: null, title: null, channels: null },
+    ];
+    const { token } = (await session(admin, first.id)).json();
+    env.ctx.db.update(mediaFiles).set({ audioTracks }).where(eq(mediaFiles.id, first.id)).run();
+    expect((await env.app.inject({ url: `/api/cast/tv?cast=${token}` })).json().audio).toEqual([
+      { index: 1, label: 'Tamil 5.1', note: release, language: 'tam' },
+      { index: 2, label: 'English 5.1', note: null, language: 'eng' },
+      { index: 3, label: 'Original stereo', note: null, language: 'und' },
+      { index: 4, label: '#4', note: null, language: null },
+    ]);
+  });
+
   it('tells the TV what to skip, which audio there is and which episode follows, with its cast token only', async () => {
     const { admin, eps, fileOf } = await showSetup();
     const first = fileOf(eps[0]!.id);

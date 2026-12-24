@@ -323,8 +323,20 @@ const LANG_NAMES: Record<string, string> = {
   zho: 'Chinese', ar: 'Arabic', ara: 'Arabic', tr: 'Turkish', tur: 'Turkish', hi: 'Hindi', hin: 'Hindi',
 };
 
+/** Codes that say there is no (one) language: undetermined, none, several, other. */
+export const NO_LANGUAGE = new Set(['und', 'zxx', 'mul', 'mis']);
+
+/** Names for the languages that are not in the list above ("tam" → "Tamil"). */
+const moreNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+
 export function languageName(code: string | null | undefined): string {
   if (!code) return 'Unknown';
   const c = code.toLowerCase().split('-')[0];
-  return LANG_NAMES[c] ?? code.toUpperCase();
+  if (LANG_NAMES[c]) return LANG_NAMES[c];
+  try {
+    if (!NO_LANGUAGE.has(c)) return moreNames.of(c) ?? code.toUpperCase();
+  } catch {
+    // Not a language code at all.
+  }
+  return code.toUpperCase();
 }
