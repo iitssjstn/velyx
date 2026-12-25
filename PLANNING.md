@@ -14,7 +14,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
-- **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; nog geen PR): audiosporen op de tv met taal en kanalen
+- **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 25 dec op verzoek van de eigenaar, "Maak de PR"): audiosporen op de tv met taal en kanalen
   vooraan. Eigenaar (24 dec, screenshot van het audiomenu op de website, "Tamil 5.1 · Hindi 5.1 · English 5.1"): "Dit moet ook op
   de tv nu staat alleen de filenaam er en dat is niet duidelijk". App (telefoon en tv), server en tv-speler van de Chromecast.
   - Oorzaak: app en server zetten de titel van het spoor in het bestand (vaak de naam van de release) vóór de taal en lieten de
