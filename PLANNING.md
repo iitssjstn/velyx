@@ -8,8 +8,28 @@ Er wordt alleen iets gebouwd als de eigenaar het zegt.
 Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
 
 ## Stand van zaken
-- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 23 dec op verzoek van de eigenaar, "Maak de
-  PR"): een update van vidalune.com gooit niemand
+- **Nog open** (23 dec, op de vraag van de eigenaar "Zijn de meeste issues nu uit vidalune?"; niets hiervan bouwen tot hij het
+  zegt): (1) muziek die stopte na een mislukte aanvraag via app.vidalune.com: niet nagebootst, oorzaak onbekend; (2) series
+  zonder TVDB-ID: seriepagina, link naar Sonarr, verwijderen en Bazarr zoeken op `shows.tvdb_id` (zie "Voortgang bij een serie
+  zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
+  Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
+  starten (oktober), Lidarr, Bazarr, pincode.
+- **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 25 dec op verzoek van de eigenaar, "Maak de PR"): audiosporen op de tv met taal en kanalen
+  vooraan. Eigenaar (24 dec, screenshot van het audiomenu op de website, "Tamil 5.1 · Hindi 5.1 · English 5.1"): "Dit moet ook op
+  de tv nu staat alleen de filenaam er en dat is niet duidelijk". App (telefoon en tv), server en tv-speler van de Chromecast.
+  - Oorzaak: app en server zetten de titel van het spoor in het bestand (vaak de naam van de release) vóór de taal en lieten de
+    taal dan weg. Nu `audioTrackLine` (`app/src/lib/audioTrack.ts`): "Tamil 5.1", met titel en codec kleiner erachter; onbekende
+    taal: de titel. Chromecast-speler: `/api/cast/tv` geeft `label` en `note` apart, de tv zet `note` kleiner eronder.
+  - Daarbij gevonden: de JavaScript-engine van de app (Hermes) kent geen taalnamen (`Intl.DisplayNames` ontbreekt; nagekeken in
+    de bibliotheek die in de APK zit), dus de talenlijsten van de app (Account, ondertitels zoeken) toonden codes ("NL",
+    "PT-BR"). Nu een eigen lijst, Engels en Nederlands (`languageNames.ts`), dezelfde namen als op de website. De tests zagen
+    het niet omdat Node ze wel heeft. De server noemt talen buiten zijn korte lijst nu ook bij naam ("TAM" → "Tamil").
+  - Niet aangepast: Safari op de website, die een eigen lijst met sporen heeft, toont nog de titel uit het bestand.
+  - Op de tv te bekijken. Backend 969, frontend 620, cloud 267, app 623 tests; typechecks, lint (0 fouten) en de Android-bundel
+    slagen. Versie in alle `package.json`'s, `app/app.json` (versionCode 20060) en beide lockfiles. Na de release:
+    accountservice, server en app bijwerken.
+- **Versie 0.20.59** (23 dec, branch `claude/dazzling-einstein-c1hf7k`; PR #255 gemerged 23 dec, "Merge
+  als alles groen is", alle checks groen; release compleet): een update van vidalune.com gooit niemand
   er meer uit. Eigenaar (23 dec): "We moeten eigenlijk kijken dat niemand hun verbinding verliest als ik de cloud server
   update"; na het onderzoek en zijn idee om eerst lokaal op te slaan: "Bouw 0.20.59". Server, website, accountservice en app
   veranderen; bevat ook de reservebronnen van PR #254 (eerste release die ze gebruikt).

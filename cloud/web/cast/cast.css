@@ -73,7 +73,8 @@ body.bar-on #subload { bottom: 330px; }
 #menu .hint { font-size: 20px; color: #9a93ad; margin-bottom: 28px; }
 #items div { display: flex; align-items: center; justify-content: space-between; min-height: 76px; padding: 0 26px; margin-bottom: 8px; border-radius: 16px; font-size: 26px; color: #d9d3ec; }
 #items div.focus { background: #eee9ff; color: #151221; font-weight: 600; }
-#items small { display: block; font-size: 18px; font-weight: 400; color: #9a93ad; }
+#items div > span:first-child { min-width: 0; }
+#items small { display: block; font-size: 18px; font-weight: 400; color: #9a93ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #items .focus small { color: #4b4366; }
 #items b { color: #b69cff; font-size: 28px; }
 #items b svg { width: 26px; height: 26px; display: block; }

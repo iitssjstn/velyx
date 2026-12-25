@@ -1,5 +1,6 @@
 import { ActivityIndicator, Image, Text, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import type { TrackLine } from '../lib/audioTrack';
 import { formatClock } from '../lib/format';
 import { useSession } from '../lib/session';
 import { colors, radius } from '../lib/theme';
@@ -30,7 +31,7 @@ export interface TvPlayerProps {
   buttons: TvButton[];
   tabs: TvTab[];
   /** The lines of each tab and which one is chosen now. */
-  lines: Record<TvTab, string[]>;
+  lines: Record<TvTab, (string | TrackLine)[]>;
   selected: Partial<Record<TvTab, number>>;
   /** Other lines that get a check too (the Voices mode that is on, next to the chosen audio track). */
   checked?: Partial<Record<TvTab, number[]>>;
@@ -201,7 +202,10 @@ export function TvPlayer(p: TvPlayerProps) {
               return (
                 <View key={index} accessibilityRole="radio" accessibilityState={{ selected: chosen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: focused ? '#fff' : 'transparent' }}>
                   {chosen ? <Feather name="check" size={20} color={focused ? colors.bg : colors.accent} /> : <View style={{ width: 20 }} />}
-                  <Text style={{ color: focused ? colors.bg : colors.ink, fontSize: 18, flex: 1 }} numberOfLines={1}>{text}</Text>
+                  <Text style={{ color: focused ? colors.bg : colors.ink, fontSize: 18, flex: 1 }} numberOfLines={1}>
+                    {typeof text === 'string' ? text : text.label}
+                    {typeof text !== 'string' && text.note ? <Text style={{ color: focused ? colors.button : colors.muted, fontSize: 14 }}>{`   ${text.note}`}</Text> : null}
+                  </Text>
                 </View>
               );
             })}

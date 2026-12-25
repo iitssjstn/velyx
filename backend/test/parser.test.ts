@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExtraFile, parseEpisodePath, parseMoviePath, parseReleaseName, parseSubtitleName, similarity, sortTitle } from '../src/services/parser.js';
+import { isExtraFile, languageName, parseEpisodePath, parseMoviePath, parseReleaseName, parseSubtitleName, similarity, sortTitle } from '../src/services/parser.js';
 
 describe('movie filename parsing', () => {
   it.each([
@@ -81,5 +81,13 @@ describe('similarity and helpers', () => {
     expect(parseSubtitleName('movie', 'movie.nl.forced.srt')).toMatchObject({ language: 'nl', forced: true });
     expect(parseSubtitleName('movie', 'movie.srt')).toMatchObject({ language: null });
     expect(parseSubtitleName('movie', 'other.en.srt')).toBeNull();
+  });
+});
+
+describe('languageName', () => {
+  it('names languages outside the short list too, and leaves what is no language as it is', () => {
+    expect(['eng', 'tam', 'tel', 'ml', 'ukr'].map(languageName)).toEqual(['English', 'Tamil', 'Telugu', 'Malayalam', 'Ukrainian']);
+    expect(['und', 'web', 'x', '1234'].map(languageName)).toEqual(['UND', 'WEB', 'X', '1234']);
+    expect(languageName(null)).toBe('Unknown');
   });
 });
