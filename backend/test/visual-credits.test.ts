@@ -3,12 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
-import { classify, creditsLeadIn, FRAME_H, FRAME_W, findCredits, frameDiff, frameStats, pictureEdge, refineStart, type FrameStats } from '../src/services/segments/visual.js';
+import { classify, creditsLeadIn, FRAME_H, FRAME_W, findCredits, frameDiff, frameStats, pictureEdge, pictureIntro, refineStart, type FrameStats } from '../src/services/segments/visual.js';
 import { chapterSegments, parseChapters } from '../src/services/segments/chapters.js';
 import { ffmpegFrameReader, ffprobeChapterReader } from '../src/services/segments/readers.js';
 import { detectEpisode, type EpisodeAudio } from '../src/services/segments/detect.js';
 import { fingerprint } from '../src/services/segments/fingerprint.js';
-import { episode, melody } from './segments-helpers.js';
+import { episode, melody, pictureFrame } from './segments-helpers.js';
 
 /** Lines of "words" (narrow strokes with gaps) in the given grey, a few rows high. */
 function writeLines(f: Uint8Array, grey: number, seed: number, lines = 6, x0 = 90, x1 = 230) {
@@ -62,6 +62,39 @@ function frame(kind: 'scene' | 'black' | 'credits' | 'night' | 'colour-card' | '
   return f;
 }
 
+/**
+ * Light paper with drawings all over it (dark pen lines), a calm patch in the middle, and moving a
+ * little per seed: the artwork that some series show their credits over. With `text`, two lines of
+ * names in the middle (or, `'aside'`, in the left part of the frame; `'bottom'`, low like subtitles).
+ */
+function artwork(seed: number, text: 'none' | 'centre' | 'aside' | 'bottom' = 'none'): Uint8Array {
+  const f = new Uint8Array(FRAME_W * FRAME_H);
+  let s = 7;
+  const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  // Paper: uneven, darker towards the edges.
+  for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) f[y * FRAME_W + x] = 205 - Math.round(Math.abs(x - 160) / 6 + Math.abs(y - 90) / 4) + Math.floor(rnd() * 16) - 8;
+  const calm = (x: number, y: number) => x > 95 && x < 225 && y > 55 && y < 125;
+  for (let k = 0; k < 400; k++) {
+    let x = rnd() * FRAME_W + seed * 2;
+    let y = rnd() * FRAME_H;
+    const a = rnd() * Math.PI;
+    const len = 8 + rnd() * 30;
+    for (let d = 0; d < len; d++, x += Math.cos(a), y += Math.sin(a)) {
+      const xi = Math.round(x) % FRAME_W;
+      const yi = Math.round(y);
+      if (yi < 0 || yi >= FRAME_H || calm(xi, yi)) continue;
+      f[yi * FRAME_W + xi] = 40;
+    }
+  }
+  if (text !== 'none') {
+    const [x0, y0] = text === 'aside' ? [20, 80] : text === 'bottom' ? [125, 150] : [125, 80];
+    for (let line = 0; line < 2; line++) {
+      for (let y = y0 + line * 9; y < y0 + line * 9 + 5; y++) for (let x = x0; x < x0 + 70; x++) if (x % 5 < 2 && (x >> 3) % 4 !== 3) f[y * FRAME_W + x] = 30;
+    }
+  }
+  return f;
+}
+
 /** Frames every `step` seconds described by [kind, seconds] parts. */
 function timeline(parts: [Parameters<typeof frame>[0], number][], step = 2): FrameStats[] {
   const out: FrameStats[] = [];
@@ -88,6 +121,19 @@ describe('recognising credits in the picture', () => {
     expect(classify(frameStats(frame('shot'), 0))).toBe('scene');
     // A busy picture has "strokes" in nearly every row: not text.
     expect(classify(frameStats(frame('scene'), 0))).toBe('scene');
+  });
+
+  it('finds names in the middle of busy artwork, but not the artwork alone, text aside or subtitles', () => {
+    expect(classify(frameStats(artwork(1), 0))).toBe('scene');
+    expect(classify(frameStats(artwork(1, 'centre'), 0))).toBe('overlay');
+    expect(frameStats(artwork(1, 'centre'), 0).centred).toBe(2);
+    expect(classify(frameStats(artwork(1, 'aside'), 0))).toBe('scene');
+    expect(classify(frameStats(artwork(1, 'bottom'), 0))).toBe('scene');
+    // Name cards over drawings that move: credits over the picture.
+    const frames: FrameStats[] = [];
+    for (let t = 0; t < 160; t += 2) frames.push(frameStats(artwork(t, t >= 100 ? 'centre' : 'none'), t));
+    expect(findCredits(frames, 160)).toMatchObject({ start: 100, end: 160, kind: 'overlay', confidence: 'medium' });
+    expect(findCredits(frames.filter((f) => f.t < 100), 100)).toBeNull();
   });
 
   it('finds credits on a coloured background', () => {
@@ -255,12 +301,50 @@ describe('choosing between sources', () => {
     expect(detectEpisode({ ...a, visual: card }, [b, c], { intro: [], credits: [] }).credits).toMatchObject({ source: 'video', start: card.start });
   }, 30_000);
 
+  it('keeps the credits music when the picture took an earlier scene for text', () => {
+    // The scene ends before the music starts: without the music, the real credits were "a scene after".
+    const scene = { start: a.duration - 85, end: a.duration - 50, postCredits: { start: a.duration - 50, end: a.duration }, confidence: 'medium' as const, kind: 'overlay' as const };
+    const d = detectEpisode({ ...a, visual: scene }, [b], { intro: [], credits: [] });
+    expect(d.credits).toMatchObject({ source: 'audio' });
+    expect(Math.abs(d.credits!.start - (a.duration - 40))).toBeLessThan(1.5);
+    expect(d.postCredits).toBeNull();
+  }, 30_000);
+
   it('finds credits in the picture even for a single episode (no audio to compare with)', () => {
     const visual = { start: 200, end: 260, postCredits: { start: 260, end: a.duration }, confidence: 'medium' as const, kind: 'overlay' as const };
     const d = detectEpisode({ ...a, visual }, [], { intro: [], credits: [] });
     expect(d.intro).toBeNull();
     expect(d.credits).toMatchObject({ start: 200, end: 260, source: 'video' });
     expect(d.postCredits).toEqual({ start: 260, end: a.duration });
+  });
+});
+
+describe('an intro by its picture', () => {
+  /** A cold open, 14 shots of 3 s that every episode has, and the story; keyframes at other moments. */
+  const opening = (id: number, cold: number, shots = 14, shotSec = 3) => {
+    const out: FrameStats[] = [];
+    for (let t = id * 0.3; t < 300; t += 1.5) {
+      const at = t - cold;
+      out.push(at >= 0 && at < shots * shotSec ? pictureFrame(5000 + Math.floor(at / shotSec), t) : pictureFrame(id * 1000 + Math.floor(t / 4), t));
+    }
+    return out;
+  };
+
+  it('finds the same series of shots at another moment in the other episodes', () => {
+    const eps = [opening(1, 60), opening(2, 95), opening(3, 20)];
+    for (const [i, cold] of [60, 95, 20].entries()) {
+      const found = pictureIntro(eps[i], eps.filter((_, j) => j !== i))!;
+      expect(Math.abs(found.start - cold)).toBeLessThanOrEqual(3);
+      expect(Math.abs(found.end - (cold + 42))).toBeLessThanOrEqual(3);
+    }
+    expect(pictureIntro(eps[0], [eps[1]])).not.toBeNull();
+  });
+
+  it('does not take a set that is always the same, or a few shared shots, for an intro', () => {
+    // One long shot (a studio, a host at a desk) and three shots.
+    expect(pictureIntro(opening(1, 60, 1, 60), [opening(2, 95, 1, 60), opening(3, 20, 1, 60)])).toBeNull();
+    expect(pictureIntro(opening(1, 60, 3, 6), [opening(2, 95, 3, 6), opening(3, 20, 3, 6)])).toBeNull();
+    expect(pictureIntro(opening(1, 60, 0), [opening(2, 95, 0)])).toBeNull();
   });
 });
 

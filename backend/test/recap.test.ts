@@ -69,6 +69,24 @@ describe('finding a recap ("previously on")', () => {
     expect(Math.abs(r!.start - 30)).toBeLessThan(1.5);
   });
 
+  it('finds a recap after a long cold open', () => {
+    const clips = [40, 150, 90, 200, 260].map((from) => cut(story1, from % 230, 6));
+    const current = episode([melody(150, 98), ...clips, melody(5, 99), INTRO, melody(700, 97), CREDITS], 10);
+    const recap = detectRecap(fingerprint(current.slice(0, 360 * SAMPLE_RATE)), 185, [{ full: fingerprint(previous), exclude: [prevIntro, prevCredits] }]);
+    expect(recap).not.toBeNull();
+    expect(Math.abs(recap!.start - 150)).toBeLessThan(1.5);
+    expect(Math.abs(recap!.end - 180)).toBeLessThan(1.5);
+  });
+
+  it('does not let a recap of very quick clips run on into the story', () => {
+    const clips = [40, 150, 90, 210, 200, 120, 230, 20, 180, 75].map((from) => cut(story1, from, 1.8));
+    const current = episode([melody(2, 90), ...clips, melody(25, 91), INTRO, melody(200, 92), CREDITS], 11);
+    const recap = detectRecap(fingerprint(current.slice(0, 360 * SAMPLE_RATE)), 45, [{ full: fingerprint(previous), exclude: [prevIntro, prevCredits] }]);
+    expect(recap).not.toBeNull();
+    expect(recap!.end).toBeLessThan(21);
+    expect(recap!.end).toBeGreaterThan(17);
+  });
+
   it('finds nothing in a new cold open, and never takes the recurring intro or credits for a recap', () => {
     const fresh = episode([melody(60, 55), INTRO, melody(200, 56), CREDITS], 7);
     expect(detectRecap(fingerprint(fresh.slice(0, 360 * SAMPLE_RATE)), 60, [{ full: fingerprint(previous), exclude: [prevIntro, prevCredits] }])).toBeNull();

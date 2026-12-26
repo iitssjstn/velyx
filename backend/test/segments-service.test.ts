@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addLibrary, createTestEnv, createUser, fakeProbe, rescan, setupAdmin, touch, type TestEnv } from './helpers.js';
-import { episode, melody, shotFrame } from './segments-helpers.js';
+import { episode, melody, pictureFrame, shotFrame } from './segments-helpers.js';
 import { SAMPLE_RATE } from '../src/services/segments/fingerprint.js';
 import type { AudioReader } from '../src/services/segments/detector.js';
 import type { FrameReader } from '../src/services/segments/readers.js';
@@ -12,9 +12,10 @@ import { playbackSegments } from '../src/services/segments/store.js';
 const INTRO_S1 = melody(30, 101);
 const INTRO_S2 = melody(25, 202);
 const CREDITS = melody(40, 303);
+const LONG_CREDITS = melody(480, 304);
 
 /** Episode layouts by file name: cold open, the season's intro, story, credits to the end. */
-const LAYOUT: Record<string, { cold: number; intro: Float32Array; seed: number }> = {
+const LAYOUT: Record<string, { cold: number; intro: Float32Array; seed: number; story?: number; credits?: Float32Array }> = {
   'S01E01.mkv': { cold: 20, intro: INTRO_S1, seed: 1 },
   'S01E02.mkv': { cold: 35, intro: INTRO_S1, seed: 2 },
   'S01E03.mkv': { cold: 10, intro: INTRO_S1, seed: 3 },
@@ -23,6 +24,13 @@ const LAYOUT: Record<string, { cold: number; intro: Float32Array; seed: number }
   'S02E03.mkv': { cold: 25, intro: INTRO_S2, seed: 6 },
   // A season of one episode, with the intro of season 1.
   'S03E01.mkv': { cold: 30, intro: INTRO_S1, seed: 7 },
+  // A theme that sounds different every episode.
+  'S04E01.mkv': { cold: 20, intro: melody(30, 401), seed: 8 },
+  'S04E02.mkv': { cold: 50, intro: melody(30, 402), seed: 9 },
+  'S04E03.mkv': { cold: 35, intro: melody(30, 403), seed: 10 },
+  // Credits of eight minutes, longer than the closing part that is read first.
+  'S05E01.mkv': { cold: 20, intro: INTRO_S1, seed: 11, story: 900, credits: LONG_CREDITS },
+  'S05E02.mkv': { cold: 40, intro: INTRO_S1, seed: 12, story: 900, credits: LONG_CREDITS },
 };
 
 const name = (file: string) => path.basename(file).replace('The.Show.', '');
@@ -31,7 +39,7 @@ function audioOf(file: string): Int16Array {
   const key = name(file);
   if (!audio.has(key)) {
     const l = LAYOUT[key];
-    audio.set(key, episode([melody(l.cold, l.seed * 10), l.intro, melody(200 - l.cold, l.seed * 10 + 1), CREDITS], l.seed));
+    audio.set(key, episode([melody(l.cold, l.seed * 10), l.intro, melody((l.story ?? 200) - l.cold, l.seed * 10 + 1), l.credits ?? CREDITS], l.seed));
   }
   return audio.get(key)!;
 }
@@ -51,7 +59,7 @@ afterEach(async () => {
   env = null;
 });
 
-async function setup(files = Object.keys(LAYOUT).filter((f) => !f.startsWith('S03')), opts: { enabled?: boolean; machineBusy?: boolean; frameReader?: FrameReader } = {}): Promise<Harness> {
+async function setup(files = Object.keys(LAYOUT).filter((f) => f < 'S03'), opts: { enabled?: boolean; machineBusy?: boolean; frameReader?: FrameReader } = {}): Promise<Harness> {
   const reads: string[] = [];
   const broken = new Set<string>();
   const reader: AudioReader = async (file, start, duration) => {
@@ -125,6 +133,33 @@ describe('intro and credits detection service', () => {
     expect(Math.abs(seg.intro.end - 60)).toBeLessThan(1.5);
     expect(seg.credits.end - seg.credits.start).toBeGreaterThan(38);
   }, 60_000);
+
+  it('finds an intro with other music every episode by the shots it shares, and places it with more frames', async () => {
+    const reader: FrameReader = async (file, start, duration, mode) => {
+      const l = LAYOUT[name(file)];
+      const out = [];
+      for (let t = start + l.seed * 0.03; t < Math.min(start + duration, 200); t += mode === 'keyframes' ? 1.5 : 0.5) {
+        const at = t - l.cold;
+        out.push(at >= 0 && at < 30 ? pictureFrame(5000 + Math.floor(at / 3), t) : pictureFrame(l.seed * 1000 + Math.floor(t / 4), t));
+      }
+      return out;
+    };
+    const h = await setup(['S04E01.mkv', 'S04E02.mkv', 'S04E03.mkv'], { frameReader: reader });
+    for (const [n, cold] of [[1, 20], [2, 50], [3, 35]] as const) {
+      const seg = (await h.env.app.inject({ method: 'GET', url: `/api/episodes/${episodeId(h.env, 4, n)}`, headers: { cookie: h.admin } })).json().segments;
+      expect(Math.abs(seg.intro.start - cold)).toBeLessThan(1.5);
+      expect(Math.abs(seg.intro.end - (cold + 30))).toBeLessThan(1.5);
+    }
+  }, 60_000);
+
+  it('reads further back when the credits already play where the closing part starts', async () => {
+    const h = await setup(['S05E01.mkv', 'S05E02.mkv']);
+    for (const n of [1, 2]) {
+      const seg = (await h.env.app.inject({ method: 'GET', url: `/api/episodes/${episodeId(h.env, 5, n)}`, headers: { cookie: h.admin } })).json().segments;
+      expect(Math.abs(seg.credits.start - 930)).toBeLessThan(1.5);
+      expect(Math.abs(seg.credits.end - 1410)).toBeLessThan(1.5);
+    }
+  }, 120_000);
 
   it('never analyses the same episode twice, but does when its file changes', async () => {
     const h = await setup(['S01E01.mkv', 'S01E02.mkv', 'S01E03.mkv']);
