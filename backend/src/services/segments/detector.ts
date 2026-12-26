@@ -138,7 +138,7 @@ const MAX_REFERENCES = 3;
 /** Format of the stored fingerprints (bump when the fingerprint itself changes). */
 const FINGERPRINT_VERSION = 1;
 /** How credits are found in the picture (bump to look again without reading the audio again). */
-const EXTRAS_VERSION = 2;
+const EXTRAS_VERSION = 3;
 /** Seconds of picture read on either side of an intro edge to place it by the picture. */
 const EDGE_WINDOW_SEC = 6;
 /** Other episodes whose picture an intro edge is compared with. */
@@ -882,7 +882,8 @@ export class SegmentDetector {
   /** Chapters and credits in the picture: what the file shows besides its audio. */
   private async readExtras(f: EpisodeFile, tailStart: number) {
     const chapters = this.readers.chapters ? chapterSegments(await this.readers.chapters(f.path).catch(() => []), f.duration) : null;
-    const visual = await this.readVisualCredits(f, tailStart);
+    // Episodes too may open their credits with names over artwork before the plain cards roll.
+    const visual = await this.readVisualCredits(f, tailStart, true);
     return { v: EXTRAS_VERSION, chapters, visual };
   }
 
@@ -895,8 +896,8 @@ export class SegmentDetector {
   /**
    * Credits in the picture: keyframes of the closing minutes first (cheap), then every half second
    * around the start that was found, to place it precisely. Problems with the video (an unusual
-   * codec, no video track) only mean this source is not used. `leadIn` (movies): a styled opening
-   * of the credits before the plain cards counts too.
+   * codec, no video track) only mean this source is not used. `leadIn`: a styled opening of the
+   * credits before the plain cards counts too.
    */
   private async readVisualCredits(f: { path: string; duration: number }, from: number, leadIn = false) {
     if (!this.readers.frames || !(this.hooks.video?.() ?? true)) return null;

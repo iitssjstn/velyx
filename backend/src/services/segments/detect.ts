@@ -14,7 +14,7 @@ import { detectRecap, type RecapSource } from './recap.js';
  */
 
 /** Bumped whenever the algorithm changes, so older automatic results are redone. */
-export const DETECTION_VERSION = 6;
+export const DETECTION_VERSION = 7;
 
 export type Confidence = 'high' | 'medium' | 'low';
 

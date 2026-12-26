@@ -31,6 +31,8 @@ export interface FrameStats {
   /** Rows with many narrow strokes (letters), and how many separate lines of text they form. */
   strokeRows: number;
   lines: number;
+  /** Lines of text in a centred block on a calm strip of the background, while the rest of the picture may be busy (names over artwork). */
+  centred: number;
   /** Mean grey of an 8×8 grid over the frame, to compare two frames. */
   grid: number[];
 }
@@ -45,6 +47,15 @@ const STROKE = 50;
 const STROKE_REACH = 3;
 const STROKES_PER_ROW = 6;
 const GRID = 8;
+/** Centred text: the block's middle this close to the middle of the frame (share of the width). */
+const CENTRE_SLACK = 0.06;
+/** Rows above and below a centred block that must be free of ink across its width (and a little beyond). */
+const CALM_ROWS = 6;
+const CALM_MARGIN = 8;
+/** A calm row may hold this many stray ink pixels (the edge of a letter, a speck). */
+const CALM_INK = 2;
+/** Ink this close together on a row belongs to the same text (letters and the spaces between words). */
+const CLUSTER_GAP = 12;
 
 export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H): FrameStats {
   let sum = 0;
@@ -128,6 +139,7 @@ export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H
     y = end + 1;
   }
   const n = w * h;
+  const centred = centredText(gray, w, h);
   return {
     t,
     mean: sum / n,
@@ -138,8 +150,125 @@ export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H
     contrast: contrast / n,
     strokeRows,
     lines: strokeRows && inLines / strokeRows >= 0.7 ? lines : 0,
+    centred,
     grid: Array.from(cells, (c, i) => Math.round(c / Math.max(1, cellCount[i]))),
   };
+}
+
+/**
+ * Lines of text in the middle of the frame, standing on a calm strip of the background: the name
+ * cards of credits laid over artwork or a moving picture (a busy frame otherwise). Looks only at
+ * the middle of the frame: rows with ink (pixels clearly lighter or darker than the background there)
+ * form lines 2 to 16 rows high with narrow strokes in them; lines close together form a block,
+ * which must be centred, not too wide, not at the very bottom (subtitles) and have no ink right
+ * above and below it. Returns the number of lines in the best such block, 0 when there is none.
+ */
+function centredText(gray: Uint8Array, w: number, h: number): number {
+  const x0 = Math.round(w * 0.2);
+  const x1 = Math.round(w * 0.8);
+  // The background behind the names: the most common grey in the middle of the frame (the edges may be all drawings).
+  const hist = new Uint32Array(32);
+  for (let y = Math.round(h * 0.2); y < Math.round(h * 0.8); y++) for (let x = x0; x < x1; x++) hist[gray[y * w + x] >> 3]++;
+  const around = (b: number) => hist[b] + (b > 0 ? hist[b - 1] : 0) + (b < 31 ? hist[b + 1] : 0);
+  let common = 0;
+  for (let b = 1; b < 32; b++) if (around(b) > around(common)) common = b;
+  const bg = common * 8 + 4;
+  const ink = (y: number, from: number, to: number) => {
+    let n = 0;
+    const row = y * w;
+    for (let x = Math.max(0, from); x <= Math.min(w - 1, to); x++) if (Math.abs(gray[row + x] - bg) > CONTRAST) n++;
+    return n;
+  };
+  // Separate pieces of ink in a row: letters give many, a solid shape few.
+  const pieces = (y: number, from: number, to: number) => {
+    let n = 0;
+    let was = false;
+    const row = y * w;
+    for (let x = Math.max(0, from); x <= Math.min(w - 1, to); x++) {
+      const off = Math.abs(gray[row + x] - bg) > CONTRAST;
+      if (off && !was) n++;
+      was = off;
+    }
+    return n;
+  };
+  // Runs of rows with ink in the middle of the frame, with where that ink lies: per row the ink
+  // nearest the middle, grown sideways while more ink follows within a short gap (letters and the
+  // spaces between words), so drawings further out on the same rows are left out.
+  const runs: { y0: number; y1: number; xMin: number; xMax: number; pieces: number; ink: number }[] = [];
+  let cur: (typeof runs)[number] | null = null;
+  let gap = 0;
+  const mid = Math.round(w / 2);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const isInk = (x: number) => Math.abs(gray[row + x] - bg) > CONTRAST;
+    let seed = -1;
+    for (let d = 0; d <= mid - x0 && seed < 0; d++) {
+      if (isInk(mid - d)) seed = mid - d;
+      else if (mid + d < x1 && isInk(mid + d)) seed = mid + d;
+    }
+    let xMin = seed;
+    let xMax = seed;
+    let n = 0;
+    if (seed >= 0) {
+      for (let x = seed, last = seed; x >= 0 && last - x <= CLUSTER_GAP; x--) if (isInk(x)) last = xMin = x;
+      for (let x = seed, last = seed; x < w && x - last <= CLUSTER_GAP; x++) if (isInk(x)) last = xMax = x;
+      for (let x = xMin; x <= xMax; x++) if (isInk(x)) n++;
+    }
+    if (n >= 3) {
+      // Ink somewhere else than the rows above is something new (a drawing beside the names).
+      if (cur && (xMin > cur.xMax || xMax < cur.xMin)) {
+        runs.push(cur);
+        cur = null;
+      }
+      if (!cur) cur = { y0: y, y1: y, xMin, xMax, pieces: 0, ink: 0 };
+      cur.y1 = y;
+      cur.xMin = Math.min(cur.xMin, xMin);
+      cur.xMax = Math.max(cur.xMax, xMax);
+      cur.ink += n;
+      gap = 0;
+    } else if (cur && ++gap > 1) {
+      runs.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) runs.push(cur);
+  // Lines of text: a few rows high, not touching the edge of the middle (part of something bigger), broken up into letters.
+  const lines = runs.filter((r) => {
+    const height = r.y1 - r.y0 + 1;
+    if (height < 2 || height > 16 || r.xMin <= x0 + 2 || r.xMax >= x1 - 3) return false;
+    for (let y = r.y0; y <= r.y1; y++) r.pieces += pieces(y, r.xMin, r.xMax);
+    const box = height * (r.xMax - r.xMin + 1);
+    return r.pieces >= 3 * height && r.ink / box >= 0.05 && r.ink / box <= 0.5;
+  });
+  let best = 0;
+  for (let i = 0; i < lines.length; ) {
+    // Lines close together and lined up on the same middle form one block.
+    let j = i;
+    let xMin = lines[i].xMin;
+    let xMax = lines[i].xMax;
+    while (j + 1 < lines.length && lines[j + 1].y0 - lines[j].y1 <= 10 && Math.abs((lines[j + 1].xMin + lines[j + 1].xMax) / 2 - (xMin + xMax) / 2) <= w * CENTRE_SLACK) {
+      j++;
+      xMin = Math.min(xMin, lines[j].xMin);
+      xMax = Math.max(xMax, lines[j].xMax);
+    }
+    const y0 = lines[i].y0;
+    const y1 = lines[j].y1;
+    const width = xMax - xMin + 1;
+    const middle = (y0 + y1) / 2;
+    const centred = Math.abs((xMin + xMax) / 2 - w / 2) <= w * CENTRE_SLACK;
+    let calm = y0 - CALM_ROWS >= 0 && y1 + CALM_ROWS < h;
+    for (let k = 1; calm && k <= CALM_ROWS; k++) {
+      if (ink(y0 - k, xMin - CALM_MARGIN, xMax + CALM_MARGIN) > CALM_INK || ink(y1 + k, xMin - CALM_MARGIN, xMax + CALM_MARGIN) > CALM_INK) calm = false;
+    }
+    // Rows inside the block between its lines may hold nothing else either.
+    for (let y = y0; calm && y <= y1; y++) {
+      if (lines.slice(i, j + 1).some((l) => y >= l.y0 && y <= l.y1)) continue;
+      if (ink(y, xMin - CALM_MARGIN, xMax + CALM_MARGIN) > CALM_INK) calm = false;
+    }
+    if (centred && calm && width >= w * 0.08 && width <= w * 0.6 && middle >= h * 0.12 && middle <= h * 0.8) best = Math.max(best, j - i + 1);
+    i = j + 1;
+  }
+  return best;
 }
 
 export function classify(s: FrameStats): FrameKind {
@@ -148,6 +277,8 @@ export function classify(s: FrameStats): FrameKind {
   if (s.even >= 0.72 && s.contrast >= 0.002 && s.contrast <= 0.25 && s.textRows >= 3) return 'credits';
   // A few lines of narrow strokes over the picture; a busy picture has strokes in nearly every row.
   if (s.lines >= 2 && s.strokeRows >= 4 && s.strokeRows <= FRAME_H * 0.3) return 'overlay';
+  // Name cards in the middle of a busy picture (credits over artwork or moving drawings).
+  if (s.centred >= 1) return 'overlay';
   return 'scene';
 }
 

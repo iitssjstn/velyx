@@ -62,6 +62,39 @@ function frame(kind: 'scene' | 'black' | 'credits' | 'night' | 'colour-card' | '
   return f;
 }
 
+/**
+ * Light paper with drawings all over it (dark pen lines), a calm patch in the middle, and moving a
+ * little per seed: the artwork that some series show their credits over. With `text`, two lines of
+ * names in the middle (or, `'aside'`, in the left part of the frame; `'bottom'`, low like subtitles).
+ */
+function artwork(seed: number, text: 'none' | 'centre' | 'aside' | 'bottom' = 'none'): Uint8Array {
+  const f = new Uint8Array(FRAME_W * FRAME_H);
+  let s = 7;
+  const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  // Paper: uneven, darker towards the edges.
+  for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) f[y * FRAME_W + x] = 205 - Math.round(Math.abs(x - 160) / 6 + Math.abs(y - 90) / 4) + Math.floor(rnd() * 16) - 8;
+  const calm = (x: number, y: number) => x > 95 && x < 225 && y > 55 && y < 125;
+  for (let k = 0; k < 400; k++) {
+    let x = rnd() * FRAME_W + seed * 2;
+    let y = rnd() * FRAME_H;
+    const a = rnd() * Math.PI;
+    const len = 8 + rnd() * 30;
+    for (let d = 0; d < len; d++, x += Math.cos(a), y += Math.sin(a)) {
+      const xi = Math.round(x) % FRAME_W;
+      const yi = Math.round(y);
+      if (yi < 0 || yi >= FRAME_H || calm(xi, yi)) continue;
+      f[yi * FRAME_W + xi] = 40;
+    }
+  }
+  if (text !== 'none') {
+    const [x0, y0] = text === 'aside' ? [20, 80] : text === 'bottom' ? [125, 150] : [125, 80];
+    for (let line = 0; line < 2; line++) {
+      for (let y = y0 + line * 9; y < y0 + line * 9 + 5; y++) for (let x = x0; x < x0 + 70; x++) if (x % 5 < 2 && (x >> 3) % 4 !== 3) f[y * FRAME_W + x] = 30;
+    }
+  }
+  return f;
+}
+
 /** Frames every `step` seconds described by [kind, seconds] parts. */
 function timeline(parts: [Parameters<typeof frame>[0], number][], step = 2): FrameStats[] {
   const out: FrameStats[] = [];
@@ -88,6 +121,19 @@ describe('recognising credits in the picture', () => {
     expect(classify(frameStats(frame('shot'), 0))).toBe('scene');
     // A busy picture has "strokes" in nearly every row: not text.
     expect(classify(frameStats(frame('scene'), 0))).toBe('scene');
+  });
+
+  it('finds names in the middle of busy artwork, but not the artwork alone, text aside or subtitles', () => {
+    expect(classify(frameStats(artwork(1), 0))).toBe('scene');
+    expect(classify(frameStats(artwork(1, 'centre'), 0))).toBe('overlay');
+    expect(frameStats(artwork(1, 'centre'), 0).centred).toBe(2);
+    expect(classify(frameStats(artwork(1, 'aside'), 0))).toBe('scene');
+    expect(classify(frameStats(artwork(1, 'bottom'), 0))).toBe('scene');
+    // Name cards over drawings that move: credits over the picture.
+    const frames: FrameStats[] = [];
+    for (let t = 0; t < 160; t += 2) frames.push(frameStats(artwork(t, t >= 100 ? 'centre' : 'none'), t));
+    expect(findCredits(frames, 160)).toMatchObject({ start: 100, end: 160, kind: 'overlay', confidence: 'medium' });
+    expect(findCredits(frames.filter((f) => f.t < 100), 100)).toBeNull();
   });
 
   it('finds credits on a coloured background', () => {
