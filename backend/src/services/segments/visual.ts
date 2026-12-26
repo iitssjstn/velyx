@@ -31,8 +31,12 @@ export interface FrameStats {
   /** Rows with many narrow strokes (letters), and how many separate lines of text they form. */
   strokeRows: number;
   lines: number;
+  /** Rows with at least a few letter-like strokes, small or big: a dim scene on an even background has none. */
+  letterRows: number;
   /** Lines of text in a centred block on a calm strip of the background, while the rest of the picture may be busy (names over artwork). */
   centred: number;
+  /** Rows of light lettering in one shade on an otherwise soft picture (clouds, silhouettes, a gradient), 0 when the picture is no title card. */
+  lettering: number;
   /** Mean grey of an 8×8 grid over the frame, to compare two frames. */
   grid: number[];
 }
@@ -56,6 +60,19 @@ const CALM_MARGIN = 8;
 const CALM_INK = 2;
 /** Ink this close together on a row belongs to the same text (letters and the spaces between words). */
 const CLUSTER_GAP = 12;
+/** Lettering: how far to look beside a pixel for its background (small letters, big letters), and how much lighter it must be. */
+const LETTER_REACH = [3, 6];
+const LETTER_LIGHTER = 40;
+const LETTER_ROWS = 4;
+/** A card must hold at least this many rows with this many strokes. */
+const CARD_LETTER_ROWS = 5;
+const CARD_STROKES = 6;
+/** Text comes in one shade: most lettering pixels lie within this range. */
+const LETTER_SPREAD = 80;
+/** On a title card this share of the rows holds (almost) no sharp edges at all. */
+const SOFT_EDGE = 30;
+const SOFT_ROW_EDGES = 2;
+const SOFT_ROWS = 0.3;
 
 export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H): FrameStats {
   let sum = 0;
@@ -92,6 +109,7 @@ export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H
   let contrast = 0;
   let textRows = 0;
   let strokeRows = 0;
+  let letterRows = 0;
   const strokeRow = new Uint8Array(h);
   for (let y = 0; y < h; y++) {
     const row = y * w;
@@ -114,6 +132,7 @@ export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H
       }
     }
     if (transitions >= TEXT_TRANSITIONS) textRows++;
+    if (LETTER_REACH.some((reach) => strokesIn(gray, row, w, reach) >= CARD_STROKES)) letterRows++;
     if (strokes >= STROKES_PER_ROW) {
       strokeRows++;
       strokeRow[y] = 1;
@@ -149,10 +168,68 @@ export function frameStats(gray: Uint8Array, t: number, w = FRAME_W, h = FRAME_H
     even: bestCount / n,
     contrast: contrast / n,
     strokeRows,
+    letterRows,
     lines: strokeRows && inLines / strokeRows >= 0.7 ? lines : 0,
     centred,
+    lettering: letteringRows(gray, w, h),
     grid: Array.from(cells, (c, i) => Math.round(c / Math.max(1, cellCount[i]))),
   };
+}
+
+/** Narrow strokes (letters) in one row: pixels lighter, or darker, than the picture `reach` to both sides. */
+function strokesIn(gray: Uint8Array, row: number, w: number, reach: number): number {
+  let n = 0;
+  let was = false;
+  for (let i = row + reach; i < row + w - reach; i++) {
+    const l = gray[i - reach];
+    const r = gray[i + reach];
+    const peak = gray[i] - Math.max(l, r) > LETTER_LIGHTER || Math.min(l, r) - gray[i] > LETTER_LIGHTER;
+    if (peak && !was) n++;
+    was = peak;
+  }
+  return n;
+}
+
+/**
+ * Light text on a soft background that is not even: a title card over clouds, silhouettes or a
+ * gradient. Such a card has rows of narrow strokes in one shade and many rows without any sharp
+ * edge; a scene with people or furniture has edges everywhere and strokes in every shade.
+ */
+function letteringRows(gray: Uint8Array, w: number, h: number): number {
+  let soft = 0;
+  for (let y = 0; y < h; y++) {
+    let edges = 0;
+    for (let i = y * w + 3; i < (y + 1) * w && edges <= SOFT_ROW_EDGES; i++) if (Math.abs(gray[i] - gray[i - 3]) > SOFT_EDGE) edges++;
+    if (edges <= SOFT_ROW_EDGES) soft++;
+  }
+  if (soft < h * SOFT_ROWS) return 0;
+  for (const reach of LETTER_REACH) {
+    let rows = 0;
+    let total = 0;
+    const shades = new Uint32Array(256);
+    for (let y = 0; y < h; y++) {
+      let strokes = 0;
+      let inStroke = false;
+      for (let i = y * w + reach; i < (y + 1) * w - reach; i++) {
+        const peak = gray[i] - Math.max(gray[i - reach], gray[i + reach]) > LETTER_LIGHTER;
+        if (peak) {
+          shades[gray[i]]++;
+          total++;
+          if (!inStroke) strokes++;
+        }
+        inStroke = peak;
+      }
+      if (strokes >= STROKES_PER_ROW) rows++;
+    }
+    if (rows < LETTER_ROWS) continue;
+    const shade = (share: number) => {
+      let n = 0;
+      for (let v = 0; v < 256; v++) if ((n += shades[v]) >= total * share) return v;
+      return 255;
+    };
+    if (shade(0.8) - shade(0.2) <= LETTER_SPREAD) return rows;
+  }
+  return 0;
 }
 
 /**
@@ -274,9 +351,11 @@ function centredText(gray: Uint8Array, w: number, h: number): number {
 export function classify(s: FrameStats): FrameKind {
   if (s.mean < 20 && s.bright < 0.002) return 'black';
   // An even background with a little content arranged in lines: text on a card (any colour).
-  if (s.even >= 0.72 && s.contrast >= 0.002 && s.contrast <= 0.25 && s.textRows >= 3) return 'credits';
+  if (s.even >= 0.72 && s.contrast >= 0.002 && s.contrast <= 0.25 && s.textRows >= 3 && s.letterRows >= CARD_LETTER_ROWS) return 'credits';
   // A few lines of narrow strokes over the picture; a busy picture has strokes in nearly every row.
   if (s.lines >= 2 && s.strokeRows >= 4 && s.strokeRows <= FRAME_H * 0.3) return 'overlay';
+  // Light text on a soft background that is not even (clouds, silhouettes).
+  if (s.lettering > 0) return 'overlay';
   // Name cards in the middle of a busy picture (credits over artwork or moving drawings).
   if (s.centred >= 1) return 'overlay';
   return 'scene';
@@ -313,13 +392,22 @@ const MAX_FADE_SEC = 5;
 export function findCredits(frames: FrameStats[], duration: number): VisualCredits | null {
   if (frames.length < 3) return null;
   const kinds = frames.map(classify);
-  // Cards first: the clearest sign. Only without them, text over the picture.
-  return creditsOf(frames, kinds.map((k) => (k === 'overlay' ? 'scene' : k)), duration, 'card') ?? creditsOf(frames, kinds.map((k) => (k === 'overlay' ? 'credits' : k)), duration, 'overlay');
+  // Cards first: the clearest sign. Only without them, or when they are doubtful and text follows
+  // up to the end of the file, text over the picture.
+  const cards = creditsOf(frames, kinds.map((k) => (k === 'overlay' ? 'scene' : k)), duration, 'card');
+  if (cards && (cards.confidence === 'high' || !cards.postCredits)) return cards;
+  const overlay = creditsOf(frames, kinds.map((k) => (k === 'overlay' ? 'credits' : k)), duration, 'overlay');
+  if (!cards) return overlay;
+  return overlay && !overlay.postCredits && overlay.start >= cards.end - MAX_INTERRUPTION_SEC ? overlay : cards;
 }
 
 /** Credits over the picture must run longer and be text most of the time. */
 const OVERLAY_MIN_SEC = 30;
 const OVERLAY_SHARE = 0.7;
+/** Text over the picture with more story than this after it is no end credits (a sign, a busy set). */
+const OVERLAY_MAX_AFTER_SEC = 60;
+/** Mostly title cards on a soft background: as clear as plain cards, so they may be as short. */
+const LETTERING_SHARE = 0.5;
 
 function creditsOf(frames: FrameStats[], kinds: FrameKind[], duration: number, kind: VisualCredits['kind']): VisualCredits | null {
   const step = (i: number) => (i + 1 < frames.length ? frames[i + 1].t - frames[i].t : Math.max(0.5, duration - frames[i].t));
@@ -361,7 +449,11 @@ function creditsOf(frames: FrameStats[], kinds: FrameKind[], duration: number, k
     const creditFrames = block.credits;
     const share = creditFrames / (block.to - from + 1);
     if (end - start < MIN_CREDITS_SEC || creditFrames < 4 || share < 0.5) continue;
-    if (kind === 'overlay' && (end - start < OVERLAY_MIN_SEC || share < OVERLAY_SHARE)) continue;
+    if (kind === 'overlay') {
+      const lettered = frames.filter((f, i) => i >= from && i <= block.to && kinds[i] === 'credits' && f.lettering > 0).length;
+      if (lettered < creditFrames * LETTERING_SHARE && (end - start < OVERLAY_MIN_SEC || share < OVERLAY_SHARE)) continue;
+      if (duration - end > OVERLAY_MAX_AFTER_SEC) continue;
+    }
     const confidence = kind === 'card' && end - start >= 30 && share >= 0.7 ? 'high' : 'medium';
     // Real content after the credits is a scene; a few seconds of logos or black are not.
     const after = frames.filter((_, i) => i > block.to && kinds[i] === 'scene');
@@ -437,6 +529,127 @@ const MAX_SHIFT_SEC = 4;
 const SHIFT_STEP_SEC = 0.25;
 /** The picture may move the edge this far beyond the audio (skipping more); never further. */
 export const EDGE_GROW_SEC = 3;
+/** Two frames show the same shot from this correlation of their coarse pictures, and another shot below the second. */
+const SAME_SHOT = 0.9;
+const OTHER_SHOT = 0.7;
+/** Coarse pictures with less spread than this (black, a fade, a plain card) say nothing. */
+const FLAT_SPREAD = 5;
+const PICTURE_INTRO_MIN = 10;
+const PICTURE_INTRO_MAX = 200;
+/** Seconds without a matching frame inside a shared opening, and the share of its frames that must match. */
+const PICTURE_GAP = 8;
+const PICTURE_SHARE = 0.4;
+/** Different shots in the same order: with several episodes that agree, or with only one to compare with. */
+const SHOTS_AGREED = 5;
+const SHOTS_ALONE = 8;
+/** Shots of a title sequence follow quickly; a set or a news desk stays the same for minutes. */
+const SHOT_SEC = 10;
+const PICTURE_AGREE_SEC = 4;
+
+/** The coarse picture without its brightness and contrast: those differ between encodes of one show. */
+function signature(f: FrameStats): Float32Array | null {
+  const n = f.grid.length;
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += f.grid[i] / n;
+  let square = 0;
+  for (let i = 0; i < n; i++) square += (f.grid[i] - mean) ** 2 / n;
+  const spread = Math.sqrt(square);
+  return spread < FLAT_SPREAD ? null : Float32Array.from(f.grid, (v) => (v - mean) / spread);
+}
+
+function correlation(a: Float32Array, b: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+  return sum / a.length;
+}
+
+interface SharedShots {
+  start: number;
+  end: number;
+  shots: number;
+}
+
+/** The longest series of shots that follow each other at the same pace in both openings (keyframes). */
+export function sharedShots(own: FrameStats[], peer: FrameStats[]): SharedShots | null {
+  const mine = own.map((f) => ({ t: f.t, s: signature(f) }));
+  const theirs = peer.map((f) => ({ t: f.t, s: signature(f) }));
+  // How far apart the same pictures are in the two episodes: only shifts several shots agree on.
+  const votes = new Map<number, number>();
+  let previous: Float32Array | null = null;
+  for (const a of mine) {
+    if (!a.s || (previous && correlation(previous, a.s) >= OTHER_SHOT)) continue;
+    previous = a.s;
+    const seen = new Set<number>();
+    for (const b of theirs) if (b.s && correlation(a.s, b.s) >= SAME_SHOT) seen.add(Math.round(b.t - a.t));
+    for (const d of seen) votes.set(d, (votes.get(d) ?? 0) + 1);
+  }
+  let best: SharedShots | null = null;
+  for (const [d] of votes) {
+    if ((votes.get(d - 1) ?? 0) + votes.get(d)! + (votes.get(d + 1) ?? 0) < SHOTS_AGREED) continue;
+    for (const shift of [d - 0.5, d, d + 0.5]) {
+      const found = shotsAt(mine, theirs, shift);
+      if (found && (!best || found.shots > best.shots || (found.shots === best.shots && found.end - found.start > best.end - best.start))) best = found;
+    }
+  }
+  return best;
+}
+
+type Signed = { t: number; s: Float32Array | null };
+
+function shotsAt(mine: Signed[], theirs: Signed[], shift: number): SharedShots | null {
+  let best: SharedShots | null = null;
+  let run: (SharedShots & { hits: number; compared: number; missed: number; last: Float32Array }) | null = null;
+  const close = () => {
+    if (run && run.hits >= (run.compared - run.missed) * PICTURE_SHARE && run.end - run.start >= PICTURE_INTRO_MIN && run.end - run.start <= PICTURE_INTRO_MAX && run.shots >= SHOTS_AGREED && run.shots >= (run.end - run.start) / SHOT_SEC && (!best || run.shots > best.shots)) best = { start: run.start, end: run.end, shots: run.shots };
+    run = null;
+  };
+  let from = 0;
+  for (const a of mine) {
+    // Keyframes of the two files do not fall on the same moments: any within a second counts.
+    while (from < theirs.length && theirs[from].t < a.t + shift - 1) from++;
+    if (run && a.t - run.end > PICTURE_GAP) close();
+    if (!a.s) continue;
+    let compared = false;
+    let same = false;
+    for (let j = from; j < theirs.length && theirs[j].t <= a.t + shift + 1 && !same; j++) {
+      compared = true;
+      const other = theirs[j].s;
+      same = !!other && correlation(a.s, other) >= SAME_SHOT;
+    }
+    if (!compared) continue;
+    if (same) {
+      if (!run) run = { start: a.t, end: a.t, shots: 1, hits: 1, compared: 1, missed: 0, last: a.s };
+      else {
+        if (correlation(run.last, a.s) < OTHER_SHOT) run.shots++;
+        run.last = a.s;
+        run.end = a.t;
+        run.hits++;
+        run.compared++;
+        run.missed = 0;
+      }
+    } else if (run) {
+      run.compared++;
+      run.missed++;
+    }
+  }
+  close();
+  return best;
+}
+
+/**
+ * An intro recognised by its picture, for a theme that sounds different every episode: the same
+ * series of shots in the openings of other episodes. Two episodes that agree are enough; with one
+ * other episode to look at, it takes more shots.
+ */
+export function pictureIntro(own: FrameStats[], peers: FrameStats[][]): { start: number; end: number } | null {
+  const found = peers.map((p) => sharedShots(own, p)).filter((x) => x !== null);
+  for (const f of [...found].sort((a, b) => b.shots - a.shots)) {
+    const same = found.filter((o) => Math.abs(o.start - f.start) <= PICTURE_AGREE_SEC && Math.abs(o.end - f.end) <= PICTURE_AGREE_SEC);
+    if (same.length >= 2 || f.shots >= SHOTS_ALONE) return { start: round(f.start), end: round(f.end) };
+  }
+  return null;
+}
+
 /** At least this many matching frames that are not black: black looks the same everywhere. */
 const MIN_MATCHING = 3;
 /** Frames taken as surely inside the intro, this far from the edge the audio gave (the first that works). */

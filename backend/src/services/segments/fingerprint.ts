@@ -170,6 +170,14 @@ export interface MatchOptions {
  * bit operations: well under a second for ten minutes against ten minutes.
  */
 export function longestCommonSegment(a: Fingerprint, b: Fingerprint, opts: MatchOptions): CommonSegment | null {
+  return commonSegments(a, b, opts, 1)[0] ?? null;
+}
+
+/**
+ * The stretches of similar audio in two fingerprints, the longest first; none of them overlaps a
+ * longer one (in either fingerprint). At most `limit`.
+ */
+export function commonSegments(a: Fingerprint, b: Fingerprint, opts: MatchOptions, limit: number): CommonSegment[] {
   const A = a.words;
   const B = b.words;
   const maxMean = opts.maxMeanBits ?? 13;
@@ -177,8 +185,7 @@ export function longestCommonSegment(a: Fingerprint, b: Fingerprint, opts: Match
   const maxGap = opts.maxGap ?? 11;
   const maxFrames = opts.maxFrames ?? Number.POSITIVE_INFINITY;
   const errs = new Uint8Array(Math.max(A.length, B.length));
-  let best: CommonSegment | null = null;
-  let bestLen = 0;
+  const found: CommonSegment[] = [];
   for (let d = -(B.length - 1); d < A.length; d++) {
     // Align A[i] with B[i - d].
     const iStart = Math.max(0, d);
@@ -197,9 +204,8 @@ export function longestCommonSegment(a: Fingerprint, b: Fingerprint, opts: Match
     const close = () => {
       if (runStart >= 0) {
         const len = lastMatch + 1 - runStart;
-        if (len >= opts.minFrames && len <= maxFrames && len > bestLen && hits / len >= 0.6) {
-          bestLen = len;
-          best = { aStart: iStart + runStart, aEnd: iStart + lastMatch + 1, bStart: iStart + runStart - d, bEnd: iStart + lastMatch + 1 - d, ratio: hits / len };
+        if (len >= opts.minFrames && len <= maxFrames && hits / len >= 0.6) {
+          found.push({ aStart: iStart + runStart, aEnd: iStart + lastMatch + 1, bStart: iStart + runStart - d, bEnd: iStart + lastMatch + 1 - d, ratio: hits / len });
         }
       }
       runStart = -1;
@@ -233,7 +239,12 @@ export function longestCommonSegment(a: Fingerprint, b: Fingerprint, opts: Match
     }
     close();
   }
-  return best ? refineEdges(A, B, best) : null;
+  const kept: CommonSegment[] = [];
+  for (const s of found.sort((x, y) => y.aEnd - y.aStart - (x.aEnd - x.aStart))) {
+    if (kept.length >= limit) break;
+    if (kept.every((k) => (s.aStart >= k.aEnd || s.aEnd <= k.aStart) && (s.bStart >= k.bEnd || s.bEnd <= k.bStart))) kept.push(s);
+  }
+  return kept.map((s) => refineEdges(A, B, s));
 }
 
 /**
@@ -280,7 +291,7 @@ export interface Fragment {
  * window counts when its mean bit difference is well below that of unrelated audio. Neighbouring
  * windows found at the same offset are joined into one fragment.
  */
-export function matchFragments(query: Fingerprint, ref: Fingerprint, opts: { window?: number; step?: number; maxMeanBits?: number; minWindows?: number; skip?: (refFrame: number) => boolean } = {}): Fragment[] {
+export function matchFragments(query: Fingerprint, ref: Fingerprint, opts: { window?: number; step?: number; maxMeanBits?: number; minWindows?: number; trim?: boolean; skip?: (refFrame: number) => boolean } = {}): Fragment[] {
   const Q = query.words;
   const R = ref.words;
   const W = opts.window ?? 22;
@@ -320,8 +331,33 @@ export function matchFragments(query: Fingerprint, ref: Fingerprint, opts: { win
   // Join windows that continue at the same offset (within two frames).
   const out: Fragment[] = [];
   let run: { start: number; end: number; refStart: number; offset: number; windows: number } | null = null;
+  // Windows are about 2 s: the first and last one reach past the clip. With `trim`, frame by frame the edges are
+  // where the sound stops being the same (unrelated audio differs in 16 bits).
+  const limit = Math.min(15, maxMean + 3.5);
+  const gain = (f: number, offset: number) => {
+    const x = Q[f] ?? 0;
+    const y = R[f + offset] ?? 0;
+    return x === 0 || y === 0 ? 0 : limit - popcount((x ^ y) >>> 0);
+  };
   const close = () => {
-    if (run && run.windows >= minWindows) out.push({ start: run.start, end: run.end, refStart: run.refStart });
+    if (run && run.windows >= minWindows && !opts.trim) out.push({ start: run.start, end: run.end, refStart: run.refStart });
+    else if (run && run.windows >= minWindows) {
+      const { start, end, offset } = run;
+      const middle = Math.floor((start + end) / 2);
+      const edge = (dir: 1 | -1) => {
+        let at = middle;
+        let sum = 0;
+        let best = 0;
+        for (let f = dir > 0 ? middle : middle - 1; f >= start && f < end; f += dir) {
+          sum += gain(f, offset);
+          if (sum > best) [best, at] = [sum, dir > 0 ? f + 1 : f];
+        }
+        return at;
+      };
+      const from = edge(-1);
+      const to = edge(1);
+      if (to > from) out.push({ start: from, end: to, refStart: from + offset });
+    }
     run = null;
   };
   for (const f of found) {

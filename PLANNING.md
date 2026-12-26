@@ -14,19 +14,28 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
-- **Versie 0.20.61** (26 dec, branch `claude/project-thread-ndxd2p`; PR op verzoek van de eigenaar, "Ja, maak de PR"):
-  aftiteling op een lichte achtergrond met bewegende tekeningen. Eigenaar (26 dec, screenshot van een aflevering met namen in
-  het midden op licht papier): "het is belicht en bewegende beelden de outrodetectie pakt het dan niet". Alleen de server.
-  - Oorzaak (gemeten op de screenshot): het papier is niet egaal genoeg voor een kaart (61 %, nodig 72 %) en de tekeningen
-    zijn te druk voor "tekst over het beeld", dus telde het als scène. Niet te licht.
-  - Nu (`centredText` in `segments/visual.ts`): regels tekst in het midden met een rustige strook eromheen tellen als tekst over
-    het beeld (minstens 30 s, zekerheid `medium`, wint nooit van zekere muziek). Niet onderin (ondertitels) of naast het midden.
-    Ook afleveringen nemen nu een opgemaakt stuk vóór de gewone kaarten mee (`creditsLeadIn`, was alleen films).
-  - `DETECTION_VERSION` 7, `EXTRAS_VERSION` 3, `MOVIE_DETECTION_VERSION` 3: het beeld van elk einde wordt één keer opnieuw gelezen.
-  - Getest met dat ene beeld (en bewerkingen ervan), nagemaakte tekeningen en ruim 40 andere beelden en filmpjes (geen valse
-    treffers). **Niet met de echte aflevering**: begin van de aftiteling op de server te bevestigen. Namen duidelijk naast het
-    midden herkent hij in deze stijl niet. Versie in alle `package.json`'s, `app/app.json` (versionCode 20061) en beide
-    lockfiles. Na de release: de server bijwerken.
+- **Versie 0.20.62** (26 dec, branch `claude/project-thread-ndxd2p`, PR #257; met 0.20.61 erin, een tag `v0.20.61` komt er niet):
+  intro, aftiteling en recap beter herkennen. Eigenaar (26 dec): aftiteling op licht papier met bewegende tekeningen werd gemist;
+  "We moeten echt de intro en outro detectie zo maken dat elke serie goed gevonden wordt ook de recap"; na de metingen "Bouw maar
+  en voeg daarna de PR's samen" (één keer opnieuw analyseren in plaats van twee keer). Alleen de server.
+  - **Aftiteling in beeld**: namen in het midden met een rustige strook eromheen tellen als tekst over het beeld (`centredText`),
+    ook op licht papier met tekeningen (niet onderin of naast het midden). Een scène die op tekst lijkt telt niet meer (`letterRows`),
+    en muziek die in andere afleveringen terugkomt wint als het beeld een andere plek aanwijst (`audioWins`). Ook afleveringen
+    nemen een opgemaakt stuk vóór de gewone kaarten mee (`creditsLeadIn`).
+  - **Lange aftiteling**: speelt hij al aan het begin van het gelezen eindstuk, dan leest de server verder terug (hooguit 15
+    minuten; `widenCredits`, `readVisualCredits`).
+  - **Intro**: alle gedeelde stukken wegen, niet het langste (`joinPieces`, `pickIntro`); een sponsor vooraan verdringt de intro
+    niet meer; titelkaart vanaf 6 s als minstens de helft van de vergeleken afleveringen hem heeft. Klinkt de intro elke keer
+    anders, dan zoekt hij dezelfde reeks beelden (`pictureIntro`, alleen keyframes, minstens 5 verschillende beelden).
+  - **Recap**: ook na een lange openingsscène (tot 5 minuten, alleen bij duidelijke fragmenten), einde strakker.
+  - `DETECTION_VERSION` 7, `EXTRAS_VERSION` 3, `MOVIE_DETECTION_VERSION` 3: alles wordt één keer opnieuw bekeken (het geluid niet
+    opnieuw gelezen, behalve bij lange aftiteling).
+  - Gemeten op 15 echte, vrije afleveringen van 4 oude series: aftiteling 14 goed, 1 gemist, 0 fout (was 11, 1, 3); intro 12
+    gevonden (was 9; twee stoppen nog 7 tot 13 s te vroeg), 2 gemist; recap 2 van 2.
+  - **Nog niet**: een intro die elke keer anders klinkt én weinig verschillende beelden heeft; een recap uit een aflevering die niet
+    op de server staat; één losse aflevering zonder hoofdstukken; namen duidelijk naast het midden. Intro op beeld is alleen
+    nagebootst getest (echte beelden, zelf gemonteerd), niet op een echte serie met wisselende muziek. De aflevering van de
+    screenshot is op de server te bevestigen. Na de release: de server bijwerken.
 - **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR #256 aangemaakt 25 dec op verzoek van de eigenaar, "Maak de PR"; gemerged 25 dec, release compleet): audiosporen op de tv met taal en kanalen
   vooraan. Eigenaar (24 dec, screenshot van het audiomenu op de website, "Tamil 5.1 · Hindi 5.1 · English 5.1"): "Dit moet ook op
   de tv nu staat alleen de filenaam er en dat is niet duidelijk". App (telefoon en tv), server en tv-speler van de Chromecast.
