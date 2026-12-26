@@ -14,7 +14,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
-- **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR aangemaakt 25 dec op verzoek van de eigenaar, "Maak de PR"): audiosporen op de tv met taal en kanalen
+- **Versie 0.20.61** (26 dec, branch `claude/project-thread-ndxd2p`; PR op verzoek van de eigenaar, "Ja, maak de PR"):
+  aftiteling op een lichte achtergrond met bewegende tekeningen. Eigenaar (26 dec, screenshot van een aflevering met namen in
+  het midden op licht papier): "het is belicht en bewegende beelden de outrodetectie pakt het dan niet". Alleen de server.
+  - Oorzaak (gemeten op de screenshot): het papier is niet egaal genoeg voor een kaart (61 %, nodig 72 %) en de tekeningen
+    zijn te druk voor "tekst over het beeld", dus telde het als scène. Niet te licht.
+  - Nu (`centredText` in `segments/visual.ts`): regels tekst in het midden met een rustige strook eromheen tellen als tekst over
+    het beeld (minstens 30 s, zekerheid `medium`, wint nooit van zekere muziek). Niet onderin (ondertitels) of naast het midden.
+    Ook afleveringen nemen nu een opgemaakt stuk vóór de gewone kaarten mee (`creditsLeadIn`, was alleen films).
+  - `DETECTION_VERSION` 7, `EXTRAS_VERSION` 3, `MOVIE_DETECTION_VERSION` 3: het beeld van elk einde wordt één keer opnieuw gelezen.
+  - Getest met dat ene beeld (en bewerkingen ervan), nagemaakte tekeningen en ruim 40 andere beelden en filmpjes (geen valse
+    treffers). **Niet met de echte aflevering**: begin van de aftiteling op de server te bevestigen. Namen duidelijk naast het
+    midden herkent hij in deze stijl niet. Versie in alle `package.json`'s, `app/app.json` (versionCode 20061) en beide
+    lockfiles. Na de release: de server bijwerken.
+- **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR #256 aangemaakt 25 dec op verzoek van de eigenaar, "Maak de PR"; gemerged 25 dec, release compleet): audiosporen op de tv met taal en kanalen
   vooraan. Eigenaar (24 dec, screenshot van het audiomenu op de website, "Tamil 5.1 · Hindi 5.1 · English 5.1"): "Dit moet ook op
   de tv nu staat alleen de filenaam er en dat is niet duidelijk". App (telefoon en tv), server en tv-speler van de Chromecast.
   - Oorzaak: app en server zetten de titel van het spoor in het bestand (vaak de naam van de release) vóór de taal en lieten de
