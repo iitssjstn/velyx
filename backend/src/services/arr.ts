@@ -43,6 +43,7 @@ const queueSchema = z.object({
   records: z
     .array(
       z.object({
+        id: z.number().int().positive().optional(),
         movieId: z.number().int().nullable().optional(),
         seriesId: z.number().int().nullable().optional(),
         size: z.number().nullable().optional(),
@@ -406,6 +407,46 @@ export class ArrService {
     const episodeIds = parsed.data.filter((e) => pick(e.seasonNumber, e.episodeNumber)).map((e) => e.id);
     if (episodeIds.length) await this.call('sonarr', config.url, config.apiKey, 'episode/monitor', 'PUT', { episodeIds, monitored: false });
     return episodeIds.length;
+  }
+
+  /**
+   * Stops what Radarr or Sonarr fetch for a cancelled request: its downloads leave the queue and the
+   * download client (not blocklisted), and the movie or the asked seasons (`seasons`, null = all) are
+   * no longer followed, so nothing is searched again. A movie or series with nothing on disk yet
+   * leaves Radarr/Sonarr altogether. What is on disk stays. Null when they do not have the title.
+   */
+  async withdraw(service: ArrServiceName, ids: { tmdbId: number | null; tvdbId?: number | null }, seasons: number[] | null): Promise<{ downloads: number; removed: boolean } | null> {
+    const item = await this.findItem(service, ids);
+    if (!item) return null;
+    const inSeason = (n: number | null | undefined) => seasons === null || (n !== null && n !== undefined && seasons.includes(n));
+    const queue = (await this.fetchQueue(service)).filter((r) => (service === 'radarr' ? r.movieId === item.id : r.seriesId === item.id && inSeason(r.episode?.seasonNumber ?? r.seasonNumber)));
+    const queueIds = [...new Set(queue.map((r) => r.id).filter((id): id is number => id !== undefined))];
+    for (const id of queueIds) await this.saved(service, `queue/${id}?removeFromClient=true&blocklist=false`, 'DELETE');
+    let removed = false;
+    if (service === 'radarr') {
+      const full = fullItemSchema.safeParse(await this.saved('radarr', `movie/${item.id}`));
+      if (!full.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+      if (!full.data.hasFile) {
+        await this.remove('radarr', item.id, false);
+        removed = true;
+      } else if (full.data.monitored) await this.saved('radarr', `movie/${item.id}`, 'PUT', { ...full.data, monitored: false });
+    } else {
+      const episodes = seasonEpisodesSchema.safeParse(await this.saved('sonarr', `episode?seriesId=${item.id}`));
+      const series = seriesSeasonsSchema.safeParse(await this.saved('sonarr', `series/${item.id}`));
+      if (!episodes.success || !series.success) throw new HttpError(502, 'Sonarr/Radarr returned an unexpected library response.');
+      const seasonsLeft = series.data.seasons.map((x) => ({ ...x, monitored: x.monitored && !inSeason(x.seasonNumber) }));
+      const anyFile = episodes.data.some((e) => e.hasFile);
+      if (!anyFile && !seasonsLeft.some((x) => x.monitored && x.seasonNumber > 0)) {
+        await this.remove('sonarr', item.id, false);
+        removed = true;
+      } else {
+        const episodeIds = episodes.data.filter((e) => inSeason(e.seasonNumber) && !e.hasFile && e.monitored !== false).map((e) => e.id);
+        if (episodeIds.length) await this.saved('sonarr', 'episode/monitor', 'PUT', { episodeIds, monitored: false });
+        await this.saved('sonarr', `series/${item.id}`, 'PUT', { ...series.data, seasons: seasonsLeft });
+      }
+    }
+    this.forget();
+    return { downloads: queueIds.length, removed };
   }
 
   private async call(service: ArrServiceName, baseUrl: string, apiKey: string, resource: string, method = 'GET', body?: unknown): Promise<unknown> {

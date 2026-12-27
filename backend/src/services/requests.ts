@@ -156,6 +156,39 @@ export class RequestDesk {
     return this.handler('movie') === 'vidalune' || this.handler('tv') === 'vidalune';
   }
 
+  /**
+   * After a request is cancelled (and removed): Radarr/Sonarr stop fetching what only that request
+   * asked for (see `ArrService.withdraw`). What another open request still asks for is left alone,
+   * and so is a title that is already here in full. Null when there was nothing to stop.
+   */
+  async stopFetching(row: Row): Promise<{ downloads: number; removed: boolean } | null> {
+    const service = serviceFor(row.mediaType as 'movie' | 'tv');
+    if (!this.arr.configured(service) || row.state === 'available' || row.state === 'declined') return null;
+    const others = this.db
+      .select()
+      .from(seerrRequests)
+      .where(and(eq(seerrRequests.mediaType, row.mediaType), eq(seerrRequests.tmdbId, row.tmdbId), notInArray(seerrRequests.state, ['declined', 'removed', 'failed'])))
+      .all()
+      .filter((r) => r.id !== row.id);
+    let seasons: number[] | null = null;
+    if (row.mediaType === 'movie') {
+      if (others.length) return null;
+    } else {
+      const asked = seasonsOf(row);
+      const kept = others.map(seasonsOf);
+      // Another request for the whole show (or one that never said its seasons) keeps it all.
+      if (kept.some((k) => k === null)) return null;
+      const keptSeasons = new Set(kept.flat() as number[]);
+      if (asked === null) {
+        if (keptSeasons.size) return null;
+      } else {
+        seasons = asked.filter((n) => !keptSeasons.has(n));
+        if (!seasons.length) return null;
+      }
+    }
+    return this.arr.withdraw(service, { tmdbId: row.tmdbId, tvdbId: row.tvdbId }, seasons);
+  }
+
   /** Throws unless Radarr/Sonarr really have the quality profile and folder an administrator chose for this request. */
   async checkChoice(row: Row, choice: RequestChoice): Promise<void> {
     const service = serviceFor(row.mediaType);

@@ -14,6 +14,14 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
+- **Versie 0.20.64** (27 dec, branch `claude/project-thread-i2rzcn`): annuleren stopt ook de download. Eigenaar (27 dec): "Als de
+  request geannuleerd wordt dan verwijderd hij niet de actieve download". Tot nu toe haalde annuleren alleen de aanvraag weg.
+  Nu (`stopFetching` in `requests.ts`, `withdraw` in `arr.ts`, ook voor aanvragen via Seerr als Radarr/Sonarr gekoppeld zijn):
+  de downloads van die titel (bij een serie alleen de seizoenen van de aanvraag) gaan uit de wachtrij en uit de downloadclient
+  (niet op de blocklist); de film of die seizoenen worden niet meer gevolgd; staat er nog niets op schijf, dan gaat de titel uit
+  Radarr/Sonarr. Wat op schijf staat blijft. Seizoenen die een andere open aanvraag nog wil blijven ongemoeid. Radarr/Sonarr
+  onbereikbaar: de aanvraag gaat toch weg en de website waarschuwt dat de download misschien nog loopt. Niet tegen een echte
+  Radarr/Sonarr getest (nagebootst).
 - **Versie 0.20.63** (27 dec, branch `claude/project-thread-i2rzcn`): de aanvraagpagina van de website zei onder de knoppen
   altijd "De aanvraag gaat naar Seerr", ook als Vidalune de aanvragen naar Radarr/Sonarr stuurt. Eigenaar (27 dec, screenshot):
   "Dit staat er nog terwijl ik het vidalune laat lopen". Die regel was in 0.20.27 vergeten (alleen het venster volgde `via`);
