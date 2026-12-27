@@ -156,6 +156,16 @@ describe('a title from Seerr on its own page', () => {
     expect(within(dialog).queryByText(/Seerr/)).toBeNull();
   });
 
+  it('says under the buttons that a request goes to Radarr, not Seerr, when Vidalune handles it', async () => {
+    setup('/request/movie/604', (_method, url) => {
+      if (url === '/api/seerr') return { enabled: true, via: { movie: 'vidalune', tv: 'vidalune' }, instant: false };
+      if (url === '/api/seerr/movie/604') return { ...base, mediaType: 'movie', tmdbId: 604, title: 'The Matrix Reloaded', year: 2003, state: null, seasons: [] };
+      return {};
+    });
+    await screen.findByText('An administrator approves the request; then Vidalune sends it to Radarr.');
+    expect(screen.queryByText(/goes to Seerr/)).toBeNull();
+  });
+
   it('says a show goes straight to Sonarr when requests are approved straight away', async () => {
     setup('/request/tv/1399', (_method, url) => {
       if (url === '/api/seerr') return { enabled: true, via: { movie: 'seerr', tv: 'vidalune' }, instant: true };

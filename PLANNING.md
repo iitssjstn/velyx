@@ -14,6 +14,11 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
+- **Versie 0.20.63** (27 dec, branch `claude/project-thread-i2rzcn`): de aanvraagpagina van de website zei onder de knoppen
+  altijd "De aanvraag gaat naar Seerr", ook als Vidalune de aanvragen naar Radarr/Sonarr stuurt. Eigenaar (27 dec, screenshot):
+  "Dit staat er nog terwijl ik het vidalune laat lopen". Die regel was in 0.20.27 vergeten (alleen het venster volgde `via`);
+  nu dezelfde tekst als het venster (`requestHint`). App had het al goed. Alleen de website; test faalt op de oude code.
+  Let op: kiest de server Vidalune maar heeft Sonarr of Radarr nog geen profiel en map, dan gaat die soort echt naar Seerr.
 - **Versie 0.20.62** (26 dec, branch `claude/project-thread-ndxd2p`, PR #257; met 0.20.61 erin, een tag `v0.20.61` komt er niet):
   intro, aftiteling en recap beter herkennen. Eigenaar (26 dec): aftiteling op licht papier met bewegende tekeningen werd gemist;
   "We moeten echt de intro en outro detectie zo maken dat elke serie goed gevonden wordt ook de recap"; na de metingen "Bouw maar
