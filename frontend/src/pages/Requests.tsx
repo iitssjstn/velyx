@@ -28,9 +28,10 @@ function AllRequests() {
   });
   const [cancelling, setCancelling] = useState<AdminRequest | null>(null);
   const cancel = useMutation({
-    mutationFn: (r: AdminRequest) => api.del<{ ok: boolean; inSeerr: boolean }>(`/api/admin/seerr/requests/${r.id}`),
+    mutationFn: (r: AdminRequest) => api.del<{ ok: boolean; inSeerr: boolean; stopFailed?: boolean }>(`/api/admin/seerr/requests/${r.id}`),
     onSuccess: (res, r) => {
-      toast.success(res.inSeerr ? t('requests.cancelled', { title: r.title }) : t('requests.cancelledHere', { title: r.title }));
+      if (res.stopFailed) toast.error(t('requests.cancelNotStopped', { title: r.title }));
+      else toast.success(res.inSeerr ? t('requests.cancelled', { title: r.title }) : t('requests.cancelledHere', { title: r.title }));
       setCancelling(null);
       void qc.invalidateQueries({ queryKey: ['seerr'] });
     },
