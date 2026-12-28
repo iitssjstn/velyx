@@ -163,7 +163,8 @@ function HomeAddressSection({ status, onDone }: { status: CloudStatus; onDone: (
 }
 
 /** Admin → Vidalune account: link this server to an account (opt-in). */
-export function CloudPage() {
+/** Admin → Vidalune account; Quick Setup shows one half of it at a time (`part`). */
+export function CloudPage({ part }: { part?: 'account' | 'remote' } = {}) {
   const { t, lang } = useT();
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState(false);
@@ -223,12 +224,12 @@ export function CloudPage() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <div className="space-y-2">
+      {!part && <div className="space-y-2">
         <p className="text-muted">{t('cloud.intro')}</p>
         <p className="text-xs text-faint">{t('cloud.shares')}</p>
-      </div>
+      </div>}
 
-      <section className="panel space-y-4 p-5" aria-live="polite">
+      {part !== 'remote' && <section className="panel space-y-4 p-5" aria-live="polite">
         {s.account ? (
           <>
             <p className="flex items-center gap-2 font-medium">
@@ -263,9 +264,9 @@ export function CloudPage() {
             <Button icon={<Cloud className="size-4" />} loading={link.isPending} onClick={() => link.mutate()}>{t('cloud.link')}</Button>
           </>
         )}
-      </section>
+      </section>}
 
-      {s.account && (
+      {part !== 'account' && s.account && (
         <section className="panel space-y-3 p-5" aria-labelledby="relay-title">
           <h2 id="relay-title" className="flex items-center gap-2 font-display text-lg font-semibold">
             <Radio className="size-5 text-accent" aria-hidden="true" />
@@ -292,7 +293,7 @@ export function CloudPage() {
         </section>
       )}
 
-      <section className="panel space-y-3 p-5" aria-labelledby="remote-title">
+      {!part && <section className="panel space-y-3 p-5" aria-labelledby="remote-title">
         <h2 id="remote-title" className="flex items-center gap-2 font-display text-lg font-semibold">
           <House className="size-5 text-accent" aria-hidden="true" />
           {t('cloud.remoteTitle')}
@@ -319,11 +320,11 @@ export function CloudPage() {
           <p className="text-xs text-faint">{t('cloud.homeNetworksHint')}</p>
           <Button type="submit" size="sm" variant="secondary" loading={saveNetworks.isPending} disabled={networks === null}>{t('common.save')}</Button>
         </form>
-      </section>
+      </section>}
 
-      <DirectConnectionSection access={s.directAccess} unreachableSince={s.unreachableSince} />
+      {part !== 'account' && <DirectConnectionSection access={s.directAccess} unreachableSince={s.unreachableSince} />}
 
-      <HomeAddressSection status={s} onDone={onDone} />
+      {!part && <HomeAddressSection status={s} onDone={onDone} />}
 
       <ConfirmModal open={confirming} title={t('cloud.unlinkTitle')} confirmLabel={t('cloud.unlink')} danger loading={unlink.isPending} onConfirm={() => unlink.mutate()} onClose={() => setConfirming(false)}>
         {t('cloud.unlinkConfirm')}

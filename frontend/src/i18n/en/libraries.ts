@@ -54,8 +54,6 @@ export const libraries = {
   notRecognizedText: 'Vidalune could not find a season/episode number. Rename them like “Show Name S01E02.mkv” or “1x02”.',
   scanQueued: 'Scan queued.',
   removed: 'Library removed. Your files were not touched.',
-  ready: 'Your server is ready.',
-  readyText: 'Add your movie and TV folders to start building the library. Scanning runs in the background.',
   intro: 'Media folders Vidalune watches. Files are only read, never modified.',
   scheduled: 'Scheduled scans: {schedule}',
   scanAll: 'Scan all',

@@ -17,11 +17,12 @@ import { IntegrationsPage } from './Integrations';
 import { PlaybackPage } from './Playback';
 import { MaintenancePage } from './SettingsPanels';
 import { OptimizationPage } from './Optimization';
+import { QuickSetupPage } from './QuickSetup';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity, Bell, ChevronDown, Clapperboard, Cloud, DatabaseBackup, Eraser, Gauge, HeartPulse, LayoutDashboard,
-  Library, MonitorPlay, Plug, ScrollText, Server, ShieldCheck, Tags, Users, Wrench, type LucideIcon,
+  Library, ListChecks, MonitorPlay, Plug, ScrollText, Server, ShieldCheck, Tags, Users, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { useT, type MessageKey } from '../../i18n';
 
@@ -54,6 +55,7 @@ const GROUPS: Array<{ label: MessageKey; items: Section[] }> = [
   {
     label: 'admin.groups.integrations',
     items: [
+      { to: 'setup', label: 'admin.tabs.setup', icon: ListChecks },
       { to: 'integrations', label: 'admin.tabs.integrations', icon: Plug },
       { to: 'cloud', label: 'admin.tabs.cloud', icon: Cloud },
       { to: 'maintenance', label: 'admin.tabs.maintenance', icon: Wrench },
@@ -155,6 +157,7 @@ export default function AdminLayout() {
         <Route path="maintenance" element={<MaintenancePage />} />
         {/* The compatibility overview became part of Library health in 0.4.2. */}
         <Route path="compatibility" element={<Navigate to="/admin/health" replace />} />
+        <Route path="setup" element={<QuickSetupPage />} />
         <Route path="server" element={<ServerSettingsPanel />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="audit" element={<AuditPage />} />

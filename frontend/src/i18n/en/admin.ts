@@ -24,6 +24,7 @@ export const admin = {
     server: 'Server',
     logs: 'Logs',
     audit: 'Audit log',
+    setup: 'Quick Setup',
     backup: 'Backup',
     notifications: 'Notifications',
     cloud: 'Vidalune account',

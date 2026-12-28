@@ -21,6 +21,7 @@ import { HttpError } from '../http-error.js';
 import { createLogger } from '../logger.js';
 import { APP_NAME, APP_TAGLINE, APP_VERSION } from '../version.js';
 import { DEFAULT_LANGUAGE, isLanguage, languageSchema, requestLanguage, tr, type Language } from '../i18n/index.js';
+import { DEFAULT_SETUP_GUIDE } from '../services/settings.js';
 import { redeemInvite } from './invites.js';
 
 const log = createLogger('auth');
@@ -203,6 +204,8 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext): Promise
       return tx.insert(users).values({ username: body.username, passwordHash, role: 'admin', language: body.language ?? DEFAULT_LANGUAGE, lastLoginAt: Date.now() }).returning().get();
     });
     ctx.settings.update({
+      // A new server: the administrator is guided through the rest.
+      setupGuide: { ...DEFAULT_SETUP_GUIDE, open: true },
       serverName: body.serverName || 'Vidalune',
       ...(body.tmdbApiKey ? { tmdbApiKey: body.tmdbApiKey } : {}),
     });

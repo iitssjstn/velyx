@@ -25,6 +25,7 @@ export const admin: Messages['admin'] = {
     server: 'Server',
     logs: 'Logboek',
     audit: 'Auditlogboek',
+    setup: 'Quick Setup',
     backup: 'Back-up',
     notifications: 'Meldingen',
     cloud: 'Vidalune-account',

@@ -32,7 +32,7 @@ export function SetupPage() {
         ...(askCode && form.setupCode.trim() ? { setupCode: form.setupCode.trim() } : {}),
       });
       qc.setQueryData(['me'], res.user);
-      // Once server-info reports setup as done, the router sends the new admin to the libraries page.
+      // Once server-info reports setup as done, the router sends the new admin to Quick Setup.
       await qc.invalidateQueries({ queryKey: ['server-info'] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) setAskCode(true);

@@ -9,6 +9,7 @@ import { ErrorState, PageLoader } from '../../components/States';
 import { StreamRow } from '../../components/ActiveStreams';
 import { toast } from '../../components/Toast';
 import { intlLocale, t, useT } from '../../i18n';
+import { SetupReminder } from './QuickSetup';
 
 function Stat({ label, value, href }: { label: string; value: number | string; href?: string }) {
   const body = (
@@ -264,6 +265,7 @@ export function DashboardPage() {
   const memUsed = d.memory.systemTotal - d.memory.systemFree;
   return (
     <div className="space-y-8">
+      <SetupReminder />
       <StorageWarning disk={d.disk} />
       {(d.mediaDisks ?? []).map((m) => (
         <StorageWarning key={m.libraries[0]?.id ?? 0} disk={m} names={m.libraries.map((l) => l.name).join(', ')} />
