@@ -14,7 +14,7 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, het audiomenu op de tv (0.20.60), 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
-- **Versie 0.20.65** (28 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): **Quick Setup**. Eigenaar (28 dec): "Heeft
+- **Versie 0.20.65** (28 dec, branch `claude/dazzling-einstein-c1hf7k`; PR #260 gemerged 28 dec, "Merge als alles groen is", alle checks groen; release niet gevolgd): **Quick Setup**. Eigenaar (28 dec): "Heeft
   vidalune quick setup al?"; na het voorstel met een stap voor de kijkgeschiedenis: "Begin maar, maak het wel op een branch zodat
   werk altijd opgeslagen is". Server en website; de app verandert niet (een nieuwe server stel je op de website in). Bevat ook
   0.20.62 t/m 0.20.64 van `main`.
