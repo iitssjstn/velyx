@@ -392,7 +392,7 @@ describe('Seerr', () => {
     expect(all.map((r: { title: string; user: string }) => [r.title, r.user])).toEqual([['A Show', 'viewer'], ['The Matrix', 'viewer']]);
 
     const res = await env.app.inject({ method: 'DELETE', url: `/api/admin/seerr/requests/${made.json().id}`, headers: { cookie: admin } });
-    expect(res.json()).toEqual({ ok: true, inSeerr: true });
+    expect(res.json()).toMatchObject({ ok: true, inSeerr: true });
     expect(calls.find((c) => c.method === 'DELETE')?.path).toBe('/request/100');
     expect(states.has(100)).toBe(false);
     expect((await env.app.inject({ url: '/api/seerr/requests', headers: { cookie: viewer.cookie } })).json().map((r: { title: string }) => r.title)).toEqual(['A Show']);
@@ -400,7 +400,7 @@ describe('Seerr', () => {
 
     // Already gone at Seerr: removed here all the same.
     states.clear();
-    expect((await env.app.inject({ method: 'DELETE', url: `/api/admin/seerr/requests/${other.json().id}`, headers: { cookie: admin } })).json()).toEqual({ ok: true, inSeerr: false });
+    expect((await env.app.inject({ method: 'DELETE', url: `/api/admin/seerr/requests/${other.json().id}`, headers: { cookie: admin } })).json()).toMatchObject({ ok: true, inSeerr: false });
     expect((await env.app.inject({ url: '/api/admin/seerr/requests', headers: { cookie: admin } })).json()).toEqual([]);
     const audit = (await env.app.inject({ url: '/api/admin/audit?action=seerr.cancelled', headers: { cookie: admin } })).json();
     expect(JSON.stringify(audit)).toContain('The Matrix');

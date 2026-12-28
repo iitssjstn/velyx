@@ -155,6 +155,7 @@ export interface ServerSettings {
    * Off: nothing is sent, but corrections and what other servers agree on are still received.
    */
   shareDetection: boolean;
+  setupGuide: SetupGuide;
   cleanupRules: CleanupRules;
   /** Library clean-up may delete files (off by default; the library must also be mounted writable). */
   cleanupDeletion: boolean;
@@ -258,7 +259,23 @@ export const DEFAULT_REQUESTS: RequestSettings = {
   sonarr: { qualityProfileId: null, rootFolder: '' },
 };
 
+/** Where the administrator is in Quick Setup (Admin → Quick Setup). */
+export interface SetupGuide {
+  /** Not finished yet: the dashboard offers to go on. Only a new installation starts open. */
+  open: boolean;
+  step: SetupStep;
+  /** Watch history was brought from another server during Quick Setup. */
+  history: boolean;
+}
+
+export const SETUP_STEPS = ['libraries', 'account', 'remote', 'services', 'history', 'overview'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+
+/** Servers from before 0.20.65 are already set up: nothing asks them to start over. */
+export const DEFAULT_SETUP_GUIDE: SetupGuide = { open: false, step: 'libraries', history: false };
+
 const DEFAULTS: ServerSettings = {
+  setupGuide: DEFAULT_SETUP_GUIDE,
   serverName: 'Vidalune',
   serverUrl: '',
   tmdbViaVidalune: false,

@@ -424,14 +424,14 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
 
   /**
    * Cancels a request: removed in Seerr (it may still be waiting for approval or being added) and
-   * here. What Seerr already added to the library stays; nothing in the library is touched.
+   * here, and Radarr/Sonarr stop fetching what only this request asked for (`stopFetching`). What is
+   * already on disk or in the library stays.
    */
   app.delete<{ Params: { id: string } }>('/api/admin/seerr/requests/:id', { preHandler: requireAdmin }, async (request) => {
     const id = parseId(request.params.id);
     const row = db.select().from(seerrRequests).where(eq(seerrRequests.id, id)).get();
     if (!row) throw new HttpError(404, 'Request not found.');
-    // Seerr no longer having it is fine: it is removed here too. A request of Vidalune's own is only
-    // removed here (what Sonarr/Radarr already fetch stays; deleting the title does that).
+    // Seerr no longer having it is fine: it is removed here too.
     const viaSeerr = row.via === 'seerr' && row.seerrId !== null;
     const inSeerr = viaSeerr ? await ctx.seerr.cancel(row.seerrId!) : false;
     db.delete(seerrRequests).where(eq(seerrRequests.id, id)).run();
@@ -445,8 +445,19 @@ export async function seerrRoutes(app: FastifyInstance, ctx: AppContext): Promis
         /* Seerr away: the request itself is gone; resetting the title is possible from its page */
       }
     }
-    ctx.audit.record('seerr.cancelled', { actor: request.user, ip: request.ip, target: row.title, detail: viaSeerr && !inSeerr ? 'no longer at Seerr' : undefined });
-    return { ok: true, inSeerr };
+    // The download stops too (also for one Seerr sent on). Radarr/Sonarr away: the request is still
+    // cancelled, and the page says the download could not be stopped.
+    let stopped: { downloads: number; removed: boolean } | null = null;
+    let stopFailed = false;
+    try {
+      stopped = await ctx.requests.stopFetching(row);
+    } catch (error) {
+      stopFailed = true;
+      request.log.warn({ err: error }, 'Could not stop the download of a cancelled request');
+    }
+    const notes = [viaSeerr && !inSeerr ? 'no longer at Seerr' : '', stopped?.downloads ? `${stopped.downloads} download(s) stopped` : '', stopFailed ? 'download not stopped' : ''].filter(Boolean);
+    ctx.audit.record('seerr.cancelled', { actor: request.user, ip: request.ip, target: row.title, detail: notes.length ? notes.join('; ') : undefined });
+    return { ok: true, inSeerr, downloads: stopped?.downloads ?? 0, stopFailed };
   });
 
   /** Approves or declines a request that waits for approval in Seerr (from the website or the app). */

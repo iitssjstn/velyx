@@ -14,6 +14,41 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, het audiomenu op de tv (0.20.60), 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
+- **Versie 0.20.64** (27 dec, branch `claude/project-thread-i2rzcn`): annuleren stopt ook de download. Eigenaar (27 dec): "Als de
+  request geannuleerd wordt dan verwijderd hij niet de actieve download". Tot nu toe haalde annuleren alleen de aanvraag weg.
+  Nu (`stopFetching` in `requests.ts`, `withdraw` in `arr.ts`, ook voor aanvragen via Seerr als Radarr/Sonarr gekoppeld zijn):
+  de downloads van die titel (bij een serie alleen de seizoenen van de aanvraag) gaan uit de wachtrij en uit de downloadclient
+  (niet op de blocklist); de film of die seizoenen worden niet meer gevolgd; staat er nog niets op schijf, dan gaat de titel uit
+  Radarr/Sonarr. Wat op schijf staat blijft. Seizoenen die een andere open aanvraag nog wil blijven ongemoeid. Radarr/Sonarr
+  onbereikbaar: de aanvraag gaat toch weg en de website waarschuwt dat de download misschien nog loopt. Niet tegen een echte
+  Radarr/Sonarr getest (nagebootst).
+- **Versie 0.20.63** (27 dec, branch `claude/project-thread-i2rzcn`): de aanvraagpagina van de website zei onder de knoppen
+  altijd "De aanvraag gaat naar Seerr", ook als Vidalune de aanvragen naar Radarr/Sonarr stuurt. Eigenaar (27 dec, screenshot):
+  "Dit staat er nog terwijl ik het vidalune laat lopen". Die regel was in 0.20.27 vergeten (alleen het venster volgde `via`);
+  nu dezelfde tekst als het venster (`requestHint`). App had het al goed. Alleen de website; test faalt op de oude code.
+  Let op: kiest de server Vidalune maar heeft Sonarr of Radarr nog geen profiel en map, dan gaat die soort echt naar Seerr.
+- **Versie 0.20.62** (26 dec, branch `claude/project-thread-ndxd2p`, PR #257; met 0.20.61 erin, een tag `v0.20.61` komt er niet):
+  intro, aftiteling en recap beter herkennen. Eigenaar (26 dec): aftiteling op licht papier met bewegende tekeningen werd gemist;
+  "We moeten echt de intro en outro detectie zo maken dat elke serie goed gevonden wordt ook de recap"; na de metingen "Bouw maar
+  en voeg daarna de PR's samen" (één keer opnieuw analyseren in plaats van twee keer). Alleen de server.
+  - **Aftiteling in beeld**: namen in het midden met een rustige strook eromheen tellen als tekst over het beeld (`centredText`),
+    ook op licht papier met tekeningen (niet onderin of naast het midden). Een scène die op tekst lijkt telt niet meer (`letterRows`),
+    en muziek die in andere afleveringen terugkomt wint als het beeld een andere plek aanwijst (`audioWins`). Ook afleveringen
+    nemen een opgemaakt stuk vóór de gewone kaarten mee (`creditsLeadIn`).
+  - **Lange aftiteling**: speelt hij al aan het begin van het gelezen eindstuk, dan leest de server verder terug (hooguit 15
+    minuten; `widenCredits`, `readVisualCredits`).
+  - **Intro**: alle gedeelde stukken wegen, niet het langste (`joinPieces`, `pickIntro`); een sponsor vooraan verdringt de intro
+    niet meer; titelkaart vanaf 6 s als minstens de helft van de vergeleken afleveringen hem heeft. Klinkt de intro elke keer
+    anders, dan zoekt hij dezelfde reeks beelden (`pictureIntro`, alleen keyframes, minstens 5 verschillende beelden).
+  - **Recap**: ook na een lange openingsscène (tot 5 minuten, alleen bij duidelijke fragmenten), einde strakker.
+  - `DETECTION_VERSION` 7, `EXTRAS_VERSION` 3, `MOVIE_DETECTION_VERSION` 3: alles wordt één keer opnieuw bekeken (het geluid niet
+    opnieuw gelezen, behalve bij lange aftiteling).
+  - Gemeten op 15 echte, vrije afleveringen van 4 oude series: aftiteling 14 goed, 1 gemist, 0 fout (was 11, 1, 3); intro 12
+    gevonden (was 9; twee stoppen nog 7 tot 13 s te vroeg), 2 gemist; recap 2 van 2.
+  - **Nog niet**: een intro die elke keer anders klinkt én weinig verschillende beelden heeft; een recap uit een aflevering die niet
+    op de server staat; één losse aflevering zonder hoofdstukken; namen duidelijk naast het midden. Intro op beeld is alleen
+    nagebootst getest (echte beelden, zelf gemonteerd), niet op een echte serie met wisselende muziek. De aflevering van de
+    screenshot is op de server te bevestigen. Na de release: de server bijwerken.
 - **Versie 0.20.60** (24 dec, branch `claude/dazzling-einstein-c1hf7k`; PR #256 gemerged 25 dec, "Merge als alles groen is", alle checks groen; release compleet; eigenaar 26 dec: alles bijgewerkt, ook de app): audiosporen op de tv met taal en kanalen
   vooraan. Eigenaar (24 dec, screenshot van het audiomenu op de website, "Tamil 5.1 · Hindi 5.1 · English 5.1"): "Dit moet ook op
   de tv nu staat alleen de filenaam er en dat is niet duidelijk". App (telefoon en tv), server en tv-speler van de Chromecast.

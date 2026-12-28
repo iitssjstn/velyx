@@ -7,8 +7,8 @@ import { useAuth } from '../lib/auth';
 import { DOWNLOAD_POLL_MS } from '../lib/download';
 import { formatRuntime } from '../lib/format';
 import { DetailHero, DetailLoading, MetaList } from '../components/DetailHero';
-import { DiscoverCard, DownloadBar, seerrDetailsHref, StateBadge, useOpenLocal, type SeerrResult } from '../components/Discover';
-import { openState as open, RequestDialog, type SeerrDetails } from '../components/RequestDialog';
+import { DiscoverCard, DownloadBar, seerrDetailsHref, StateBadge, useOpenLocal, useRequestStatus, type SeerrResult } from '../components/Discover';
+import { openState as open, RequestDialog, requestHint, type SeerrDetails } from '../components/RequestDialog';
 import { CastRow } from '../components/People';
 import { ConfirmModal } from '../components/Modal';
 import { Shelf } from '../components/Shelf';
@@ -35,6 +35,7 @@ function RequestScreen({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv'; tmdbI
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { open: openLocal, busy } = useOpenLocal();
+  const status = useRequestStatus();
   const q = useQuery({
     queryKey: ['seerr', 'details', mediaType, tmdbId],
     queryFn: () => api.get<SeerrDetails>(`/api/seerr/${mediaType}/${tmdbId}`),
@@ -117,7 +118,7 @@ function RequestScreen({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv'; tmdbI
             </Button>
           )}
         </div>
-        {canRequest && <p className="mt-3 text-sm text-faint">{t('requests.page.requestHint')}</p>}
+        {canRequest && <p className="mt-3 text-sm text-faint">{requestHint(status.data, d.mediaType, t)}</p>}
       </DetailHero>
 
       <div className="mt-10 grid gap-10 px-4 sm:px-8 lg:grid-cols-[minmax(0,1fr)_22rem]">

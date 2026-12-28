@@ -19,6 +19,7 @@ let sonarrSeries: Array<Record<string, unknown>>;
 let radarrRefuses: string | null;
 let sonarrFinds: Array<Record<string, unknown>>;
 let queue: Array<Record<string, unknown>>;
+let sonarrEpisodes: Array<Record<string, unknown>>;
 let seerrRequestGone: boolean;
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -77,6 +78,11 @@ const fake = async (url: string, init?: RequestInit) => {
     if (path === 'languageprofile') return new Response(null, { status: 404 });
     if (path === 'queue') return json({ records: queue });
     if (path === 'command') return json({ id: 1 }, 201);
+    if (/^queue\/\d+$/.test(path) && method === 'DELETE') return new Response(null, { status: 200 });
+    if (radarr && /^movie\/\d+$/.test(path) && method === 'DELETE') return new Response(null, { status: 200 });
+    if (!radarr && /^series\/\d+$/.test(path) && method === 'DELETE') return new Response(null, { status: 200 });
+    if (!radarr && path === 'episode' && method === 'GET') return json(sonarrEpisodes);
+    if (!radarr && path === 'episode/monitor' && method === 'PUT') return json([], 202);
     if (radarr && path === 'movie' && method === 'GET') return json(radarrMovies);
     if (radarr && path === 'movie' && method === 'POST') {
       if (radarrRefuses) return json([{ propertyName: 'RootFolderPath', errorMessage: radarrRefuses }], 400);
@@ -111,6 +117,7 @@ beforeEach(async () => {
   radarrRefuses = null;
   sonarrFinds = [];
   queue = [];
+  sonarrEpisodes = [];
   seerrRequestGone = false;
   env = await createTestEnv({ fetchImpl: fake, tmdbKey: 'abcdef0123456789abcdef0123456789' });
   admin = await setupAdmin(env.app, 'justin');
@@ -318,6 +325,54 @@ describe('requests without Seerr', () => {
     expect(again.json().state).toBe('approved');
   });
 
+  it('stops the download and takes a movie out of Radarr when its request is cancelled', async () => {
+    await vidalune();
+    const made = (await req('POST', '/api/seerr/requests', admin, { mediaType: 'movie', tmdbId: 603 })).json();
+    expect(made.state).toBe('approved');
+    queue = [{ id: 501, movieId: 31, size: 1000, sizeleft: 600, status: 'downloading' }, { id: 502, movieId: 77, size: 1000, sizeleft: 600, status: 'downloading' }];
+    arrCalls = [];
+    expect((await req('DELETE', `/api/admin/seerr/requests/${made.id}`)).json()).toEqual({ ok: true, inSeerr: false, downloads: 1, stopFailed: false });
+    const changes = arrCalls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`);
+    // Only this movie's download, out of the download client and not blocklisted; nothing on disk, so out of Radarr.
+    expect(changes).toEqual(['DELETE queue/501?removeFromClient=true&blocklist=false', 'DELETE movie/31?deleteFiles=false&addImportExclusion=false']);
+  });
+
+  it('stops only the cancelled seasons of a show while another request still wants the rest', async () => {
+    await vidalune();
+    const first = (await req('POST', '/api/seerr/requests', admin, { mediaType: 'tv', tmdbId: 1399, seasons: [2] })).json();
+    expect((await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'tv', tmdbId: 1399, seasons: [3] })).statusCode).toBe(200);
+    sonarrSeries[0]!.seasons = [
+      { seasonNumber: 1, monitored: false },
+      { seasonNumber: 2, monitored: true },
+      { seasonNumber: 3, monitored: true },
+    ];
+    sonarrEpisodes = [
+      { id: 21, seasonNumber: 2, episodeNumber: 1, monitored: true, hasFile: true },
+      { id: 22, seasonNumber: 2, episodeNumber: 2, monitored: true, hasFile: false },
+      { id: 31, seasonNumber: 3, episodeNumber: 1, monitored: true, hasFile: false },
+    ];
+    queue = [
+      { id: 601, seriesId: 9, episode: { seasonNumber: 2, episodeNumber: 2 }, size: 10, sizeleft: 5, status: 'downloading' },
+      { id: 602, seriesId: 9, episode: { seasonNumber: 3, episodeNumber: 1 }, size: 10, sizeleft: 5, status: 'downloading' },
+    ];
+    arrCalls = [];
+    expect((await req('DELETE', `/api/admin/seerr/requests/${first.id}`)).json()).toMatchObject({ downloads: 1, stopFailed: false });
+    const changes = arrCalls.filter((c) => c.method !== 'GET');
+    expect(changes.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE queue/601?removeFromClient=true&blocklist=false', 'PUT episode/monitor', 'PUT series/9']);
+    expect(changes[1]!.body).toEqual({ episodeIds: [22], monitored: false });
+    const seasons = (changes[2]!.body as { seasons: Array<{ seasonNumber: number; monitored: boolean }> }).seasons;
+    expect(seasons.filter((x) => x.monitored).map((x) => x.seasonNumber)).toEqual([3]);
+  });
+
+  it('still cancels when Radarr cannot be reached, and says the download was not stopped', async () => {
+    await vidalune();
+    const made = (await req('POST', '/api/seerr/requests', admin, { mediaType: 'movie', tmdbId: 603 })).json();
+    env.ctx.settings.update({ radarr: { ...env.ctx.settings.get().radarr, apiKey: 'wrong' } });
+    const res = (await req('DELETE', `/api/admin/seerr/requests/${made.id}`)).json();
+    expect(res).toMatchObject({ ok: true, stopFailed: true });
+    expect(env.ctx.db.select().from(seerrRequests).all()).toEqual([]);
+  });
+
   it('declines and cancels without touching Radarr', async () => {
     await vidalune();
     const made = (await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json();
@@ -325,7 +380,7 @@ describe('requests without Seerr', () => {
     // Declined: it can be asked for again.
     const again = (await req('POST', '/api/seerr/requests', viewer.cookie, { mediaType: 'movie', tmdbId: 603 })).json();
     expect(again.state).toBe('requested');
-    expect((await req('DELETE', `/api/admin/seerr/requests/${again.id}`)).json()).toEqual({ ok: true, inSeerr: false });
+    expect((await req('DELETE', `/api/admin/seerr/requests/${again.id}`)).json()).toEqual({ ok: true, inSeerr: false, downloads: 0, stopFailed: false });
     expect(arrCalls.filter((c) => c.method !== 'GET')).toEqual([]);
     expect(seerrAsked.filter((c) => c.startsWith('DELETE'))).toEqual([]);
   });

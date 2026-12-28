@@ -75,3 +75,13 @@ export function shotFrame(seed: number, t: number): FrameStats {
   }
   return frameStats(f, t);
 }
+
+/** A shot with its own picture (blocks of light and dark); another seed is another shot. */
+export function pictureFrame(seed: number, t: number): FrameStats {
+  const r = rng(Math.imul(seed + 1, 0x9e3779b1));
+  for (let i = 0; i < 8; i++) r();
+  const blocks = Array.from({ length: 16 }, () => 40 + r() * 170);
+  const f = new Uint8Array(FRAME_W * FRAME_H);
+  for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) f[y * FRAME_W + x] = Math.round(blocks[Math.floor((y * 4) / FRAME_H) * 4 + Math.floor((x * 4) / FRAME_W)]);
+  return frameStats(f, t);
+}

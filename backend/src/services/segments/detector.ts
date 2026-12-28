@@ -4,12 +4,12 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { DB } from '../../db/client.js';
 import { episodes, episodeSegments, libraries, mediaFiles, movies, movieSegments, segmentFingerprints, segmentReferences, shows } from '../../db/schema.js';
 import { createLogger } from '../../logger.js';
-import { longestCommonSegment, SAMPLE_RATE, type Fingerprint } from './fingerprint.js';
+import { FRAME_SEC, longestCommonSegment, SAMPLE_RATE, type Fingerprint } from './fingerprint.js';
 import { inlineFingerprintRunner, inlineSeasonRunner, type FingerprintRunner, type SeasonRunner } from './season-runner.js';
-import { DETECTION_VERSION, OUTSIDE_WHEN_FEWER, PREVIOUS_SEASON_SOURCES, RECAP_SOURCES, headWindow, tailWindow, type Detection, type EpisodeAudio } from './detect.js';
+import { DETECTION_VERSION, OUTSIDE_WHEN_FEWER, PREVIOUS_SEASON_SOURCES, RECAP_SOURCES, headWindow, tailWindow, wideTailStart, type Detection, type EpisodeAudio, type References } from './detect.js';
 import { diagnoseSeason, type SeasonDiagnosis } from './diagnose.js';
 import { chapterSegments, type ChapterSegments } from './chapters.js';
-import { creditsLeadIn, cutNear, findCredits, isTitleLeadIn, pictureEdge, refineStart, type FrameStats, type VisualCredits } from './visual.js';
+import { creditsLeadIn, cutNear, findCredits, isTitleLeadIn, pictureEdge, pictureIntro, refineStart, type FrameStats, type VisualCredits } from './visual.js';
 import type { ChapterReader, FrameReader } from './readers.js';
 import { MOVIE_DETECTION_VERSION, MOVIE_MIN_SEC, movieCredits, movieTailWindow } from './movie-credits.js';
 import { overridesFor, sharedFor, sharedReferences, type SharedProfile } from './shared.js';
@@ -138,7 +138,7 @@ const MAX_REFERENCES = 3;
 /** Format of the stored fingerprints (bump when the fingerprint itself changes). */
 const FINGERPRINT_VERSION = 1;
 /** How credits are found in the picture (bump to look again without reading the audio again). */
-const EXTRAS_VERSION = 2;
+const EXTRAS_VERSION = 3;
 /** Seconds of picture read on either side of an intro edge to place it by the picture. */
 const EDGE_WINDOW_SEC = 6;
 /** Other episodes whose picture an intro edge is compared with. */
@@ -147,6 +147,14 @@ const EDGE_PEERS = 2;
 const RECAP_EDGE_SEC = 3;
 /** A title card or black before the first recap clip, up to this long, belongs to the recap. */
 const TITLE_LEAD_IN_SEC = 45;
+
+/** Credits that play from (almost) the first second of the closing part started before it. */
+const AT_TAIL_START_SEC = 3;
+/** The opening looked at for an intro that only the picture shares, and how many episodes it is compared with. */
+const PICTURE_OPENING_SEC = 600;
+const PICTURE_PEERS = 3;
+/** Text within this of the first frame of the closing part was there before it (keyframes lie seconds apart). */
+const AT_PICTURE_START_SEC = 12;
 
 const toWords = (buf: Buffer): Fingerprint => ({ words: new Uint32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)) });
 const toBlob = (fp: Fingerprint) => Buffer.from(fp.words.buffer, fp.words.byteOffset, fp.words.byteLength);
@@ -599,6 +607,10 @@ export class SegmentDetector {
     const outside = files.length <= OUTSIDE_WHEN_FEWER ? this.neighbours(job.showId, job.seasonNumber) : [];
     const results = await (this.hooks.runSeason ?? inlineSeasonRunner)(audio, refs, pendingIds, known, outside, previous);
     if (this.stopped) return;
+    await this.widenCredits(files, audio, refs, pendingIds, results);
+    if (this.stopped) return;
+    await this.introsByPicture(files, pendingIds, results);
+    if (this.stopped) return;
     await this.refineIntros(files, pendingIds, results, known);
     if (this.stopped) return;
     await this.refineRecaps(files, pendingIds, results);
@@ -716,6 +728,76 @@ export class SegmentDetector {
   }
 
   /**
+   * Credits that already play when the closing part starts are longer than that part: those episodes
+   * (and their neighbours, to compare with) are read from further back and compared again.
+   */
+  private async widenCredits(files: EpisodeFile[], audio: EpisodeAudio[], refs: References, pendingIds: Set<number>, results: Map<number, Detection>): Promise<void> {
+    const cut = new Set(audio.filter((a) => pendingIds.has(a.id) && results.get(a.id)?.creditsFrames && results.get(a.id)!.creditsFrames![0] * FRAME_SEC <= AT_TAIL_START_SEC).map((a) => a.id));
+    if (!cut.size) return;
+    let widened = false;
+    const byId = new Map(files.map((f) => [f.episodeId, f]));
+    for (let i = 0; i < audio.length; i++) {
+      const a = audio[i];
+      if (!cut.has(a.id) && !cut.has(audio[i - 1]?.id) && !cut.has(audio[i + 1]?.id)) continue;
+      const start = wideTailStart(a.duration);
+      if (a.tailStart <= start) continue;
+      if (!(await this.gate())) return;
+      try {
+        const pcm = await this.readAudio(byId.get(a.id)!.path, start, a.duration - start);
+        const [tail] = await (this.hooks.fingerprint ?? inlineFingerprintRunner)([pcm]);
+        // A read that stopped short would leave out the credits themselves.
+        if (!tail || tail.words.length <= a.tail.words.length) continue;
+        a.tail = tail;
+        a.tailStart = start;
+        widened = true;
+        this.db.update(segmentFingerprints).set({ tail: toBlob(tail), tailStart: start }).where(eq(segmentFingerprints.episodeId, a.id)).run();
+      } catch (err) {
+        log.debug(`Could not read more of ${byId.get(a.id)?.path}: ${(err as Error).message}`);
+      }
+      await this.rest();
+    }
+    if (this.stopped || !widened) return;
+    const again = await (this.hooks.runSeason ?? inlineSeasonRunner)(audio.map((a) => ({ ...a, full: null })), { intro: [], credits: refs.credits }, new Set(audio.filter((a) => pendingIds.has(a.id)).map((a) => a.id)), new Map(), [], []);
+    for (const [id, d] of again) {
+      const old = results.get(id);
+      if (old) results.set(id, { ...old, credits: d.credits, postCredits: d.postCredits, creditsFrames: d.creditsFrames });
+    }
+  }
+
+  /**
+   * Episodes without an intro in their audio (a theme that differs every time) are looked at: the
+   * same series of shots in the openings of the nearest episodes is the intro. Keyframes only, so
+   * this costs little; the edges are placed precisely afterwards.
+   */
+  private async introsByPicture(files: EpisodeFile[], pendingIds: Set<number>, results: Map<number, Detection>): Promise<void> {
+    if (!this.readers.frames || !(this.hooks.video?.() ?? true) || files.length < 2) return;
+    const openings = new Map<number, FrameStats[] | null>();
+    const opening = async (f: EpisodeFile) => {
+      if (!openings.has(f.episodeId)) {
+        if (!(await this.gate())) return null;
+        openings.set(f.episodeId, await this.readers.frames!(f.path, 0, Math.min(PICTURE_OPENING_SEC, headWindow(f.duration).end), 'keyframes').catch(() => null));
+        await this.rest();
+      }
+      return openings.get(f.episodeId) ?? null;
+    };
+    for (let i = 0; i < files.length; i++) {
+      const d = results.get(files[i].episodeId);
+      if (!pendingIds.has(files[i].episodeId) || !d || (d.intro && d.intro.confidence !== 'low')) continue;
+      const own = await opening(files[i]);
+      if (!own) continue;
+      const near = files.map((p, j) => ({ p, dist: Math.abs(i - j) })).filter((x) => x.dist > 0).sort((a, b) => a.dist - b.dist).slice(0, PICTURE_PEERS);
+      const peers: FrameStats[][] = [];
+      for (const { p } of near) {
+        const frames = await opening(p);
+        if (frames) peers.push(frames);
+      }
+      if (this.stopped) return;
+      const found = pictureIntro(own, peers);
+      if (found) results.set(files[i].episodeId, { ...d, intro: { ...found, confidence: 'medium', source: 'video' }, introFrames: null });
+    }
+  }
+
+  /**
    * Places the intro's start and end by the picture: the intro looks the same in every episode, the
    * scenes around it do not (the audio alone can be off when the music starts under the last line of
    * a scene or fades before the last title shot). Compared with the nearest episodes that have an
@@ -744,7 +826,7 @@ export class SegmentDetector {
       const f = files[i];
       const d = results.get(f.episodeId);
       const own = edges.get(f.episodeId);
-      if (!pendingIds.has(f.episodeId) || !d?.intro || d.intro.source !== 'audio' || !own) continue;
+      if (!pendingIds.has(f.episodeId) || !d?.intro || (d.intro.source !== 'audio' && d.intro.source !== 'video') || !own) continue;
       const peers = files
         .map((p, j) => ({ p, dist: Math.abs(i - j) }))
         .filter((x) => x.dist > 0 && edges.has(x.p.episodeId))
@@ -765,7 +847,7 @@ export class SegmentDetector {
         if (found.length) moved[side] = Math.round(median(found) * 10) / 10;
       }
       if (this.stopped) return;
-      if (moved.end - moved.start >= 10) d.intro = { ...d.intro, start: moved.start, end: moved.end };
+      if (moved.end - moved.start >= Math.min(10, (own.end - own.start) * 0.8)) d.intro = { ...d.intro, start: moved.start, end: moved.end };
     }
   }
 
@@ -882,7 +964,8 @@ export class SegmentDetector {
   /** Chapters and credits in the picture: what the file shows besides its audio. */
   private async readExtras(f: EpisodeFile, tailStart: number) {
     const chapters = this.readers.chapters ? chapterSegments(await this.readers.chapters(f.path).catch(() => []), f.duration) : null;
-    const visual = await this.readVisualCredits(f, tailStart);
+    // Episodes too may open their credits with names over artwork before the plain cards roll.
+    const visual = await this.readVisualCredits(f, tailStart, true);
     return { v: EXTRAS_VERSION, chapters, visual };
   }
 
@@ -895,16 +978,22 @@ export class SegmentDetector {
   /**
    * Credits in the picture: keyframes of the closing minutes first (cheap), then every half second
    * around the start that was found, to place it precisely. Problems with the video (an unusual
-   * codec, no video track) only mean this source is not used. `leadIn` (movies): a styled opening
-   * of the credits before the plain cards counts too.
+   * codec, no video track) only mean this source is not used. `leadIn`: a styled opening of the
+   * credits before the plain cards counts too.
    */
   private async readVisualCredits(f: { path: string; duration: number }, from: number, leadIn = false) {
     if (!this.readers.frames || !(this.hooks.video?.() ?? true)) return null;
     try {
       if (!(await this.gate())) return null;
-      const frames = await this.readers.frames(f.path, from, f.duration - from, 'keyframes');
+      let frames = await this.readers.frames(f.path, from, f.duration - from, 'keyframes');
       let found = findCredits(frames, f.duration);
       if (!found) return null;
+      // Text from the first frame on: these are long credits that started before this part.
+      const wide = wideTailStart(f.duration);
+      if (found.start - from <= AT_PICTURE_START_SEC && wide < from && (await this.gate())) {
+        frames = [...(await this.readers.frames(f.path, wide, from - wide, 'keyframes')).filter((x) => x.t < from), ...frames];
+        found = findCredits(frames, f.duration) ?? found;
+      }
       if (leadIn && found.kind === 'card') {
         const start = creditsLeadIn(frames, found.start);
         // The opening has text over the picture: refine its start like credits over the picture.

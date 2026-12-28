@@ -146,6 +146,35 @@ describe('intro and credits detection', () => {
     expect(detectSeason(own, empty, undefined, new Map(), outside)).toEqual(detectSeason(own, empty));
   });
 
+  it('finds a short title card that every episode shares, but not a short jingle of two episodes', () => {
+    const card = melody(7, 4001);
+    const jingle = melody(7, 4002);
+    const eps = [40, 60, 25, 80].map((coldOpen, i) => makeEpisode(i + 1, { coldOpen, intro: i < 3 ? card : null, story: 300, credits: CREDITS }));
+    const r = detectSeason(eps, empty);
+    for (const [id, start] of [[1, 40], [2, 60], [3, 25]] as const) {
+      const intro = r.get(id)!.intro!;
+      expect(intro.confidence).toBe('medium');
+      expect(Math.abs(intro.start - start)).toBeLessThan(1.5);
+      expect(Math.abs(intro.end - (start + 7))).toBeLessThan(1.5);
+    }
+    const two = detectSeason([40, 60, 25, 80].map((coldOpen, i) => makeEpisode(i + 1, { coldOpen, intro: i < 2 ? jingle : null, story: 300, credits: CREDITS })), empty);
+    expect([...two.values()].every((d) => !d.intro)).toBe(true);
+  }, 60_000);
+
+  it('takes the intro, not the longer sponsor message that opens every file', () => {
+    const sponsor = melody(45, 4003);
+    const intro = melody(25, 4004);
+    const eps = [20, 50, 35].map((cold, i) => {
+      const opening = new Float32Array([...sponsor, ...melody(cold, 700 + i), ...intro]);
+      return makeEpisode(i + 1, { coldOpen: 0, intro: opening, story: 400, credits: CREDITS });
+    });
+    const r = detectSeason(eps, empty);
+    for (const [id, cold] of [[1, 20], [2, 50], [3, 35]] as const) {
+      expect(Math.abs(r.get(id)!.intro!.start - (45 + cold))).toBeLessThan(1.5);
+      expect(Math.abs(r.get(id)!.intro!.end - (70 + cold))).toBeLessThan(1.5);
+    }
+  }, 60_000);
+
   it('reports nothing for episodes without an intro or credits', () => {
     const eps = [
       makeEpisode(1, { coldOpen: 200, intro: null, story: 300, credits: null }),

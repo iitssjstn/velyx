@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { RequestsPage } from './Requests';
 import { RequestPage } from './RequestDetail';
 import { SeerrSettings } from './admin/SeerrSettings';
+import { toast } from '../components/Toast';
 
 let role: 'admin' | 'user' = 'user';
 vi.mock('../lib/auth', async (original) => ({ ...(await original<typeof import('../lib/auth')>()), useAuth: () => ({ user: { id: 1, role, username: 'anna' } }) }));
@@ -92,6 +93,23 @@ describe('requests through Seerr', () => {
     expect(within(dialog).getByText(/(by bram)/)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
     expect(calls.some((c) => c.call === 'DELETE /api/admin/seerr/requests/7')).toBe(true);
+  });
+
+  it('warns when a request is cancelled but Radarr/Sonarr could not stop the download', async () => {
+    role = 'admin';
+    const failure = vi.spyOn(toast, 'error').mockImplementation(() => undefined);
+    setup(<RequestsPage />, (method, url) => {
+      if (url === '/api/seerr') return { enabled: true };
+      if (url === '/api/seerr/requests') return [];
+      if (url === '/api/admin/seerr/requests') return [{ id: 7, mediaType: 'movie', tmdbId: 603, title: 'The Matrix', posterPath: null, state: 'approved', createdAt: 0, user: 'bram' }];
+      if (method === 'DELETE') return { ok: true, inSeerr: false, downloads: 0, stopFailed: true };
+      return {};
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the request for The Matrix' }));
+    expect(within(screen.getByRole('dialog')).getByText(/stop downloading it/)).toBeTruthy();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel request' }));
+    await vi.waitFor(() => expect(failure).toHaveBeenCalledWith(expect.stringMatching(/the download of The Matrix may still be running/)));
+    failure.mockRestore();
   });
 
   it('shows an administrator one list, with their own requests in it and every title opening its page', async () => {
