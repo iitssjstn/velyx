@@ -14,6 +14,20 @@ Eén PR per versie; een nieuwe versie pas als de vorige release compleet is.
   zonder TVDB-ID"); (3) `axios` 1.20.0 (via `acme-client` in de server) heeft bekende lekken, `npm audit fix` lost het op.
   Door de eigenaar te bevestigen: Dolby op soundbar/tv en bij casten, het audiomenu op de tv (0.20.60), 0.20.59 op telefoon en tv, laden bij een tweede keer
   starten (oktober), Lidarr, Bazarr, pincode.
+- **Versie 0.20.65** (28 dec, branch `claude/dazzling-einstein-c1hf7k`, nog geen PR): **Quick Setup**. Eigenaar (28 dec): "Heeft
+  vidalune quick setup al?"; na het voorstel met een stap voor de kijkgeschiedenis: "Begin maar, maak het wel op een branch zodat
+  werk altijd opgeslagen is". Server en website; de app verandert niet (een nieuwe server stel je op de website in). Bevat ook
+  0.20.62 t/m 0.20.64 van `main`.
+  - Na het aanmaken van de beheerder opent Beheer > Quick Setup (`QuickSetup.tsx`): Bibliotheken (uitleg voor Docker, `.deb` of
+    Windows), Vidalune-account, Buitenshuis, Andere diensten (Sonarr, Radarr, Seerr, Bazarr, Lidarr), Kijkgeschiedenis en
+    Overzicht. Het zijn dezelfde panelen als elders in Beheer (`LibrariesPanel guide`, `CloudPage part`), dus wat al ingesteld is
+    staat er en blijft. Elke stap is over te slaan.
+  - Overzicht: klaar, niet ingesteld of vraagt aandacht, uit de echte stand van de server (niet uit wat aangeklikt is).
+  - Server: `GET/PUT /api/admin/setup-guide` (`setupGuide` in de instellingen: open, stap, kijkgeschiedenis meegenomen; alleen
+    beheerder, Zod strikt). Alleen een nieuwe installatie begint open; dan staat er een herinnering op het Dashboard ("Verdergaan"
+    of "Niet meer tonen"). Bestaande servers krijgen die niet, maar kunnen de pagina wel openen.
+  - Doorlopen in een browser op een lege testserver (pc en telefoonformaat). Niet getest: koppelen met een echt account en echte
+    diensten vanuit Quick Setup, en een schone Windows- of `.deb`-installatie. Na de release: server en accountservice bijwerken.
 - **Versie 0.20.64** (27 dec, branch `claude/project-thread-i2rzcn`): annuleren stopt ook de download. Eigenaar (27 dec): "Als de
   request geannuleerd wordt dan verwijderd hij niet de actieve download". Tot nu toe haalde annuleren alleen de aanvraag weg.
   Nu (`stopFetching` in `requests.ts`, `withdraw` in `arr.ts`, ook voor aanvragen via Seerr als Radarr/Sonarr gekoppeld zijn):

@@ -48,7 +48,6 @@ export const setup = {
     state: {
       noLibraries: 'There is no library yet. Without one there is nothing to watch.',
       libraryProblem: 'Vidalune cannot read this well: {names}. Check the folder and scan again.',
-      librariesReady: '{names}',
       linked: 'Linked to {account}.',
       notLinked: 'No posters, app or online subtitles through Vidalune yet.',
       unreachable: 'The server cannot reach vidalune.com. Check its internet connection.',

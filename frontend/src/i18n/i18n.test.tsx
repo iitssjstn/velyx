@@ -27,7 +27,7 @@ const SAME_IN_DUTCH = new Set(['nav.account', 'music.genres', 'music.genre', 'pe
   'continueWatching.details', 'library.cast', 'player.volume', 'collections.itemCount.one', 'collections.itemCount.other', 'device.browser',
   'device.script', 'playback.directPlay', 'playback.remux', 'playback.remuxAudio', 'playback.video', 'playback.audio', 'playback.container',
   'mediaInfo.media', 'home.details', 'home.greeting', 'browse.genre', 'browse.filtersTitle', 'smart.builtIn.hdr', 'admin.tabs.dashboard',
-  'admin.tabs.metadata', 'admin.tabs.server', 'dashboard.scanner', 'dashboard.phase.metadata', 'dashboard.database', 'dashboard.cpuVidalune',
+  'admin.tabs.metadata', 'admin.tabs.server', 'admin.tabs.setup', 'setup.guide.title', 'dashboard.scanner', 'dashboard.phase.metadata', 'dashboard.database', 'dashboard.cpuVidalune',
   'dashboard.runtime', 'audit.groups.tmdb', 'segments.intro', 'segments.sources.central', 'player.reportKindIntro',
   'requests.admin.urlPlaceholder', 'requests.discover.genres.drama', 'requests.discover.genres.horror', 'requests.discover.genres.thriller',
   'requests.discover.genres.western', 'requests.discover.genres.reality', 'requests.discover.genres.soap',

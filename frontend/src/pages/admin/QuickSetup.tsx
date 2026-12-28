@@ -85,7 +85,7 @@ function useStates(history: boolean) {
       ? { state: 'action', text: t('setup.guide.state.noLibraries') }
       : broken.length
         ? { state: 'action', text: t('setup.guide.state.libraryProblem', { names: broken.map((l) => l.name).join(', ') }) }
-        : { state: 'ready', text: t('setup.guide.state.librariesReady', { names: all.map((l) => l.name).join(', ') }) };
+        : { state: 'ready', text: all.map((l) => l.name).join(', ') };
   }
   if (cloud.data) {
     const c = cloud.data;

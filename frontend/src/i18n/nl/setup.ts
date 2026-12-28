@@ -49,7 +49,6 @@ export const setup: Messages['setup'] = {
     state: {
       noLibraries: 'Er is nog geen bibliotheek. Zonder bibliotheek is er niets om te kijken.',
       libraryProblem: 'Vidalune kan dit niet goed lezen: {names}. Controleer de map en scan opnieuw.',
-      librariesReady: '{names}',
       linked: 'Gekoppeld aan {account}.',
       notLinked: 'Nog geen posters, app of online ondertitels via Vidalune.',
       unreachable: 'De server kan vidalune.com niet bereiken. Controleer de internetverbinding.',
