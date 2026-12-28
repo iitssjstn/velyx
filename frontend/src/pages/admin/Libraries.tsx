@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import { ChevronUp, CircleAlert, FileSearch, Film, Folder, FolderOpen, FolderPlus, Lock, Music2, Pencil, RefreshCw, ScanSearch, Trash2, Tv } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatRelative, scheduleLabel } from '../../lib/format';
@@ -240,11 +239,10 @@ function IssuesModal({ library, onClose }: { library: Library; onClose: () => vo
   );
 }
 
-export function LibrariesPanel() {
+/** Admin → Libraries; in Quick Setup without the scanning settings (`guide`). */
+export function LibrariesPanel({ guide = false }: { guide?: boolean } = {}) {
   const qc = useQueryClient();
   const { t } = useT();
-  const [params, setParams] = useSearchParams();
-  const welcome = params.get('welcome') === '1';
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Library | null>(null);
   const [deleting, setDeleting] = useState<Library | null>(null);
@@ -294,13 +292,6 @@ export function LibrariesPanel() {
 
   return (
     <div className="space-y-6">
-      {welcome && (
-        <div className="rounded-xl border border-accent/30 bg-accent/10 px-5 py-4">
-          <p className="font-medium">{t('libraries.ready')}</p>
-          <p className="mt-1 text-sm text-muted">{t('libraries.readyText')}</p>
-          <button type="button" className="mt-2 text-sm text-accent" onClick={() => setParams({}, { replace: true })}>{t('common.dismiss')}</button>
-        </div>
-      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-muted">
           <p>{t('libraries.intro')}</p>
@@ -397,7 +388,7 @@ export function LibrariesPanel() {
         </ul>
       )}
 
-      <ScanSettings />
+      {!guide && <ScanSettings />}
       <Modal title={t('libraries.add')} open={adding} onClose={() => setAdding(false)}>
         {adding && <LibraryForm mediaRoots={mediaRoots} onDone={() => setAdding(false)} />}
       </Modal>

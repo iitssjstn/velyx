@@ -38,7 +38,7 @@ describe('admin side navigation', () => {
     }
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => l.getAttribute('href')).sort()).toEqual(
-      ['dashboard', 'activity', 'logs', 'audit', 'notifications', 'libraries', 'metadata', 'health', 'intros', 'playback', 'optimization', 'cleanup', 'integrations', 'cloud', 'maintenance', 'server', 'backup', 'users']
+      ['dashboard', 'activity', 'logs', 'audit', 'notifications', 'libraries', 'metadata', 'health', 'intros', 'playback', 'optimization', 'cleanup', 'integrations', 'cloud', 'maintenance', 'server', 'setup', 'backup', 'users']
         .map((s) => `/admin/${s}`)
         .sort(),
     );

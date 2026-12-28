@@ -160,8 +160,8 @@ export function App() {
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="/admin/*" element={user.role === 'admin' ? <AdminLayout /> : <NotFoundPage />} />
           <Route path="/login" element={<AfterLogin />} />
-          {/* Right after the setup wizard the admin lands here: continue to adding libraries. */}
-          <Route path="/setup" element={<Navigate to={user.role === 'admin' ? '/admin/libraries?welcome=1' : '/'} replace />} />
+          {/* Right after the setup wizard the admin lands here: Quick Setup goes on with the libraries. */}
+          <Route path="/setup" element={<Navigate to={user.role === 'admin' ? '/admin/setup' : '/'} replace />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

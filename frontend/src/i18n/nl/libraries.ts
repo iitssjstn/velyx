@@ -55,8 +55,6 @@ export const libraries: Messages['libraries'] = {
   notRecognizedText: 'Vidalune kon geen seizoen- of afleveringsnummer vinden. Geef ze een naam zoals “Serienaam S01E02.mkv” of “1x02”.',
   scanQueued: 'Scan in de wachtrij gezet.',
   removed: 'Bibliotheek verwijderd. Je bestanden zijn niet aangeraakt.',
-  ready: 'Je server is klaar.',
-  readyText: 'Voeg je film- en seriemappen toe om de bibliotheek op te bouwen. Het scannen gebeurt op de achtergrond.',
   intro: 'Mediamappen die Vidalune in de gaten houdt. Bestanden worden alleen gelezen, nooit gewijzigd.',
   scheduled: 'Geplande scans: {schedule}',
   scanAll: 'Alles scannen',

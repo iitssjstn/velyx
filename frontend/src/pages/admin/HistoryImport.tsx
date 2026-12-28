@@ -24,7 +24,7 @@ export function guessTarget(name: string, targets: Target[]): number | null {
  * Admin → Integrations → "Bring your watch history": people moving from Plex or Jellyfin keep what they
  * watched. The token is sent with each request and never saved.
  */
-export function HistoryImport() {
+export function HistoryImport({ onImported }: { onImported?: () => void } = {}) {
   const { t } = useT();
   const [source, setSource] = useState<Source>('plex');
   const [url, setUrl] = useState('');
@@ -53,7 +53,9 @@ export function HistoryImport() {
     mutationFn: (apply: boolean) => api.post<{ results: Result[] }>('/api/admin/history-import', { ...connection(), pairs: chosen(), apply }),
     onSuccess: (data, apply) => {
       setResults({ applied: apply, list: data.results });
-      if (apply) toast.success(t('historyImport.done'));
+      if (!apply) return;
+      toast.success(t('historyImport.done'));
+      onImported?.();
     },
     onError: (error) => toast.error(error),
   });
